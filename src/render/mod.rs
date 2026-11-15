@@ -141,6 +141,8 @@ struct Textures {
     atlas: TextureInfo,
     /// Built on the CPU by the minimap (see [`Renderer::set_minimap_image`]).
     minimap: TextureInfo,
+    /// The minimap's marker layer, the same size, drawn on top of it.
+    minimap_markers: TextureInfo,
 }
 
 /// A vertex and index buffer that grows as needed. Each buffer is uploaded at
@@ -297,6 +299,7 @@ impl Renderer {
             atlas: load_texture(&mut *ctx, "assets/atlas.png"),
             // Transparent placeholder until the minimap builds its image.
             minimap: texture_from_rgba8(&mut *ctx, 1, 1, &[0, 0, 0, 0]),
+            minimap_markers: texture_from_rgba8(&mut *ctx, 1, 1, &[0, 0, 0, 0]),
         };
 
         let world_gpu = GpuMesh::new(&mut *ctx, 4096);
@@ -708,21 +711,40 @@ impl Renderer {
         )
     }
 
-    /// Replaces the minimap image (RGBA8, `width * height * 4` bytes).
-    pub fn set_minimap_image(&mut self, pixels: &[u8], width: u32, height: u32) {
-        if self.minimap_image_size() == (width, height) {
-            self.ctx
-                .texture_update(self.textures.minimap.texture, pixels);
-        } else {
-            self.ctx.delete_texture(self.textures.minimap.texture);
-            self.textures.minimap = texture_from_rgba8(&mut *self.ctx, width, height, pixels);
+    /// Replaces the minimap image and its marker layer (both RGBA8,
+    /// `width * height * 4` bytes).
+    pub fn set_minimap_image(&mut self, pixels: &[u8], markers: &[u8], width: u32, height: u32) {
+        let resize = self.minimap_image_size() != (width, height);
+        let ctx = &mut *self.ctx;
+        for (texture, pixels) in [
+            (&mut self.textures.minimap, pixels),
+            (&mut self.textures.minimap_markers, markers),
+        ] {
+            if resize {
+                ctx.delete_texture(texture.texture);
+                *texture = texture_from_rgba8(&mut *ctx, width, height, pixels);
+            } else {
+                ctx.texture_update(texture.texture, pixels);
+            }
         }
     }
 
-    /// Draws part of the minimap image on the HUD (screen pixels).
-    pub fn draw_minimap_image(&mut self, x: f32, y: f32, w: f32, h: f32, uv: UvRect) {
+    /// Draws part of the minimap image on the HUD (screen pixels), with its
+    /// marker layer on top at opacity `markers_alpha`.
+    pub fn draw_minimap_image(
+        &mut self,
+        x: f32,
+        y: f32,
+        w: f32,
+        h: f32,
+        uv: UvRect,
+        markers_alpha: f32,
+    ) {
         self.hud
             .push_rect(self.textures.minimap.texture, x, y, w, h, uv, WHITE);
+        let markers = self.textures.minimap_markers.texture;
+        let color = [1.0, 1.0, 1.0, markers_alpha];
+        self.hud.push_rect(markers, x, y, w, h, uv, color);
     }
 }
 

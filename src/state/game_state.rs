@@ -1,7 +1,7 @@
 use super::map_like::{GameMap, MapLike, Room};
 use super::player::{Player, PlayerState, PlayerUpdateResult};
 use crate::camera::Camera;
-use crate::minimap::Minimap;
+use crate::minimap::{Minimap, MinimapInput};
 use crate::sound_handler::{Sound, SoundPlayer};
 use crate::state::BoundingBox;
 use crate::state::enemies::Enemy;
@@ -125,6 +125,9 @@ pub struct Game {
     random_items: bool,
     /// Ticks since the player died (0 while alive).
     death_ticks: u32,
+    /// Ticks since the game started. Only for presentation (the minimap's
+    /// pulsing markers); game logic counts its own ticks.
+    ticks: u64,
 }
 
 const ROOM_TRANSITION_FRAMES: i32 = 30;
@@ -278,6 +281,7 @@ impl Game {
             map_setup,
             random_items: builder.random_items,
             death_ticks: 0,
+            ticks: 0,
         }
     }
 
@@ -364,15 +368,19 @@ impl Game {
     }
 
     /// What the renderer needs for drawing the minimap: the minimap's own
-    /// presentation state, the map, the current room and the visited rooms.
-    /// `None` before the player has entered any room.
-    pub fn minimap_parts(&mut self) -> Option<(&mut Minimap, &GameMap, usize, &HashSet<usize>)> {
-        let cur_room_index = self.cur_room_index?;
+    /// presentation state, the map, the current room, the visited rooms and
+    /// the tick count (for animation). `None` before the player has entered any
+    /// room.
+    pub fn minimap_parts(&mut self) -> Option<(&mut Minimap, MinimapInput<'_>)> {
+        let current_room_index = self.cur_room_index?;
         Some((
             &mut self.minimap,
-            &self.map,
-            cur_room_index,
-            &self.visited_rooms,
+            MinimapInput {
+                map: &self.map,
+                current_room_index,
+                visited_rooms: &self.visited_rooms,
+                ticks: self.ticks,
+            },
         ))
     }
 
@@ -393,6 +401,7 @@ impl Game {
 
 impl GameState for Game {
     fn update(&mut self, input: &InputState, sound: &dyn SoundPlayer) {
+        self.ticks += 1;
         self.coin_streak.tick();
         if matches!(self.player.state(), PlayerState::Dead) {
             self.death_ticks = self.death_ticks.saturating_add(1);
