@@ -7,7 +7,7 @@ use crate::state::BoundingBox;
 use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult};
 use crate::state::floor::FloorConfig;
-use crate::state::item::{Item, ItemInteractionResult};
+use crate::state::item::{Item, ItemInteractionResult, ItemType};
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use rand::{Rng, SeedableRng};
 use std::collections::HashSet;
@@ -529,8 +529,14 @@ impl GameState for Game {
             // Update items (gravity etc.)
             handle_item_results(item.update(&self.map));
 
-            // Player collecting items
-            if item.overlaps(&self.player.bb) {
+            // Player collecting items (and getting hit by projectiles, which
+            // need to reach the smaller hurtbox)
+            let touch_box = if item.item_type() == ItemType::GreenProjectile {
+                self.player.hurtbox()
+            } else {
+                self.player.bb
+            };
+            if item.overlaps(&touch_box) {
                 let results = item.handle_player_touch();
                 handle_item_results(results);
             }
@@ -613,7 +619,9 @@ impl GameState for Game {
                 } else {
                     should_hit_player = true;
                 }
+                // Contact damage needs a real overlap, not just touching edges.
                 if should_hit_player
+                    && enemy.damage_box().overlaps(&self.player.hurtbox())
                     && let Some(contact_damage) = enemy.maybe_damage_player()
                     && self.player.can_be_hit()
                 {

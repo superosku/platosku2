@@ -169,6 +169,20 @@ impl BoundingBox {
             || other.y + other.h <= self.y)
     }
 
+    /// The box shrunk by `d` on every side (keeping its center and velocity),
+    /// but never below zero size.
+    pub fn inset(&self, d: f32) -> BoundingBox {
+        let dx = d.min(self.w * 0.5);
+        let dy = d.min(self.h * 0.5);
+        BoundingBox {
+            x: self.x + dx,
+            y: self.y + dy,
+            w: self.w - 2.0 * dx,
+            h: self.h - 2.0 * dy,
+            ..*self
+        }
+    }
+
     pub fn point_inside(&self, pos: &Pos) -> bool {
         pos.x >= self.x && pos.x <= self.x + self.w && pos.y >= self.y && pos.y <= self.y + self.h
     }
@@ -185,6 +199,26 @@ impl BoundingBox {
 mod tests {
     use super::*;
     use rand::SeedableRng;
+
+    #[test]
+    fn inset_shrinks_every_side_but_not_below_zero() {
+        let bb = BoundingBox {
+            x: 1.0,
+            y: 2.0,
+            w: 1.0,
+            h: 0.5,
+            vx: 0.1,
+            vy: 0.2,
+        };
+        let small = bb.inset(0.125);
+        assert_eq!(
+            (small.x, small.y, small.w, small.h),
+            (1.125, 2.125, 0.75, 0.25)
+        );
+        assert_eq!((small.vx, small.vy), (0.1, 0.2));
+        let flat = bb.inset(0.5);
+        assert_eq!((flat.x, flat.y, flat.w, flat.h), (1.5, 2.25, 0.0, 0.0));
+    }
 
     #[test]
     fn random_unit_vector_is_unit_length_and_respects_accept() {

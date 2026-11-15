@@ -18,6 +18,13 @@ pub enum PlayerState {
     Dead,
 }
 
+/// Enemies and projectiles hurt the player only when they reach this far
+/// (1 px) inside the player's box. See also `ENEMY_DAMAGE_INSET`.
+pub const PLAYER_HURTBOX_INSET: f32 = 1.0 / 16.0;
+
+/// How many ticks a swing lasts.
+pub const SWING_TICKS: u32 = 12;
+
 pub struct SwingState {
     pub pivot: Pos,
     pub end: Pos,
@@ -113,6 +120,11 @@ impl Player {
         if !matches!(self.state, PlayerState::Dead) {
             self.state = PlayerState::Normal;
         }
+    }
+
+    /// The part of the player that enemies and projectiles can hurt.
+    pub fn hurtbox(&self) -> BoundingBox {
+        self.bb.inset(PLAYER_HURTBOX_INSET)
     }
 
     pub fn is_on_ground(&self) -> bool {
@@ -357,9 +369,10 @@ impl Player {
             } else {
                 // Swing
                 ctx.sound.play(Sound::Swing);
+                // The swing state stays for one more tick after frames_left hits 0.
                 self.state = PlayerState::Swinging {
-                    total_frames: 20,
-                    frames_left: 20,
+                    total_frames: SWING_TICKS - 1,
+                    frames_left: SWING_TICKS - 1,
                 };
             }
         }

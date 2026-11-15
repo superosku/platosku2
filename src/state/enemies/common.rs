@@ -21,8 +21,18 @@ pub enum EnemyUpdateResult {
     SpawnItemThrowTowardsPlayer { item: Item },
 }
 
+/// Enemies only hurt the player with their body minus this much on every
+/// side (2 px), so just touching an enemy's outline doesn't hurt.
+pub const ENEMY_DAMAGE_INSET: f32 = 2.0 / 16.0;
+
 pub trait Enemy {
     fn bb(&self) -> &BoundingBox;
+
+    /// The part of the enemy that hurts the player on contact. Stomps and
+    /// player attacks use the full `bb`.
+    fn damage_box(&self) -> BoundingBox {
+        self.bb().inset(ENEMY_DAMAGE_INSET)
+    }
     fn update(&mut self, map: &GameMap, ctx: &mut UpdateCtx) -> Vec<EnemyUpdateResult>;
 
     fn maybe_got_hit(&mut self, hit_type: EnemyHitType) -> EnemyHitResult;
