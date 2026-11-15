@@ -176,6 +176,30 @@ fn swinging_at_a_box_breaks_it_into_coins_that_can_be_collected() {
     );
 }
 
+fn collected_coins_are_counted() {
+    for seed in 0..10 {
+        let mut sim = sim_in_seeded(BOX_ROOM, seed);
+        let collected = break_box_and_record_collections(&mut sim, 60);
+        assert!(!collected.is_empty(), "seed {seed}: no coins collected");
+        assert_eq!(sim.game.coins as usize, collected.len(), "seed {seed}");
+        // The counter goes up on the same tick as the coin sound plays, which
+        // is when the HUD makes the counter pop.
+        let last_tick = collected.last().unwrap().0;
+        assert_eq!(
+            sim.game.ticks_since_coin(),
+            Some(60 - last_tick),
+            "seed {seed}"
+        );
+    }
+}
+
+fn the_coin_counter_starts_at_zero() {
+    let mut sim = sim_in(BOX_ROOM);
+    sim.run(60);
+    assert_eq!(sim.game.coins, 0);
+    assert_eq!(sim.game.ticks_since_coin(), None);
+}
+
 /// Breaks the player's box, stands still for `ticks` ticks and returns the
 /// coins collected as (ticks after the break, note of the coin sound).
 fn break_box_and_record_collections(sim: &mut Sim, ticks: u32) -> Vec<(u32, u32)> {
@@ -440,6 +464,8 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         coins_from_a_broken_box_fly_away_from_the_player,
         walking_forward_collects_the_flown_coins_as_a_streak,
         coins_collected_quickly_play_rising_notes,
+        collected_coins_are_counted,
+        the_coin_counter_starts_at_zero,
         the_coin_streak_starts_over_after_a_pause,
         walking_through_a_door_changes_the_room,
         enemies_in_other_rooms_are_frozen,

@@ -17,7 +17,7 @@ This is my platformer game (prototype) written in rust.
    * [ ] Drop other loot
  * [x] Throwing things (carried items can be thrown, dropped and picked up)
  * [ ] Push blocks
- * [ ] Score / coin counter (collecting coins plays a sound but is not counted yet)
+ * [x] Coin counter on the HUD (pops when a coin is collected)
  * Enemies
    * [x] Bat
    * [x] Slime

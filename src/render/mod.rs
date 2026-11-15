@@ -6,7 +6,7 @@
 //! 2. World sprites and rectangles, in the order they were submitted
 //!    (overlay tiles, doors, items, enemies, player, health bars).
 //! 3. The "dark" overlay over rooms other than the current one (tile shader).
-//! 4. The HUD in screen pixels (player health bar, minimap).
+//! 4. The HUD in screen pixels (player health bar, coin counter, minimap).
 //!
 //! World coordinates passed to the drawing methods are in tiles; the vertex
 //! data is in world pixels (`TILE_SIZE` pixels per tile).
@@ -20,7 +20,7 @@ mod shaders;
 pub mod tiles;
 
 pub use batch::UvRect;
-pub use game::DrawableGameState;
+pub use game::{CoinCounter, DrawableGameState, Hud};
 
 use crate::atlas_info::AtlasInfo;
 use crate::camera::Camera;
@@ -49,6 +49,28 @@ fn overlay_tile_sprites(map: &dyn MapLike, out: &mut DrawList) {
             let (x, y) = (item.x as f32, item.y as f32);
             out.sprite(Sprite::new("tiles", frame, x, y, 1.0, 1.0));
         }
+    }
+}
+
+/// Screen pixels per art pixel on the HUD.
+const HUD_SCALE: f32 = 4.0;
+/// How long the coin counter pops after a coin is collected, and how much it
+/// grows at first (0.5 = 50 % bigger).
+const COIN_POP_TICKS: u32 = 12;
+const COIN_POP_GROWTH: f32 = 0.5;
+
+/// Height of a `font` sprite frame: a 3x5 glyph with a 1 px outline.
+const FONT_FRAME_H: f32 = 7.0;
+/// Glyphs are 3 px wide plus a 1 px gap. The outlines of neighbouring glyphs
+/// overlap in the gap.
+const FONT_ADVANCE: f32 = 4.0;
+
+/// Frame of `c` in the `font` sprite: 0-9, then A-Z.
+fn font_frame(c: char) -> Option<u32> {
+    match c.to_ascii_uppercase() {
+        d @ '0'..='9' => Some(d as u32 - '0' as u32),
+        l @ 'A'..='Z' => Some(10 + l as u32 - 'A' as u32),
+        _ => None,
     }
 }
 
@@ -382,6 +404,10 @@ impl Renderer {
         // 4. HUD
         self.hud.clear();
         self.draw_player_health_bar(state.player().health.ratio(), camera);
+        let hud = state.hud();
+        if let Some(coins) = &hud.coins {
+            self.draw_coin_counter(coins);
+        }
         state.update_and_draw_minimap(self, camera, draw_big_map);
         Self::flush(
             &mut *self.ctx,
@@ -458,6 +484,59 @@ impl Renderer {
 
         self.draw_hud_rect(x, y, max_width, height, [0.1, 0.1, 0.1, 1.0]);
         self.draw_hud_rect(x, y, max_width * ratio, height, [0.65, 0.11, 0.11, 1.0]);
+    }
+
+    /// A coin icon and the number of coins in the top left corner. It pops
+    /// (grows and shrinks back) when a coin is collected.
+    fn draw_coin_counter(&mut self, counter: &CoinCounter) {
+        let margin = 10.0;
+        let k = match counter.ticks_since_coin {
+            Some(t) if t < COIN_POP_TICKS => 1.0 - t as f32 / COIN_POP_TICKS as f32,
+            _ => 0.0,
+        };
+        let scale = HUD_SCALE * (1.0 + COIN_POP_GROWTH * k * k);
+        // Grow around the left middle of the counter, so it stays in its corner.
+        let center_y = margin + FONT_FRAME_H * HUD_SCALE * 0.5;
+        let y = center_y - FONT_FRAME_H * scale * 0.5;
+        // The coin (5x5) lines up with the glyphs (rows 1-5 of a font frame).
+        self.draw_hud_sprite("coin", 0, margin, y + scale, scale, WHITE);
+        let text = counter.coins.to_string();
+        self.draw_hud_text(&text, margin + 6.0 * scale, y, scale, WHITE);
+    }
+
+    /// Draws an atlas sprite frame on the HUD at its own size times `scale`.
+    pub fn draw_hud_sprite(
+        &mut self,
+        name: &str,
+        frame: u32,
+        x: f32,
+        y: f32,
+        scale: f32,
+        color: [f32; 4],
+    ) {
+        let atlas = &self.textures.atlas;
+        let rect = self.atlas_info.get_rect(name, frame as i32);
+        let uv = UvRect {
+            u0: rect.x as f32 / atlas.w,
+            v0: rect.y as f32 / atlas.h,
+            u1: (rect.x + rect.w) as f32 / atlas.w,
+            v1: (rect.y + rect.h) as f32 / atlas.h,
+        };
+        let (w, h) = (rect.w as f32 * scale, rect.h as f32 * scale);
+        self.hud.push_rect(atlas.texture, x, y, w, h, uv, color);
+    }
+
+    /// Draws text with the pixel font (`font` sprite: digits and capital
+    /// letters; other characters are spaces). `(x, y)` is the top left of the
+    /// first glyph's frame, including its outline.
+    pub fn draw_hud_text(&mut self, text: &str, x: f32, y: f32, scale: f32, color: [f32; 4]) {
+        let mut pen = x;
+        for c in text.chars() {
+            if let Some(frame) = font_frame(c) {
+                self.draw_hud_sprite("font", frame, pen, y, scale, color);
+            }
+            pen += FONT_ADVANCE * scale;
+        }
     }
 
     /// Turns a draw item (in tiles) into quads in the world batch (world pixels).
@@ -572,5 +651,20 @@ impl Renderer {
     pub fn draw_minimap_image(&mut self, x: f32, y: f32, w: f32, h: f32, uv: UvRect) {
         self.hud
             .push_rect(self.textures.minimap.texture, x, y, w, h, uv, WHITE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::font_frame;
+
+    #[test]
+    fn font_frames_cover_digits_and_letters() {
+        assert_eq!(font_frame('0'), Some(0));
+        assert_eq!(font_frame('9'), Some(9));
+        assert_eq!(font_frame('A'), Some(10));
+        assert_eq!(font_frame('z'), Some(35));
+        assert_eq!(font_frame(' '), None);
+        assert_eq!(font_frame(':'), None);
     }
 }

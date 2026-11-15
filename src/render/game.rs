@@ -8,6 +8,19 @@ use crate::state::draw::{DrawList, Sprite};
 use crate::state::game_state::{Editor, Game};
 use crate::state::map_like::DoorDir;
 
+/// What the HUD shows, besides the player's health bar and the minimap.
+#[derive(Default)]
+pub struct Hud {
+    pub coins: Option<CoinCounter>,
+}
+
+pub struct CoinCounter {
+    pub coins: u32,
+    /// Ticks since the last coin was collected (`None` if none has been yet);
+    /// the counter pops for a few ticks after each one.
+    pub ticks_since_coin: Option<u32>,
+}
+
 pub trait DrawableGameState: GameState {
     /// World sprites drawn after the tiles and before the player
     /// (doors, items, enemies).
@@ -17,9 +30,21 @@ pub trait DrawableGameState: GameState {
     /// Which tiles the dark overlay covers this frame, or `None` for no overlay.
     fn dark_tiles(&self) -> Option<Box<dyn Fn(i32, i32) -> bool + '_>>;
     fn update_and_draw_minimap(&mut self, renderer: &mut Renderer, camera: &Camera, draw_big: bool);
+    fn hud(&self) -> Hud {
+        Hud::default()
+    }
 }
 
 impl DrawableGameState for Game {
+    fn hud(&self) -> Hud {
+        Hud {
+            coins: Some(CoinCounter {
+                coins: self.coins,
+                ticks_since_coin: self.ticks_since_coin(),
+            }),
+        }
+    }
+
     fn draw_world(&self, out: &mut DrawList) {
         for door in &self.map.doors {
             let (x, y) = (door.x as f32, door.y as f32);

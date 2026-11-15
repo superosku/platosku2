@@ -110,6 +110,8 @@ pub struct Game {
     rng: GameRng,
 
     coin_streak: CoinStreak,
+    /// Coins collected in this run.
+    pub coins: u32,
 }
 
 const ROOM_TRANSITION_FRAMES: i32 = 30;
@@ -269,7 +271,15 @@ impl Game {
             minimap: Minimap::new(),
             rng,
             coin_streak: CoinStreak::default(),
+            coins: 0,
         }
+    }
+
+    /// Ticks since the last coin was collected (0 on the tick it was), or
+    /// `None` if no coin has been collected yet. The HUD uses it to make the
+    /// coin counter pop.
+    pub fn ticks_since_coin(&self) -> Option<u32> {
+        (self.coins > 0).then_some(self.coin_streak.ticks_since_last)
     }
 
     pub fn current_room_index(&self) -> Option<usize> {
@@ -404,6 +414,7 @@ impl GameState for Game {
                             keep_item = false;
                         }
                         ItemInteractionResult::IncreaseScore => {
+                            self.coins += 1;
                             let note = self.coin_streak.collect();
                             sound.play_note(Sound::CollectCoin, note);
                         }
