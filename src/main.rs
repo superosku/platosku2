@@ -139,34 +139,40 @@ impl EventHandler for Stage {
         // GUI
         self.egui_mq
             .run(&mut *self.renderer.ctx, |_mq_ctx, egui_ctx| {
-                egui::Window::new("Debug").show(egui_ctx, |ui| {
-                    let previous_selection = self.debug_menu.is_game;
-                    egui::ComboBox::from_id_salt("Select one!")
-                        .selected_text(if self.debug_menu.is_game {
-                            "Game"
-                        } else {
-                            "Editor"
-                        })
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.debug_menu.is_game, false, "Editor");
-                            ui.selectable_value(&mut self.debug_menu.is_game, true, "Game");
-                        });
-                    if previous_selection != self.debug_menu.is_game {
-                        if self.debug_menu.is_game {
-                            self.state = Box::new(Game::new());
-                        } else {
-                            let mut editor = Editor::new();
-                            editor.room = self.debug_menu.all_rooms[0].1.clone();
-                            self.state = Box::new(editor);
-                            self.debug_menu.current_editor_room_index = 0;
-                            self.debug_menu.editor_selection = EditorSelection::Tiles {
-                                selection: TileSelection::Stone,
+                // Starts in the bottom left corner, out of the way of the HUD
+                // counters in the top left. It can still be dragged elsewhere.
+                let screen = egui_ctx.screen_rect();
+                egui::Window::new("Debug")
+                    .pivot(egui::Align2::LEFT_BOTTOM)
+                    .default_pos(egui::pos2(screen.left() + 10.0, screen.bottom() - 10.0))
+                    .show(egui_ctx, |ui| {
+                        let previous_selection = self.debug_menu.is_game;
+                        egui::ComboBox::from_id_salt("Select one!")
+                            .selected_text(if self.debug_menu.is_game {
+                                "Game"
+                            } else {
+                                "Editor"
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut self.debug_menu.is_game, false, "Editor");
+                                ui.selectable_value(&mut self.debug_menu.is_game, true, "Game");
+                            });
+                        if previous_selection != self.debug_menu.is_game {
+                            if self.debug_menu.is_game {
+                                self.state = Box::new(Game::new());
+                            } else {
+                                let mut editor = Editor::new();
+                                editor.room = self.debug_menu.all_rooms[0].1.clone();
+                                self.state = Box::new(editor);
+                                self.debug_menu.current_editor_room_index = 0;
+                                self.debug_menu.editor_selection = EditorSelection::Tiles {
+                                    selection: TileSelection::Stone,
+                                }
                             }
                         }
-                    }
 
-                    self.state.render_ui(ui, &mut self.debug_menu)
-                });
+                        self.state.render_ui(ui, &mut self.debug_menu)
+                    });
             });
 
         self.egui_mq.draw(&mut *self.renderer.ctx);
