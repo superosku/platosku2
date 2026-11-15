@@ -10,7 +10,7 @@ use crate::state::particles::{BURROWER_COLORS, Effect};
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use rand::Rng;
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Debug)]
 enum BurrowerAnimationState {
     Wiggling,
     Burbing,
@@ -194,12 +194,11 @@ impl Enemy for Burrower {
             }
         }
 
-        // Dirt flies while it digs underground and while it comes up or goes down.
+        // Dirt flies while it digs underground and while it comes up. Going
+        // down needs no digging: it goes back into the hole it came out of.
         let digging = matches!(
             self.animation_handler.current_state(),
-            BurrowerAnimationState::Digging
-                | BurrowerAnimationState::BurrowingUp
-                | BurrowerAnimationState::BurrowingDown
+            BurrowerAnimationState::Digging | BurrowerAnimationState::BurrowingUp
         );
         if digging && self.frames_remaining.is_multiple_of(DIRT_EVERY_TICKS) {
             update_results.push(EnemyUpdateResult::Effect(Effect::Dirt {
@@ -275,5 +274,45 @@ impl Enemy for Burrower {
             self.animation_handler.current_state(),
             BurrowerAnimationState::Hidden | BurrowerAnimationState::Digging
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sound_handler::NullSound;
+    use crate::state::map_like::Room;
+    use rand::SeedableRng;
+
+    #[test]
+    fn dirt_flies_when_digging_and_coming_up_but_not_going_down() {
+        let room = Room::from_ascii(0, 0, &["##########", "#........#", "##########"]);
+        let map = GameMap::from_single_room(room);
+        let mut rng = crate::state::GameRng::seed_from_u64(0);
+        let mut burrower = Burrower::new(4.0, 2.0 - 12.0 / 16.0);
+        let mut dirt_in = Vec::new();
+        // A full cycle: digging, up, spitting, wiggling, down, hidden, ...
+        for _ in 0..1000 {
+            let mut ctx = UpdateCtx {
+                sound: &NullSound,
+                rng: &mut rng,
+            };
+            let results = burrower.update(&map, &mut ctx);
+            // The state the dirt was made in (an update can switch state first).
+            let state = format!("{:?}", burrower.animation_handler.current_state());
+            if results
+                .iter()
+                .any(|r| matches!(r, EnemyUpdateResult::Effect(Effect::Dirt { .. })))
+            {
+                dirt_in.push(state);
+            }
+        }
+        for state in ["Digging", "BurrowingUp"] {
+            assert!(dirt_in.iter().any(|s| s == state), "dirt while {state}");
+        }
+        assert!(
+            dirt_in.iter().all(|s| s == "Digging" || s == "BurrowingUp"),
+            "dirt only while digging or coming up: {dirt_in:?}"
+        );
     }
 }
