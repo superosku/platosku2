@@ -2,6 +2,7 @@ use crate::camera::Camera;
 use crate::render::{Renderer, UvRect};
 use crate::state::map_like::{BaseTile, GameMap, MapLike, OverlayTile};
 use std::collections::HashSet;
+use std::sync::OnceLock;
 
 struct MinimapLocation {
     // top left in pixels
@@ -38,24 +39,32 @@ fn minimap_location_mix(
     }
 }
 
-/// What one map tile looks like on the minimap (one pixel per tile).
+/// What one map tile looks like on the minimap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MinimapCell {
     /// Outside every room, or in a room that hasn't been visited.
     Hidden,
-    /// The outermost ring of a visited room.
-    Border,
+    /// A solid tile (including the room border). Stone unless `wood`.
+    Wall { wood: bool },
+    /// Open space; `current` is true in the room the player is in.
+    Open { current: bool, overlay: OpenOverlay },
+}
+
+/// What is drawn on top of open space.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OpenOverlay {
+    None,
     /// A door between rooms (an opening in the border).
     Door,
-    /// A solid tile inside a room.
-    Wall,
-    /// Open space; `current` is true in the room the player is in.
-    Empty {
-        current: bool,
-    },
     Ladder,
     Platform,
     StartDoor,
+}
+
+impl MinimapCell {
+    fn is_open(self) -> bool {
+        matches!(self, MinimapCell::Open { .. })
+    }
 }
 
 /// Classifies tile `(tx, ty)` for the minimap. Only visited rooms are shown.
@@ -72,40 +81,107 @@ pub fn minimap_cell(
     if !visited_rooms.contains(&index) {
         return MinimapCell::Hidden;
     }
+    let current = index == current_room_index;
+    let open = |overlay| MinimapCell::Open { current, overlay };
     if map.is_door_at_i(tx, ty) {
-        return MinimapCell::Door;
-    }
-    if map.is_room_border_for_some_room(tx, ty, visited_rooms) {
-        return MinimapCell::Border;
+        return open(OpenOverlay::Door);
     }
     let (base, overlay) = map.get_at(tx, ty);
     match overlay {
-        OverlayTile::Ladder | OverlayTile::LadderPlatform => return MinimapCell::Ladder,
-        OverlayTile::Platform => return MinimapCell::Platform,
-        OverlayTile::StartDoor => return MinimapCell::StartDoor,
+        OverlayTile::Ladder | OverlayTile::LadderPlatform => return open(OpenOverlay::Ladder),
+        OverlayTile::Platform => return open(OpenOverlay::Platform),
+        OverlayTile::StartDoor => return open(OpenOverlay::StartDoor),
         OverlayTile::None => {}
     }
     match base {
-        BaseTile::Empty => MinimapCell::Empty {
-            current: index == current_room_index,
-        },
-        _ => MinimapCell::Wall,
+        BaseTile::Empty => open(OpenOverlay::None),
+        BaseTile::Wood => MinimapCell::Wall { wood: true },
+        _ => MinimapCell::Wall { wood: false },
     }
 }
 
-/// RGBA colour of a minimap cell.
-pub fn cell_color(cell: MinimapCell) -> [u8; 4] {
-    match cell {
-        MinimapCell::Hidden => [0, 0, 0, 0],
-        MinimapCell::Border => [255, 255, 255, 255],
-        MinimapCell::Door => [200, 200, 205, 255],
-        MinimapCell::Wall => [92, 100, 122, 255],
-        MinimapCell::Empty { current: true } => [173, 216, 230, 255],
-        MinimapCell::Empty { current: false } => [200, 200, 205, 255],
-        MinimapCell::Ladder => [150, 98, 58, 255],
-        MinimapCell::Platform => [196, 146, 92, 255],
-        MinimapCell::StartDoor => [240, 200, 60, 255],
+/// Minimap pixels per map tile.
+pub const CELL: usize = 4;
+
+/// The minimap tileset (`assets/minimap_tiles.png`, source `minimap_tiles.aseprite`),
+/// 4x4 px cells. Row 0 is stone and row 1 wood: fill, then top, bottom, left and
+/// right edge overlays. Row 2: empty (other room), empty (current room), then
+/// ladder, platform and start door overlays.
+struct Tileset {
+    image: image::RgbaImage,
+}
+
+impl Tileset {
+    fn get() -> &'static Tileset {
+        static TILESET: OnceLock<Tileset> = OnceLock::new();
+        TILESET.get_or_init(|| Tileset {
+            image: image::load_from_memory(include_bytes!("../assets/minimap_tiles.png"))
+                .expect("decoding minimap_tiles.png")
+                .to_rgba8(),
+        })
     }
+
+    /// Draws tileset cell `(col, row)` at cell `(cx, cy)` of `pixels` (`width`
+    /// cells wide). Transparent tileset pixels keep what is already there.
+    fn paint(&self, pixels: &mut [u8], width: usize, cx: usize, cy: usize, col: u32, row: u32) {
+        let cell = CELL as u32;
+        for y in 0..CELL {
+            for x in 0..CELL {
+                let src = self
+                    .image
+                    .get_pixel(col * cell + x as u32, row * cell + y as u32)
+                    .0;
+                if src[3] == 0 {
+                    continue;
+                }
+                let i = ((cy * CELL + y) * width * CELL + cx * CELL + x) * 4;
+                pixels[i..i + 4].copy_from_slice(&src);
+            }
+        }
+    }
+}
+
+/// Renders a grid of cells (`width` x `height`, row by row) into RGBA pixels,
+/// `CELL` pixels per cell. Walls get an edge on each side that faces open space.
+fn paint_cells(cells: &[MinimapCell], width: usize, height: usize) -> Vec<u8> {
+    let tileset = Tileset::get();
+    let mut pixels = vec![0u8; width * height * CELL * CELL * 4];
+    let at = |x: i32, y: i32| {
+        if x < 0 || y < 0 || x >= width as i32 || y >= height as i32 {
+            MinimapCell::Hidden
+        } else {
+            cells[y as usize * width + x as usize]
+        }
+    };
+    for cy in 0..height {
+        for cx in 0..width {
+            let mut paint = |col, row| tileset.paint(&mut pixels, width, cx, cy, col, row);
+            match cells[cy * width + cx] {
+                MinimapCell::Hidden => {}
+                MinimapCell::Wall { wood } => {
+                    let row = if wood { 1 } else { 0 };
+                    paint(0, row);
+                    let (x, y) = (cx as i32, cy as i32);
+                    // (dx, dy, tileset column): top, bottom, left, right
+                    for (dx, dy, col) in [(0, -1, 1), (0, 1, 2), (-1, 0, 3), (1, 0, 4)] {
+                        if at(x + dx, y + dy).is_open() {
+                            paint(col, row);
+                        }
+                    }
+                }
+                MinimapCell::Open { current, overlay } => {
+                    paint(if current { 1 } else { 0 }, 2);
+                    match overlay {
+                        OpenOverlay::None | OpenOverlay::Door => {}
+                        OpenOverlay::Ladder => paint(2, 2),
+                        OpenOverlay::Platform => paint(3, 2),
+                        OpenOverlay::StartDoor => paint(4, 2),
+                    }
+                }
+            }
+        }
+    }
+    pixels
 }
 
 pub struct Minimap {
@@ -167,16 +243,32 @@ impl Minimap {
             ];
             let uv_scale = [scale_x, scale_y, 0.0, 0.0];
 
-            let size = camera.screen_h * 0.6;
+            // Snap to a whole number of screen pixels per minimap pixel, so the
+            // pixel art stays crisp: about 60% of the screen height, rounded up
+            // if that still fits in 80% (and unsnapped if even 1:1 doesn't fit).
+            let wanted_size = camera.screen_h * 0.6;
+            let image_pixels = (max_dim as usize * CELL) as f32;
+            let rounded_up = (wanted_size / image_pixels).ceil() * image_pixels;
+            let rounded_down = (wanted_size / image_pixels).floor() * image_pixels;
+            let size = if rounded_up <= camera.screen_h * 0.8 {
+                rounded_up
+            } else if rounded_down > 0.0 {
+                rounded_down
+            } else {
+                wanted_size
+            };
             MinimapLocation {
-                y: (camera.screen_h - size) * 0.5,
-                x: (camera.screen_w - size) * 0.5,
+                y: ((camera.screen_h - size) * 0.5).round(),
+                x: ((camera.screen_w - size) * 0.5).round(),
                 size,
                 uv_base,
                 uv_scale,
             }
         } else {
             let minimap_show_size = 15; // How many tiles to show in each direction
+            // Scroll in whole minimap pixels so the pixel art doesn't shimmer.
+            let snap = |v: f32| (v * CELL as f32).round() / CELL as f32;
+            let smooth_center = (snap(smooth_center.0), snap(smooth_center.1));
             let uv_base = [
                 (smooth_center.0 - start_x as f32 - minimap_show_size as f32)
                     / texture_width as f32,
@@ -232,7 +324,9 @@ impl Minimap {
             renderer.set_minimap_image(&pixels, texture_width, texture_height);
         }
 
-        let current_size = renderer.minimap_image_size();
+        // The location math works in tiles; the image has CELL pixels per tile.
+        let (image_w, image_h) = renderer.minimap_image_size();
+        let current_size = (image_w / CELL as u32, image_h / CELL as u32);
 
         self.update_minimap_size_and_location(
             map,
@@ -285,8 +379,7 @@ impl Minimap {
         let tex_w_pad = map_width + 2 * PAD;
         let tex_h_pad = map_height + 2 * PAD;
 
-        let mut pixels: Vec<u8> = Vec::with_capacity((tex_w_pad * tex_h_pad * 4) as usize);
-
+        let mut cells = Vec::with_capacity((tex_w_pad * tex_h_pad) as usize);
         for py_pad in 0..tex_h_pad {
             for px_pad in 0..tex_w_pad {
                 let cell = if px_pad < PAD
@@ -300,11 +393,13 @@ impl Minimap {
                     let ty = (py_pad - PAD) + start_y;
                     minimap_cell(map, tx, ty, &self.visited_rooms, current_room_index)
                 };
-                pixels.extend_from_slice(&cell_color(cell));
+                cells.push(cell);
             }
         }
+        let pixels = paint_cells(&cells, tex_w_pad as usize, tex_h_pad as usize);
 
-        (pixels, tex_w_pad as u32, tex_h_pad as u32)
+        let cell = CELL as u32;
+        (pixels, tex_w_pad as u32 * cell, tex_h_pad as u32 * cell)
     }
 
     pub fn draw_minimap(&self, renderer: &mut Renderer) {
@@ -315,7 +410,21 @@ impl Minimap {
                 u1: location.uv_base[0] + location.uv_scale[0],
                 v1: location.uv_base[1] + location.uv_scale[1],
             };
-            renderer.draw_minimap_image(location.x, location.y, location.size, location.size, uv);
+            // A dark panel with a stone-colored frame, so the map stands out from the game.
+            const FRAME: f32 = 2.0;
+            let rgb = |r: u8, g: u8, b: u8, a: f32| {
+                [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, a]
+            };
+            let (x, y, size) = (location.x, location.y, location.size);
+            renderer.draw_hud_rect(
+                x - FRAME,
+                y - FRAME,
+                size + 2.0 * FRAME,
+                size + 2.0 * FRAME,
+                rgb(74, 84, 98, 1.0),
+            );
+            renderer.draw_hud_rect(x, y, size, size, rgb(21, 22, 23, 0.92));
+            renderer.draw_minimap_image(x, y, size, size, uv);
         }
     }
 }
@@ -332,7 +441,7 @@ mod tests {
             &[
                 "#######", //
                 "#..H..#", //
-                "#..H#.#", //
+                "#..HW.#", //
                 "#S.--.#", //
                 "#######",
             ],
@@ -347,16 +456,18 @@ mod tests {
     #[test]
     fn classifies_tiles_of_a_visited_room() {
         let map = map();
-        assert_eq!(cell_at(&map, 0, 0, &[0]), MinimapCell::Border);
-        assert_eq!(cell_at(&map, 6, 4, &[0]), MinimapCell::Border);
-        assert_eq!(
-            cell_at(&map, 1, 1, &[0]),
-            MinimapCell::Empty { current: true }
-        );
-        assert_eq!(cell_at(&map, 3, 1, &[0]), MinimapCell::Ladder);
-        assert_eq!(cell_at(&map, 4, 2, &[0]), MinimapCell::Wall);
-        assert_eq!(cell_at(&map, 3, 3, &[0]), MinimapCell::Platform);
-        assert_eq!(cell_at(&map, 1, 3, &[0]), MinimapCell::StartDoor);
+        let stone = MinimapCell::Wall { wood: false };
+        let open = |overlay| MinimapCell::Open {
+            current: true,
+            overlay,
+        };
+        assert_eq!(cell_at(&map, 0, 0, &[0]), stone);
+        assert_eq!(cell_at(&map, 6, 4, &[0]), stone);
+        assert_eq!(cell_at(&map, 4, 2, &[0]), MinimapCell::Wall { wood: true });
+        assert_eq!(cell_at(&map, 1, 1, &[0]), open(OpenOverlay::None));
+        assert_eq!(cell_at(&map, 3, 1, &[0]), open(OpenOverlay::Ladder));
+        assert_eq!(cell_at(&map, 3, 3, &[0]), open(OpenOverlay::Platform));
+        assert_eq!(cell_at(&map, 1, 3, &[0]), open(OpenOverlay::StartDoor));
     }
 
     #[test]
@@ -365,8 +476,41 @@ mod tests {
         let visited: HashSet<usize> = [0].into_iter().collect();
         assert_eq!(
             minimap_cell(&map, 11, 21, &visited, 1),
-            MinimapCell::Empty { current: false }
+            MinimapCell::Open {
+                current: false,
+                overlay: OpenOverlay::None
+            }
         );
+    }
+
+    /// RGBA of pixel `(x, y)` in an image `width` cells wide.
+    fn pixel(pixels: &[u8], width: usize, x: usize, y: usize) -> [u8; 4] {
+        let i = (y * width * CELL + x) * 4;
+        pixels[i..i + 4].try_into().unwrap()
+    }
+
+    #[test]
+    fn walls_get_edges_only_towards_open_space() {
+        let stone = MinimapCell::Wall { wood: false };
+        let empty = MinimapCell::Open {
+            current: false,
+            overlay: OpenOverlay::None,
+        };
+        // A stone column: open space above it, hidden below it.
+        let cells = [empty, stone, MinimapCell::Hidden];
+        let pixels = paint_cells(&cells, 1, 3);
+        assert_eq!(pixels.len(), CELL * 3 * CELL * 4);
+
+        let grass = [20, 160, 46, 255];
+        let light_stone = [139, 147, 175, 255];
+        // Top row of the wall is grass, because open space is above it.
+        assert_eq!(pixel(&pixels, 1, 0, CELL), grass);
+        // No bottom or side edges: below is hidden, the sides are outside.
+        let bottom_row = 2 * CELL - 1;
+        assert!((0..CELL).all(|x| pixel(&pixels, 1, x, bottom_row) != light_stone));
+        assert_ne!(pixel(&pixels, 1, 0, CELL + 2), light_stone);
+        // Hidden stays transparent.
+        assert_eq!(pixel(&pixels, 1, 0, 2 * CELL)[3], 0);
     }
 
     #[test]

@@ -28,6 +28,8 @@ This is my platformer game (prototype) written in rust.
    * [x] Door between rooms
    * [x] Platforms (pressing down+jump drops you down)
    * [x] Minimap
+     * [x] Pixel-art room layout from a small tileset (walls, grass, ladders, platforms, start door)
+     * [ ] Player marker and room icons (coins, crates left)
    * [ ] Doors close until the room's enemies are dead (code exists, currently disabled: `TODO: TEMP` in `Game::update`)
    * [ ] Use the room `disabled` flag in map generation (currently only the editor uses it)
  * Optimizations
