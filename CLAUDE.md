@@ -119,7 +119,7 @@ Four kinds of tests, all headless and run in CI by `cargo test --all-targets`:
 Tips:
 - Measure before asserting: write a throwaway probe test that prints values, then pick thresholds from real numbers. Delete the probe afterwards.
 - For unit tests, a known, not-yet-fixed bug gets `#[ignore = "known bug: ..."]` (run them with `cargo test -- --ignored`).
-- The game logic runs headless. Only `Renderer::new()` needs a window.
+- The game logic runs headless. `Renderer::new()` needs a window; `Renderer::with_backend(render::headless::headless_gl_context()?)` renders without one (macOS only, offscreen targets only).
 
 ## Tools
 
@@ -139,8 +139,8 @@ cargo run --example capture -- scripts/jump_demo.txt --big-map  # big map (as if
 cargo run --example sprite_sheet -- list                        # sprite names and frame counts
 cargo run --example sprite_sheet -- character 0-7               # enlarged frames -> target/claude/sprites/character.png
 ```
-- Capture plays the script with **one tick per rendered frame** (no wall-clock time), so the same script always gives byte-identical screenshots. It renders into an 800x600 offscreen texture (`Renderer::set_render_target`); a window opens briefly. The egui debug window is not included.
-- It relies on miniquad's OpenGL backend (the default on macOS); `texture_read_pixels` is unimplemented in miniquad's Metal backend. It needs a display, so it can't run in CI.
+- Capture plays the script with **one tick per rendered frame** (no wall-clock time), so the same script always gives byte-identical screenshots. It renders into an 800x600 offscreen texture (`Renderer::set_render_target`) on a windowless OpenGL context (`src/render/headless.rs`, CGL), so **no window opens**. The egui debug window is not included.
+- It is **macOS only** for now (other platforms print an error; surfaceless EGL could add Linux and CI). It uses miniquad's OpenGL backend; `texture_read_pixels` is unimplemented in miniquad's Metal backend. Never begin miniquad's default pass on the headless context: it asks the (missing) window for its size.
 - To check a scene, write a small script (ASCII map + inputs + `snap`) in `target/claude/`, capture it and look at the PNGs.
 - **Rendering refactors:** captures are byte-identical for the same script, so compare before and after pixel by pixel. Build the old code from `git archive <commit> | tar -x -C target/claude/old`, run `capture` there with `CARGO_TARGET_DIR=../oldtarget` and `--out ../before`, run it again on the new code, and diff the PNGs. Use `--every N` on a random-map walk through doors to cover room transitions (the dark). Seed 14, `300 right` then `600 left`, crosses a door and comes back.
 - Sprite edits: edit `assets/sprites/*.aseprite`, re-export the atlas with the aseprite CLI (README.md; `aseprite` is on PATH), then use `sprite_sheet` and a capture to review.

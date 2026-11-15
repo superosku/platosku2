@@ -6,11 +6,11 @@
 //! `--big-map` draws the big map (as if M were held) instead of the corner minimap.
 //!
 //! The game runs one tick per rendered frame (no wall-clock time), so the same
-//! script always gives the same screenshots. A window opens briefly; the game is
-//! rendered into an offscreen 800x600 texture. The egui debug window is not
-//! included. Default output: target/claude/shots/<script name>/.
+//! script always gives the same screenshots. No window opens: the game is
+//! rendered into an offscreen 800x600 texture on a windowless OpenGL context
+//! (`render::headless`, macOS only). The egui debug window is not included. Default output: target/claude/shots/<script name>/.
 
-use miniquad::*;
+use miniquad::{RenderingBackend, TextureId};
 use platosku2::camera::Camera;
 use platosku2::render::Renderer;
 use platosku2::script::{Script, ScriptEvent, ScriptPlayer};
@@ -20,8 +20,6 @@ use std::path::{Path, PathBuf};
 
 const WIDTH: u32 = 800;
 const HEIGHT: u32 = 600;
-/// Ticks simulated and rendered per window frame. Higher is faster.
-const TICKS_PER_FRAME: u32 = 8;
 
 struct Args {
     script_path: String,
@@ -81,7 +79,6 @@ struct Capture {
     every: Option<u64>,
     big_map: bool,
     shot_count: u32,
-    done: bool,
     camera_settled: bool,
 }
 
@@ -113,14 +110,10 @@ impl Capture {
     }
 }
 
-impl EventHandler for Capture {
-    fn update(&mut self) {}
-
-    fn draw(&mut self) {
-        for _ in 0..TICKS_PER_FRAME {
-            if self.done {
-                break;
-            }
+impl Capture {
+    /// Plays the whole script, saving a PNG at every snap (and every N ticks).
+    fn run(&mut self) {
+        loop {
             match self.player.advance(&mut self.sim) {
                 ScriptEvent::Ticked => {
                     // Same order as the game loop: update, then camera, then draw.
@@ -135,6 +128,8 @@ impl EventHandler for Capture {
                         self.camera_settled = true;
                     }
                     self.sim.game.update_camera(&mut self.camera, false);
+                    // Render every tick, like the game, so the renderer's caches
+                    // see the same sequence of frames.
                     self.render();
                     if let Some(every) = self.every
                         && self.sim.tick().is_multiple_of(every)
@@ -146,19 +141,11 @@ impl EventHandler for Capture {
                     self.render();
                     self.save(&name);
                 }
-                ScriptEvent::Done => {
-                    self.done = true;
-                    window::order_quit();
-                }
+                ScriptEvent::Done => break,
             }
+            // Each rendered frame ends like a window frame would.
+            self.renderer.ctx.commit_frame();
         }
-
-        // Keep the window itself black; everything interesting is offscreen.
-        self.renderer
-            .ctx
-            .begin_default_pass(PassAction::clear_color(0.0, 0.0, 0.0, 1.0));
-        self.renderer.ctx.end_render_pass();
-        self.renderer.ctx.commit_frame();
     }
 }
 
@@ -183,39 +170,39 @@ fn main() {
     }
     std::fs::create_dir_all(&args.out_dir).unwrap();
 
-    miniquad::start(
-        conf::Conf {
-            window_title: String::from("platosku2 capture"),
-            high_dpi: false,
-            window_width: WIDTH as i32,
-            window_height: HEIGHT as i32,
-            ..Default::default()
-        },
-        move || {
-            let game = script.build_game().unwrap_or_else(|e| {
-                eprintln!("{e}");
-                std::process::exit(1);
-            });
-            let mut renderer = Renderer::new();
-            let (pass, target) = renderer.new_capture_target(WIDTH, HEIGHT);
-            renderer.set_render_target(Some(pass));
+    let game = script.build_game().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1);
+    });
+    let backend = headless_backend().unwrap_or_else(|e| {
+        eprintln!("{e}");
+        std::process::exit(1);
+    });
+    let mut renderer = Renderer::with_backend(backend);
+    let (pass, target) = renderer.new_capture_target(WIDTH, HEIGHT);
+    renderer.set_render_target(Some(pass));
 
-            let sim = Sim::new(game);
-            let camera = Camera::new(0.0, 0.0, 2.0, WIDTH as f32, HEIGHT as f32);
+    let mut capture = Capture {
+        player: ScriptPlayer::new(&script),
+        sim: Sim::new(game),
+        renderer,
+        camera: Camera::new(0.0, 0.0, 2.0, WIDTH as f32, HEIGHT as f32),
+        target,
+        out_dir: args.out_dir,
+        every: args.every,
+        big_map: args.big_map,
+        shot_count: 0,
+        camera_settled: false,
+    };
+    capture.run();
+}
 
-            Box::new(Capture {
-                player: ScriptPlayer::new(&script),
-                sim,
-                renderer,
-                camera,
-                target,
-                out_dir: args.out_dir,
-                every: args.every,
-                big_map: args.big_map,
-                shot_count: 0,
-                done: false,
-                camera_settled: false,
-            })
-        },
-    );
+#[cfg(target_os = "macos")]
+fn headless_backend() -> Result<Box<dyn RenderingBackend>, String> {
+    platosku2::render::headless::headless_gl_context()
+}
+
+#[cfg(not(target_os = "macos"))]
+fn headless_backend() -> Result<Box<dyn RenderingBackend>, String> {
+    Err("capture renders headless and is only supported on macOS for now".into())
 }
