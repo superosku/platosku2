@@ -12,6 +12,10 @@ use crate::state::map_like::DoorDir;
 #[derive(Default)]
 pub struct Hud {
     pub coins: Option<CoinCounter>,
+    /// The current floor of the run.
+    pub floor: Option<u32>,
+    /// Ticks since the game ended (the game over screen fades in), or `None`.
+    pub ticks_since_game_over: Option<u32>,
 }
 
 pub struct CoinCounter {
@@ -42,6 +46,8 @@ impl DrawableGameState for Game {
                 coins: self.coins,
                 ticks_since_coin: self.ticks_since_coin(),
             }),
+            floor: Some(self.floor),
+            ticks_since_game_over: self.ticks_since_game_over(),
         }
     }
 

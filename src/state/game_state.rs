@@ -34,6 +34,11 @@ pub trait GameState {
     fn player_mut(&mut self) -> &mut Player;
     fn map_mut(&mut self) -> &mut dyn MapLike;
     fn map(&self) -> &dyn MapLike;
+    /// Whether the run is over (the player has died). `Stage` then restarts
+    /// with a new game when jump is pressed.
+    fn is_game_over(&self) -> bool {
+        false
+    }
 }
 
 pub struct Editor {
@@ -118,9 +123,15 @@ pub struct Game {
     /// How the maps of the next floors are made.
     map_setup: MapSetup,
     random_items: bool,
+    /// Ticks since the player died (0 while alive).
+    death_ticks: u32,
 }
 
 const ROOM_TRANSITION_FRAMES: i32 = 30;
+
+/// The game is over this many ticks after the player dies (the dying
+/// animation takes 40).
+pub const GAME_OVER_DELAY_TICKS: u32 = 60;
 
 /// A coin collected within this many ticks of the previous one continues the
 /// streak, so its sound plays one note higher.
@@ -266,6 +277,7 @@ impl Game {
             floor,
             map_setup,
             random_items: builder.random_items,
+            death_ticks: 0,
         }
     }
 
@@ -341,6 +353,12 @@ impl Game {
         (self.coins > 0).then_some(self.coin_streak.ticks_since_last)
     }
 
+    /// Ticks since the game ended (0 on the first tick of the game over), or
+    /// `None` while the run goes on. The HUD fades the game over screen in.
+    pub fn ticks_since_game_over(&self) -> Option<u32> {
+        self.death_ticks.checked_sub(GAME_OVER_DELAY_TICKS)
+    }
+
     pub fn current_room_index(&self) -> Option<usize> {
         self.cur_room_index
     }
@@ -376,6 +394,9 @@ impl Game {
 impl GameState for Game {
     fn update(&mut self, input: &InputState, sound: &dyn SoundPlayer) {
         self.coin_streak.tick();
+        if matches!(self.player.state(), PlayerState::Dead) {
+            self.death_ticks = self.death_ticks.saturating_add(1);
+        }
         // Up in front of the exit door: on to the next floor.
         if input.up && self.player_is_at_exit() {
             self.next_floor();
@@ -718,6 +739,10 @@ impl GameState for Game {
 
     fn map_mut(&mut self) -> &mut dyn MapLike {
         &mut self.map
+    }
+
+    fn is_game_over(&self) -> bool {
+        self.ticks_since_game_over().is_some()
     }
 }
 

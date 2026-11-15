@@ -85,6 +85,11 @@ impl EventHandler for Stage {
         let dt = 1.0 / 60.0;
 
         while self.accumulator >= dt {
+            // A new run after the game is over.
+            if self.state.is_game_over() && self.input.jump_pressed {
+                self.state = Box::new(Game::new());
+                self.input.jump_pressed = false;
+            }
             self.state.update(&self.input, &self.sound_handler); // HERE is the actual game call
             self.sound_handler.end_tick();
             self.state

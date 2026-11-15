@@ -11,7 +11,7 @@ This is my platformer game (prototype) written in rust.
    * [x] Safe platform edge jumping helping (coyote time)
    * [x] Long press / short press jumping
    * [x] Hitpoints and taking damage (health bar, immunity frames)
-   * [ ] Dying properly (the player falls over, but there is no game over / restart yet)
+   * [x] Dying: game over screen (floor and coins), Z starts a new run
  * Boxes/Crates that are breakable
    * [x] Break by swinging, drop coins (they pop out; quick pickups play rising notes)
    * [ ] Drop other loot

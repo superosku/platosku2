@@ -6,7 +6,8 @@
 //! 2. World sprites and rectangles, in the order they were submitted
 //!    (overlay tiles, doors, items, enemies, player, health bars).
 //! 3. The "dark" overlay over rooms other than the current one (tile shader).
-//! 4. The HUD in screen pixels (player health bar, coin counter, minimap).
+//! 4. The HUD in screen pixels (player health bar, coin counter, floor,
+//!    minimap, game over screen).
 //!
 //! World coordinates passed to the drawing methods are in tiles; the vertex
 //! data is in world pixels (`TILE_SIZE` pixels per tile).
@@ -70,6 +71,19 @@ const FONT_FRAME_H: f32 = 7.0;
 /// Glyphs are 3 px wide plus a 1 px gap. The outlines of neighbouring glyphs
 /// overlap in the gap.
 const FONT_ADVANCE: f32 = 4.0;
+
+/// How long the game over screen takes to fade in.
+const GAME_OVER_FADE_TICKS: u32 = 30;
+
+/// Width of `text` drawn with [`Renderer::draw_hud_text`], outlines included.
+fn text_width(text: &str, scale: f32) -> f32 {
+    let n = text.chars().count() as f32;
+    if n == 0.0 {
+        0.0
+    } else {
+        ((n - 1.0) * FONT_ADVANCE + 5.0) * scale
+    }
+}
 
 /// Frame of `c` in the `font` sprite: 0-9, then A-Z.
 fn font_frame(c: char) -> Option<u32> {
@@ -414,7 +428,16 @@ impl Renderer {
         if let Some(coins) = &hud.coins {
             self.draw_coin_counter(coins);
         }
+        if let Some(floor) = hud.floor {
+            // Below the coin counter, a bit smaller.
+            let y = 10.0 + (FONT_FRAME_H + 2.0) * HUD_SCALE;
+            self.draw_hud_text(&format!("FLOOR {floor}"), 10.0, y, 3.0, WHITE);
+        }
         state.update_and_draw_minimap(self, camera, draw_big_map);
+        // Over everything else on the HUD.
+        if let Some(ticks) = hud.ticks_since_game_over {
+            self.draw_game_over(&hud, ticks, camera);
+        }
         Self::flush(
             &mut *self.ctx,
             &self.sprite_pipeline,
@@ -508,6 +531,48 @@ impl Renderer {
         self.draw_hud_sprite("coin", 0, margin, y + scale, scale, WHITE);
         let text = counter.coins.to_string();
         self.draw_hud_text(&text, margin + 6.0 * scale, y, scale, WHITE);
+    }
+
+    /// The game over screen: the run's floor and coins, and how to restart.
+    /// It fades in over `GAME_OVER_FADE_TICKS`.
+    fn draw_game_over(&mut self, hud: &Hud, ticks: u32, camera: &Camera) {
+        let fade = (ticks as f32 / GAME_OVER_FADE_TICKS as f32).min(1.0);
+        let (w, h) = (camera.screen_w, camera.screen_h);
+        self.draw_hud_rect(0.0, 0.0, w, h, [0.0, 0.0, 0.0, 0.7 * fade]);
+
+        let red = [1.0, 0.35, 0.3, fade];
+        let white = [1.0, 1.0, 1.0, fade];
+        let mut y = (h * 0.3).round();
+        self.draw_hud_text_centered("GAME OVER", w * 0.5, y, 10.0, red);
+        y += 110.0;
+        if let Some(floor) = hud.floor {
+            self.draw_hud_text_centered(&format!("FLOOR {floor}"), w * 0.5, y, 5.0, white);
+            y += 55.0;
+        }
+        if let Some(counter) = &hud.coins {
+            // A coin and the count, centered together.
+            let scale = 5.0;
+            let text = counter.coins.to_string();
+            let width = 6.0 * scale + text_width(&text, scale);
+            let x = (w * 0.5 - width * 0.5).round();
+            self.draw_hud_sprite("coin", 0, x, y + scale, scale, white);
+            self.draw_hud_text(&text, x + 6.0 * scale, y, scale, white);
+        }
+        let hint = [0.75, 0.75, 0.75, fade];
+        self.draw_hud_text_centered("PRESS Z", w * 0.5, h - 80.0, 3.0, hint);
+    }
+
+    /// Draws text centered horizontally on `center_x`.
+    pub fn draw_hud_text_centered(
+        &mut self,
+        text: &str,
+        center_x: f32,
+        y: f32,
+        scale: f32,
+        color: [f32; 4],
+    ) {
+        let x = (center_x - text_width(text, scale) * 0.5).round();
+        self.draw_hud_text(text, x, y, scale, color);
     }
 
     /// Draws an atlas sprite frame on the HUD at its own size times `scale`.
@@ -662,7 +727,7 @@ impl Renderer {
 
 #[cfg(test)]
 mod tests {
-    use super::font_frame;
+    use super::{font_frame, text_width};
 
     #[test]
     fn font_frames_cover_digits_and_letters() {
@@ -672,5 +737,12 @@ mod tests {
         assert_eq!(font_frame('z'), Some(35));
         assert_eq!(font_frame(' '), None);
         assert_eq!(font_frame(':'), None);
+    }
+
+    #[test]
+    fn text_width_includes_the_outlines() {
+        assert_eq!(text_width("", 1.0), 0.0);
+        assert_eq!(text_width("1", 1.0), 5.0);
+        assert_eq!(text_width("12", 2.0), 18.0);
     }
 }

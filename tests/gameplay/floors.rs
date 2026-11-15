@@ -1,8 +1,10 @@
 //! Floors: the exit door and moving on to the next floor.
 
 use platosku2::sim::{Key, Sim};
-use platosku2::state::game_state::{Game, MapSetup};
+use platosku2::state::GameState;
+use platosku2::state::game_state::{GAME_OVER_DELAY_TICKS, Game, MapSetup};
 use platosku2::state::map_like::Room;
+use platosku2::state::player::PlayerState;
 
 /// A start room with a door to the right, into an exit room with the exit
 /// door in the middle of its floor.
@@ -139,6 +141,32 @@ fn up_in_the_air_above_the_exit_does_nothing() {
     );
 }
 
+fn dying_ends_the_game_after_a_short_delay() {
+    // Walk into a row of slimes until they kill us.
+    let mut sim = crate::common::sim_in(&[
+        "##########", //
+        "#........#", //
+        "#Sssssss.#", //
+        "##########", //
+    ]);
+    sim.press(Key::Right);
+    sim.run_until(3000, |g| g.player.health.current < g.player.health.max)
+        .expect("should get hurt");
+    assert!(!sim.game.is_game_over(), "hurt is not over");
+    sim.run_until(3000, |g| matches!(g.player.state(), PlayerState::Dead))
+        .expect("should die");
+    assert!(!sim.game.is_game_over(), "not over right away");
+
+    sim.run(GAME_OVER_DELAY_TICKS - 1);
+    assert!(!sim.game.is_game_over(), "last tick before the game over");
+    sim.run(1);
+    assert!(sim.game.is_game_over(), "the game is over after the delay");
+    assert_eq!(sim.game.ticks_since_game_over(), Some(0));
+    sim.run(300);
+    assert!(sim.game.is_game_over(), "and stays over");
+    assert_eq!(sim.game.floor, 1);
+}
+
 pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
         pressing_up_at_the_exit_goes_to_the_next_floor,
@@ -146,5 +174,6 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         walking_through_the_exit_while_holding_up_takes_it,
         up_away_from_the_exit_does_nothing,
         up_in_the_air_above_the_exit_does_nothing,
+        dying_ends_the_game_after_a_short_delay,
     ]
 }
