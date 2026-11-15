@@ -68,7 +68,7 @@ Put temporary files (logs, screenshots, scripts) in `target/claude/`, which is g
 - Tiles use a **dual-grid** autotiling system (`render/tiles.rs`: `TileMesh::push_layer`, `DUAL_GRID_UV_TABLE`). All layers (`TileLayer`: background, not-part-of-room, stone, wood) go into one mesh, which is **cached**: it covers the visible area plus `CACHE_MARGIN` cells and is rebuilt only when the camera leaves that area or `MapLike::tile_revision()` changes. **Any new code that changes tiles must renew the revision** (`new_tile_revision()`; `Room` does it in its mutating methods, `GameMap` in `rebuild_tile_cache`). The revision comes from a process-wide counter and never affects game logic.
 - The "dark" overlay hides rooms other than the current one and animates during room transitions (`DrawableGameState::dark_tiles`). It is rebuilt every frame.
 - `Camera` owns the view math (`view`, `view_proj`, `screen_proj`, `visible_world_px`, `screen_to_tile`, using `glam`). The camera center is pixel-snapped. It lerps smoothly towards a target (`slowly_follow`); the zoom is a free value (pixel-perfect output is a README TODO).
-- `Minimap`: built as a CPU pixel image and uploaded only when the room changes (`Renderer::set_minimap_image`, drawn with `draw_minimap_image`). It shows visited rooms and supports zooming.
+- `Minimap`: built as a CPU pixel image and uploaded only when the room changes (`Renderer::set_minimap_image`, drawn with `draw_minimap_image`). One pixel per tile: `minimap_cell` classifies each tile of a visited room (border, door, wall, empty, ladder, platform, start door) and `cell_color` colours it. It supports zooming.
 
 ### Sound (`src/sound_handler.rs`)
 - `SoundPlayer` trait: `play(sound)` and `play_note(sound, note)` (the `note`-th note of a rising major scale, up to one octave; used for streaks). Implementations: `SoundHandler` (real audio), `NullSound` and `RecordingSound` (for tests; `played()` returns the requested sounds in order, `requests()` includes the notes, `Sim::notes(sound)` lists them).
@@ -130,6 +130,7 @@ You can look at PNGs with the Read tool. Use these to check rendering, UI and sp
 ```sh
 cargo run --example capture -- scripts/jump_demo.txt            # PNG at every snap -> target/claude/shots/jump_demo/
 cargo run --example capture -- scripts/jump_demo.txt --every 10 # plus every 10 ticks (animations)
+cargo run --example capture -- scripts/jump_demo.txt --big-map  # big map (as if M were held) instead of the corner minimap
 cargo run --example sprite_sheet -- list                        # sprite names and frame counts
 cargo run --example sprite_sheet -- character 0-7               # enlarged frames -> target/claude/sprites/character.png
 ```

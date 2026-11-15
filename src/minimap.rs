@@ -1,6 +1,6 @@
 use crate::camera::Camera;
 use crate::render::{Renderer, UvRect};
-use crate::state::map_like::{GameMap, MapLike};
+use crate::state::map_like::{BaseTile, GameMap, MapLike, OverlayTile};
 use std::collections::HashSet;
 
 struct MinimapLocation {
@@ -35,6 +35,76 @@ fn minimap_location_mix(
             first.uv_scale[2] * mix + second.uv_scale[2] * (1.0 - mix),
             first.uv_scale[3] * mix + second.uv_scale[3] * (1.0 - mix),
         ],
+    }
+}
+
+/// What one map tile looks like on the minimap (one pixel per tile).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MinimapCell {
+    /// Outside every room, or in a room that hasn't been visited.
+    Hidden,
+    /// The outermost ring of a visited room.
+    Border,
+    /// A door between rooms (an opening in the border).
+    Door,
+    /// A solid tile inside a room.
+    Wall,
+    /// Open space; `current` is true in the room the player is in.
+    Empty {
+        current: bool,
+    },
+    Ladder,
+    Platform,
+    StartDoor,
+}
+
+/// Classifies tile `(tx, ty)` for the minimap. Only visited rooms are shown.
+pub fn minimap_cell(
+    map: &GameMap,
+    tx: i32,
+    ty: i32,
+    visited_rooms: &HashSet<usize>,
+    current_room_index: usize,
+) -> MinimapCell {
+    let Some((index, _room)) = map.get_room_at_i(tx, ty) else {
+        return MinimapCell::Hidden;
+    };
+    if !visited_rooms.contains(&index) {
+        return MinimapCell::Hidden;
+    }
+    if map.is_door_at_i(tx, ty) {
+        return MinimapCell::Door;
+    }
+    if map.is_room_border_for_some_room(tx, ty, visited_rooms) {
+        return MinimapCell::Border;
+    }
+    let (base, overlay) = map.get_at(tx, ty);
+    match overlay {
+        OverlayTile::Ladder | OverlayTile::LadderPlatform => return MinimapCell::Ladder,
+        OverlayTile::Platform => return MinimapCell::Platform,
+        OverlayTile::StartDoor => return MinimapCell::StartDoor,
+        OverlayTile::None => {}
+    }
+    match base {
+        BaseTile::Empty => MinimapCell::Empty {
+            current: index == current_room_index,
+        },
+        _ => MinimapCell::Wall,
+    }
+}
+
+/// RGBA colour of a minimap cell.
+pub fn cell_color(cell: MinimapCell) -> [u8; 4] {
+    match cell {
+        MinimapCell::Hidden => [0, 0, 0, 0],
+        MinimapCell::Border => [255, 255, 255, 255],
+        MinimapCell::Door => [200, 200, 205, 255],
+        MinimapCell::Wall => [92, 100, 122, 255],
+        MinimapCell::Empty { current: true } => [173, 216, 230, 255],
+        MinimapCell::Empty { current: false } => [200, 200, 205, 255],
+        MinimapCell::Ladder => [150, 98, 58, 255],
+        MinimapCell::Platform => [196, 146, 92, 255],
+        MinimapCell::StartDoor => [240, 200, 60, 255],
     }
 }
 
@@ -215,47 +285,22 @@ impl Minimap {
         let tex_w_pad = map_width + 2 * PAD;
         let tex_h_pad = map_height + 2 * PAD;
 
-        const MINIMAP_BORDER_COLOR: [u8; 4] = [255, 255, 255, 255]; // white (room outlines only)
-        const MINIMAP_CURRENT_ROOM_COLOR: [u8; 4] = [173, 216, 230, 255]; // light blue (current room interior)
-        const MINIMAP_OTHER_ROOM_COLOR: [u8; 4] = [200, 200, 205, 255]; // light gray (other room interior)
-        // const MINIMAP_DOOR_COLOR: [u8; 4] = [230, 230, 230, 255]; // light gray (other room interior)
-        const MINIMAP_DOOR_COLOR: [u8; 4] = [200, 200, 205, 255]; // light gray (other room interior)
-        const TRANSPARENT: [u8; 4] = [0, 0, 0, 0];
-
         let mut pixels: Vec<u8> = Vec::with_capacity((tex_w_pad * tex_h_pad * 4) as usize);
 
         for py_pad in 0..tex_h_pad {
             for px_pad in 0..tex_w_pad {
-                if px_pad < PAD
+                let cell = if px_pad < PAD
                     || px_pad >= map_width + PAD
                     || py_pad < PAD
                     || py_pad >= map_height + PAD
                 {
-                    pixels.extend_from_slice(&TRANSPARENT);
-                    continue;
-                }
-
-                let tx = (px_pad - PAD) + start_x;
-                let ty = (py_pad - PAD) + start_y;
-
-                if map.is_room_border_for_some_room(tx, ty, &self.visited_rooms) {
-                    if map.is_door_at_i(tx, ty) {
-                        pixels.extend_from_slice(&MINIMAP_DOOR_COLOR);
-                    } else {
-                        pixels.extend_from_slice(&MINIMAP_BORDER_COLOR);
-                    }
-                } else if let Some((index, _room)) = map.get_room_at_i(tx, ty) {
-                    let color = if !self.visited_rooms.contains(&index) {
-                        &TRANSPARENT
-                    } else if current_room_index == index {
-                        &MINIMAP_CURRENT_ROOM_COLOR
-                    } else {
-                        &MINIMAP_OTHER_ROOM_COLOR
-                    };
-                    pixels.extend_from_slice(color);
+                    MinimapCell::Hidden
                 } else {
-                    pixels.extend_from_slice(&TRANSPARENT);
-                }
+                    let tx = (px_pad - PAD) + start_x;
+                    let ty = (py_pad - PAD) + start_y;
+                    minimap_cell(map, tx, ty, &self.visited_rooms, current_room_index)
+                };
+                pixels.extend_from_slice(&cell_color(cell));
             }
         }
 
@@ -272,5 +317,64 @@ impl Minimap {
             };
             renderer.draw_minimap_image(location.x, location.y, location.size, location.size, uv);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::map_like::Room;
+
+    fn map() -> GameMap {
+        GameMap::from_single_room(Room::from_ascii(
+            10,
+            20,
+            &[
+                "#######", //
+                "#..H..#", //
+                "#..H#.#", //
+                "#S.--.#", //
+                "#######",
+            ],
+        ))
+    }
+
+    fn cell_at(map: &GameMap, x: i32, y: i32, visited: &[usize]) -> MinimapCell {
+        let visited: HashSet<usize> = visited.iter().copied().collect();
+        minimap_cell(map, 10 + x, 20 + y, &visited, 0)
+    }
+
+    #[test]
+    fn classifies_tiles_of_a_visited_room() {
+        let map = map();
+        assert_eq!(cell_at(&map, 0, 0, &[0]), MinimapCell::Border);
+        assert_eq!(cell_at(&map, 6, 4, &[0]), MinimapCell::Border);
+        assert_eq!(
+            cell_at(&map, 1, 1, &[0]),
+            MinimapCell::Empty { current: true }
+        );
+        assert_eq!(cell_at(&map, 3, 1, &[0]), MinimapCell::Ladder);
+        assert_eq!(cell_at(&map, 4, 2, &[0]), MinimapCell::Wall);
+        assert_eq!(cell_at(&map, 3, 3, &[0]), MinimapCell::Platform);
+        assert_eq!(cell_at(&map, 1, 3, &[0]), MinimapCell::StartDoor);
+    }
+
+    #[test]
+    fn other_rooms_are_not_current() {
+        let map = map();
+        let visited: HashSet<usize> = [0].into_iter().collect();
+        assert_eq!(
+            minimap_cell(&map, 11, 21, &visited, 1),
+            MinimapCell::Empty { current: false }
+        );
+    }
+
+    #[test]
+    fn unvisited_rooms_and_outside_are_hidden() {
+        let map = map();
+        assert_eq!(cell_at(&map, 1, 1, &[]), MinimapCell::Hidden);
+        assert_eq!(cell_at(&map, 0, 0, &[]), MinimapCell::Hidden);
+        assert_eq!(cell_at(&map, -1, 0, &[0]), MinimapCell::Hidden);
+        assert_eq!(cell_at(&map, 7, 2, &[0]), MinimapCell::Hidden);
     }
 }
