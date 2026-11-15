@@ -3,7 +3,9 @@
 use miniquad::{ShaderMeta, UniformBlockLayout, UniformDesc, UniformType};
 
 /// Sprites, colored rectangles (a white texture) and HUD images:
-/// texture color times vertex color.
+/// texture color times vertex color. Vertex RGB values above 1 mean "flash":
+/// `1 + f` mixes the color towards white by `f` (see `Sprite::flash`).
+/// Values up to 1 multiply as usual, so normal drawing is unchanged.
 pub mod sprite {
     use super::*;
 
@@ -12,7 +14,7 @@ attribute vec2 pos;
 attribute vec2 uv;
 attribute vec4 color;
 uniform mat4 mvp;
-varying lowp vec4 v_color;
+varying mediump vec4 v_color;
 varying vec2 v_uv;
 void main() {
     gl_Position = mvp * vec4(pos, 0.0, 1.0);
@@ -23,11 +25,14 @@ void main() {
 
     pub const FRAGMENT: &str = r#"#version 100
 precision mediump float;
-varying lowp vec4 v_color;
+varying mediump vec4 v_color;
 varying vec2 v_uv;
 uniform sampler2D tex;
 void main() {
-    gl_FragColor = texture2D(tex, v_uv) * v_color;
+    vec4 t = texture2D(tex, v_uv);
+    vec3 tint = min(v_color.rgb, 1.0);
+    vec3 flash = max(v_color.rgb - 1.0, 0.0);
+    gl_FragColor = vec4(mix(t.rgb * tint, vec3(1.0), flash), t.a * v_color.a);
 }
 "#;
 

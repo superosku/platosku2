@@ -3,7 +3,7 @@ use crate::state::animation_handler::{AnimationConfig, AnimationConfigResult, An
 use crate::state::common::{BoundingBox, Dir, Health};
 use crate::state::draw::{DrawList, Sprite};
 use crate::state::enemies::Enemy;
-use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult};
+use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback};
 use crate::state::map_like::GameMap;
 use crate::state::update_ctx::UpdateCtx;
 use rand::prelude::IndexedRandom;
@@ -31,6 +31,7 @@ pub enum SlimeState {
 
 pub struct Slime {
     pub bb: BoundingBox,
+    feedback: HitFeedback,
     health: Health,
     immunity_frames: u32,
     dir: Dir,
@@ -49,6 +50,7 @@ impl Slime {
                 vx: 0.02,
                 vy: 0.0,
             },
+            feedback: HitFeedback::default(),
             health: Health::new(2),
             immunity_frames: 0,
             dir: Dir::Right,
@@ -63,6 +65,18 @@ impl Slime {
 impl Enemy for Slime {
     fn bb(&self) -> &BoundingBox {
         &self.bb
+    }
+
+    fn bb_mut(&mut self) -> &mut BoundingBox {
+        &mut self.bb
+    }
+
+    fn feedback(&self) -> &HitFeedback {
+        &self.feedback
+    }
+
+    fn feedback_mut(&mut self) -> &mut HitFeedback {
+        &mut self.feedback
     }
 
     fn update(&mut self, map: &GameMap, ctx: &mut UpdateCtx) -> Vec<EnemyUpdateResult> {

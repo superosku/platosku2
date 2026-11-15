@@ -3,7 +3,7 @@ use crate::state::animation_handler::{AnimationConfig, AnimationConfigResult, An
 use crate::state::common::{BoundingBox, Health};
 use crate::state::draw::{DrawList, Sprite};
 use crate::state::enemies::Enemy;
-use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult};
+use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback};
 use crate::state::item::{Item, ItemType};
 use crate::state::map_like::{GameMap, MapLike};
 use crate::state::update_ctx::{GameRng, UpdateCtx};
@@ -36,6 +36,7 @@ impl AnimationConfig for BurrowerAnimationState {
 
 pub struct Burrower {
     bb: BoundingBox,
+    feedback: HitFeedback,
     animation_handler: AnimationHandler<BurrowerAnimationState>,
     frames_remaining: u32,
     health: Health,
@@ -55,6 +56,7 @@ impl Burrower {
                 vx: 0.0,
                 vy: 0.0,
             },
+            feedback: HitFeedback::default(),
             frames_remaining: 180,
             animation_handler: AnimationHandler::new(BurrowerAnimationState::Digging),
             health: Health::new(2),
@@ -111,6 +113,23 @@ fn find_random_close_floor_pos_at_room_here(
 impl Enemy for Burrower {
     fn bb(&self) -> &BoundingBox {
         &self.bb
+    }
+
+    fn bb_mut(&mut self) -> &mut BoundingBox {
+        &mut self.bb
+    }
+
+    fn feedback(&self) -> &HitFeedback {
+        &self.feedback
+    }
+
+    fn feedback_mut(&mut self) -> &mut HitFeedback {
+        &mut self.feedback
+    }
+
+    /// It sits in its hole.
+    fn can_be_knocked_back(&self) -> bool {
+        false
     }
 
     fn update(&mut self, map: &GameMap, ctx: &mut UpdateCtx) -> Vec<EnemyUpdateResult> {

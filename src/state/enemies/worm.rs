@@ -3,7 +3,7 @@ use crate::state::animation_handler::{AnimationConfig, AnimationConfigResult, An
 use crate::state::common::{BoundingBox, Dir, Health};
 use crate::state::draw::{DrawList, Sprite};
 use crate::state::enemies::Enemy;
-use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult};
+use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback};
 use crate::state::map_like::GameMap;
 use crate::state::update_ctx::UpdateCtx;
 
@@ -23,6 +23,7 @@ impl AnimationConfig for WormAnimationState {
 
 pub struct Worm {
     bb: BoundingBox,
+    feedback: HitFeedback,
     animation_handler: AnimationHandler<WormAnimationState>,
     dir: Dir,
     is_dead: bool,
@@ -39,6 +40,7 @@ impl Worm {
                 vx: 0.0,
                 vy: 0.0,
             },
+            feedback: HitFeedback::default(),
             animation_handler: AnimationHandler::new(WormAnimationState::Moving),
             dir: Dir::Left,
             is_dead: false,
@@ -49,6 +51,18 @@ impl Worm {
 impl Enemy for Worm {
     fn bb(&self) -> &BoundingBox {
         &self.bb
+    }
+
+    fn bb_mut(&mut self) -> &mut BoundingBox {
+        &mut self.bb
+    }
+
+    fn feedback(&self) -> &HitFeedback {
+        &self.feedback
+    }
+
+    fn feedback_mut(&mut self) -> &mut HitFeedback {
+        &mut self.feedback
     }
 
     fn update(&mut self, map: &GameMap, _ctx: &mut UpdateCtx) -> Vec<EnemyUpdateResult> {

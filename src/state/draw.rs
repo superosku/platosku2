@@ -18,6 +18,9 @@ pub struct Sprite {
     pub flip: bool,
     /// 0 = invisible, 1 = opaque.
     pub alpha: f32,
+    /// How white the sprite is drawn: 0 = normal, 1 = a white silhouette
+    /// (enemies flash white when hit).
+    pub flash: f32,
 }
 
 impl Sprite {
@@ -31,6 +34,7 @@ impl Sprite {
             h,
             flip: false,
             alpha: 1.0,
+            flash: 0.0,
         }
     }
 
@@ -105,6 +109,25 @@ impl DrawList {
 
     pub fn items(&self) -> &[DrawItem] {
         &self.items
+    }
+
+    /// Number of items so far (see [`DrawList::flash_since`]).
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+
+    /// Sets the flash of every sprite added since `start` (a `len()` taken
+    /// before drawing something), e.g. to flash a whole enemy white.
+    pub fn flash_since(&mut self, start: usize, flash: f32) {
+        for item in &mut self.items[start..] {
+            if let DrawItem::Sprite(sprite) = item {
+                sprite.flash = flash;
+            }
+        }
     }
 
     pub fn sprite(&mut self, sprite: Sprite) {

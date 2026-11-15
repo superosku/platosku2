@@ -3,7 +3,7 @@ use crate::state::animation_handler::{AnimationConfig, AnimationConfigResult, An
 use crate::state::common::{BoundingBox, Health, random_unit_vector};
 use crate::state::draw::{DrawList, Sprite};
 use crate::state::enemies::Enemy;
-use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult};
+use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback};
 use crate::state::map_like::GameMap;
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use rand::Rng;
@@ -42,6 +42,7 @@ enum BatState {
 
 pub struct Bat {
     bb: BoundingBox,
+    feedback: HitFeedback,
     health: Health,
     state: BatState,
     animation_handler: AnimationHandler<BatAnimationState>,
@@ -59,6 +60,7 @@ impl Bat {
                 vx: 0.0,
                 vy: 0.0,
             },
+            feedback: HitFeedback::default(),
             health: Health::new(3),
             state: BatState::Flying { dx, dy },
             animation_handler: AnimationHandler::new(BatAnimationState::Standing),
@@ -69,6 +71,18 @@ impl Bat {
 impl Enemy for Bat {
     fn bb(&self) -> &BoundingBox {
         &self.bb
+    }
+
+    fn bb_mut(&mut self) -> &mut BoundingBox {
+        &mut self.bb
+    }
+
+    fn feedback(&self) -> &HitFeedback {
+        &self.feedback
+    }
+
+    fn feedback_mut(&mut self) -> &mut HitFeedback {
+        &mut self.feedback
     }
 
     fn update(&mut self, map: &GameMap, ctx: &mut UpdateCtx) -> Vec<EnemyUpdateResult> {

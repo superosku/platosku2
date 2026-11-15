@@ -15,6 +15,11 @@ This is my platformer game (prototype) written in rust.
  * Boxes/Crates that are breakable
    * [x] Break by swinging, drop coins (they pop out; quick pickups play rising notes)
    * [ ] Drop other loot
+ * Combat feel
+   * [x] Forgiving contact damage (smaller damage boxes), faster swing
+   * [x] Hit feedback: per-entity hitstop, white flash, knockback; dead enemies flash before vanishing
+   * [ ] Particles (crates, landing, burrowing, enemy deaths)
+   * [ ] Feedback when the player is hit (knockback, screen shake, heart pop)
  * [x] Throwing things (carried items can be thrown, dropped and picked up)
  * [ ] Push blocks
  * [x] Coin counter on the HUD (pops when a coin is collected)

@@ -36,6 +36,9 @@ pub struct Player {
     pub bb: BoundingBox,
     pub health: Health,
     pub immunity_frames: u32,
+    /// The player is frozen after landing a hit (see `HITSTOP_TICKS`); `Game`
+    /// skips the update meanwhile.
+    pub hitstop_ticks: u32,
     on_ground: bool,
     safe_edge_frames: u32,
     state: PlayerState,
@@ -91,6 +94,7 @@ impl Player {
             },
             health: Health { current: 4, max: 4 },
             immunity_frames: 0,
+            hitstop_ticks: 0,
             on_ground: false,
             safe_edge_frames: 0,
             state: PlayerState::Normal,
@@ -141,7 +145,8 @@ impl Player {
     }
 
     pub fn draw(&self, out: &mut DrawList) {
-        let alpha = if !self.can_be_hit() {
+        // Blinks while immune after being hurt.
+        let alpha = if self.immunity_frames > 0 {
             ((self.immunity_frames / 10) % 2) as f32
         } else {
             1.0
@@ -190,8 +195,9 @@ impl Player {
         }
     }
 
+    /// Not while immune after a hit, nor while frozen by a hit of our own.
     pub fn can_be_hit(&self) -> bool {
-        self.immunity_frames == 0
+        self.immunity_frames == 0 && self.hitstop_ticks == 0
     }
 
     pub fn got_hit(&mut self, damage: u32) {

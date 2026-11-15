@@ -2,10 +2,14 @@ use super::map_like::{GameMap, MapLike, Room};
 use super::player::{Player, PlayerState, PlayerUpdateResult};
 use crate::camera::Camera;
 use crate::minimap::{Minimap, MinimapInput};
+use crate::physics::integrate_kinematic;
 use crate::sound_handler::{Sound, SoundPlayer};
 use crate::state::BoundingBox;
 use crate::state::enemies::Enemy;
-use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult};
+use crate::state::enemies::common::{
+    EnemyHitResult, EnemyHitType, EnemyUpdateResult, HITSTOP_TICKS, KNOCKBACK_FRICTION,
+    react_to_hit,
+};
 use crate::state::floor::FloorConfig;
 use crate::state::item::{Item, ItemInteractionResult, ItemType};
 use crate::state::update_ctx::{GameRng, UpdateCtx};
@@ -125,6 +129,10 @@ pub struct Game {
     random_items: bool,
     /// Ticks since the player died (0 while alive).
     death_ticks: u32,
+    /// Jump and swing presses during the player's hitstop, applied when it
+    /// ends so they aren't lost.
+    buffered_jump: bool,
+    buffered_swing: bool,
     /// Ticks since the game started. Only for presentation (the minimap's
     /// pulsing markers); game logic counts its own ticks.
     ticks: u64,
@@ -281,6 +289,8 @@ impl Game {
             map_setup,
             random_items: builder.random_items,
             death_ticks: 0,
+            buffered_jump: false,
+            buffered_swing: false,
             ticks: 0,
         }
     }
@@ -476,8 +486,16 @@ impl GameState for Game {
             } else {
                 println!("No push dir found");
             }
+        } else if self.player.hitstop_ticks > 0 {
+            // Frozen by a hit; remember presses for when it ends.
+            self.player.hitstop_ticks -= 1;
+            self.buffered_jump |= input.jump_pressed;
+            self.buffered_swing |= input.swing_pressed;
         } else {
-            let update_results = self.player.update(input, &self.map, &mut ctx);
+            let mut player_input = input.clone();
+            player_input.jump_pressed |= std::mem::take(&mut self.buffered_jump);
+            player_input.swing_pressed |= std::mem::take(&mut self.buffered_swing);
+            let update_results = self.player.update(&player_input, &self.map, &mut ctx);
             for result in update_results {
                 match result {
                     PlayerUpdateResult::AddItem { item } => {
@@ -552,9 +570,11 @@ impl GameState for Game {
             // Item hitting enemies
             if item.can_hit_enemy() {
                 for enemy in &mut self.enemies {
-                    if enemy.bb().overlaps(item.bb()) {
+                    if !enemy.should_remove() && enemy.bb().overlaps(item.bb()) {
                         match enemy.maybe_got_hit_with_sound(EnemyHitType::Projectile, &mut ctx) {
                             EnemyHitResult::GotHit => {
+                                let dir = if item.bb().vx < 0.0 { -1.0 } else { 1.0 };
+                                react_to_hit(enemy.as_mut(), Some(dir));
                                 item.slow_down(0.5);
                                 // Projectile slows down here?
                             }
@@ -589,7 +609,27 @@ impl GameState for Game {
                 continue;
             }
 
-            for result in enemy.update(&self.map, &mut ctx) {
+            let feedback = enemy.feedback_mut();
+            feedback.flash_ticks = feedback.flash_ticks.saturating_sub(1);
+            if enemy.should_remove() {
+                // Dead: only shown until the flash ends.
+                continue;
+            }
+            let feedback = enemy.feedback_mut();
+            let results = if feedback.hitstop_ticks > 0 {
+                feedback.hitstop_ticks -= 1;
+                vec![]
+            } else if feedback.knockback_ticks > 0 {
+                feedback.knockback_ticks -= 1;
+                let res = integrate_kinematic(&self.map, enemy.bb(), true);
+                let bb = enemy.bb_mut();
+                *bb = res.new_bb;
+                bb.vx *= KNOCKBACK_FRICTION;
+                vec![]
+            } else {
+                enemy.update(&self.map, &mut ctx)
+            };
+            for result in results {
                 match result {
                     EnemyUpdateResult::SpawnItemThrowTowardsPlayer { mut item } => {
                         let x_diff = (self.player.bb.x - item.bb().x).clamp(-4.0, 4.0);
@@ -612,6 +652,7 @@ impl GameState for Game {
                             should_hit_player = true;
                         }
                         EnemyHitResult::GotHit => {
+                            react_to_hit(enemy.as_mut(), None);
                             self.player.apply_stomping(enemy.bb().y);
                             sound.play(Sound::Clink);
                         }
@@ -637,14 +678,21 @@ impl GameState for Game {
                 match enemy.maybe_got_hit_with_sound(EnemyHitType::Swing, &mut ctx) {
                     EnemyHitResult::DidNotHit => {}
                     EnemyHitResult::GotHit => {
+                        // Knocked away from the player; the swing also hits
+                        // behind, so it's not just the way the player faces.
+                        let dx = enemy.bb().center().x - self.player.bb.get_center().x;
+                        let dir = if dx < 0.0 { -1.0 } else { 1.0 };
+                        react_to_hit(enemy.as_mut(), Some(dir));
+                        self.player.hitstop_ticks = HITSTOP_TICKS;
                         sound.play(Sound::Clink);
                         // TODO: Maybe play a different sound here than what the stomp plays?
                     }
                 }
             }
         }
-        // Filter the enemies that are dead by enemy.is_dead() value
-        self.enemies.retain(|e| !e.should_remove());
+        // Dead enemies go once their hit flash has ended.
+        self.enemies
+            .retain(|e| !e.should_remove() || e.feedback().flash_ticks > 0);
 
         // Store the current and previous room as well as how many frames the previous has
         // been the previous. This is used for centering the camera and displaying the "black"

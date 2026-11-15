@@ -634,7 +634,11 @@ impl Renderer {
                     sprite.w * TILE_SIZE,
                     sprite.h * TILE_SIZE,
                     uv.flipped_x(sprite.flip),
-                    [1.0, 1.0, 1.0, sprite.alpha],
+                    // Above 1 is the flash (see the sprite shader).
+                    {
+                        let c = 1.0 + sprite.flash;
+                        [c, c, c, sprite.alpha]
+                    },
                 );
             }
             &DrawItem::Rect { x, y, w, h, color } => {
