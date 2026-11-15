@@ -1,7 +1,9 @@
 //! Plays an input script with real rendering and saves a PNG screenshot at every
 //! `snap` marker (and optionally every N ticks).
 //!
-//!     cargo run --example capture -- scripts/jump_demo.txt [--out DIR] [--every N]
+//!     cargo run --example capture -- scripts/jump_demo.txt [--out DIR] [--every N] [--big-map]
+//!
+//! `--big-map` draws the big map (as if M were held) instead of the corner minimap.
 //!
 //! The game runs one tick per rendered frame (no wall-clock time), so the same
 //! script always gives the same screenshots. A window opens briefly; the game is
@@ -26,6 +28,7 @@ struct Args {
     out_dir: PathBuf,
     clean_out_dir: bool,
     every: Option<u64>,
+    big_map: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -33,6 +36,7 @@ fn parse_args() -> Result<Args, String> {
     let mut script_path = None;
     let mut out_dir = None;
     let mut every = None;
+    let mut big_map = false;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--out" => out_dir = Some(PathBuf::from(args.next().ok_or("--out needs a directory")?)),
@@ -44,6 +48,7 @@ fn parse_args() -> Result<Args, String> {
                 }
                 every = Some(n);
             }
+            "--big-map" => big_map = true,
             _ if script_path.is_none() && !arg.starts_with("--") => script_path = Some(arg),
             _ => return Err(format!("unexpected argument {arg:?}")),
         }
@@ -62,6 +67,7 @@ fn parse_args() -> Result<Args, String> {
         out_dir,
         clean_out_dir,
         every,
+        big_map,
     })
 }
 
@@ -73,6 +79,7 @@ struct Capture {
     target: TextureId,
     out_dir: PathBuf,
     every: Option<u64>,
+    big_map: bool,
     shot_count: u32,
     done: bool,
     camera_settled: bool,
@@ -80,9 +87,9 @@ struct Capture {
 
 impl Capture {
     fn render(&mut self) {
-        // show_dark and the small minimap, like the default game view.
+        // show_dark, and the small minimap unless --big-map, like the game view.
         self.renderer
-            .draw(&mut self.sim.game, &self.camera, true, false);
+            .draw(&mut self.sim.game, &self.camera, true, self.big_map);
     }
 
     fn save(&mut self, name: &str) {
@@ -204,6 +211,7 @@ fn main() {
                 target,
                 out_dir: args.out_dir,
                 every: args.every,
+                big_map: args.big_map,
                 shot_count: 0,
                 done: false,
                 camera_settled: false,
