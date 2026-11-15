@@ -287,11 +287,79 @@ fn coins_from_a_broken_box_pop_up_about_half_a_tile() {
                 peak = peak.max(floor - (item.bb().y + item.bb().h));
             }
         });
-        // Measured 0.40-0.56 tiles over these seeds.
+        // Measured 0.43-0.61 tiles over these seeds.
         assert!(
             (0.3..=0.7).contains(&peak),
             "seed {seed}: coins should pop up about half a tile, peaked at {peak}"
         );
+    }
+}
+
+/// A wide room with the player in the middle, so coins can fly either way.
+const WIDE_BOX_ROOM: &[&str] = &[
+    "####################", //
+    "#..................#", //
+    "#..................#", //
+    "#........S.........#", //
+    "####################", //
+];
+
+/// Faces `dir` (a tap turns the player), drops the box at the player's feet
+/// and breaks it with a swing. Returns the player's center x when swinging.
+fn face_and_break_the_box(sim: &mut Sim, dir: Key) -> f32 {
+    sim.run(30);
+    sim.tap(dir).run(30);
+    sim.press(Key::Down)
+        .tap(Key::Swing)
+        .release(Key::Down)
+        .run(30);
+    let p = sim.player().bb;
+    sim.clear_sounds().tap(Key::Swing);
+    assert!(sim.sounds().contains(&Sound::Clink), "box broke");
+    p.x + p.w / 2.0
+}
+
+fn coins_from_a_broken_box_fly_away_from_the_player() {
+    for (dir, sign) in [(Key::Right, 1.0), (Key::Left, -1.0)] {
+        for seed in 0..8 {
+            let mut sim = sim_in_seeded(WIDE_BOX_ROOM, seed);
+            let player_x = face_and_break_the_box(&mut sim, dir);
+            sim.run(60); // all coins have landed and stopped
+
+            // Coins still lying around are ahead of the player, 0.5-1.5 tiles
+            // away (measured 0.51-1.74; the rest were caught on the way).
+            for item in &sim.game.items {
+                let ahead = (item.bb().x + item.bb().w / 2.0 - player_x) * sign;
+                assert!(
+                    (0.4..=1.9).contains(&ahead),
+                    "{dir:?} seed {seed}: coin {ahead} tiles ahead"
+                );
+            }
+        }
+    }
+}
+
+fn walking_forward_collects_the_flown_coins_as_a_streak() {
+    for dir in [Key::Right, Key::Left] {
+        for seed in 0..8 {
+            let mut sim = sim_in_seeded(WIDE_BOX_ROOM, seed);
+            face_and_break_the_box(&mut sim, dir);
+            sim.run(60);
+            let caught = sim.notes(Sound::CollectCoin).len();
+            let left = sim.game.items.len();
+
+            sim.press(dir);
+            sim.run_until(60, |g| g.items.is_empty())
+                .unwrap_or_else(|| panic!("{dir:?} seed {seed}: coins left behind"));
+            // The coins on the ground are collected in a row: one streak.
+            let notes = sim.notes(Sound::CollectCoin);
+            let walked: Vec<u32> = notes[caught..].to_vec();
+            assert_eq!(walked.len(), left);
+            assert!(
+                walked.iter().enumerate().all(|(i, n)| *n == i as u32),
+                "{dir:?} seed {seed}: notes while walking {walked:?}"
+            );
+        }
     }
 }
 
@@ -369,6 +437,8 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         swinging_at_a_box_breaks_it_into_coins_that_can_be_collected,
         coins_from_a_broken_box_pop_up_and_are_collected_one_at_a_time,
         coins_from_a_broken_box_pop_up_about_half_a_tile,
+        coins_from_a_broken_box_fly_away_from_the_player,
+        walking_forward_collects_the_flown_coins_as_a_streak,
         coins_collected_quickly_play_rising_notes,
         the_coin_streak_starts_over_after_a_pause,
         walking_through_a_door_changes_the_room,

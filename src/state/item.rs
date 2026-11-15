@@ -3,7 +3,7 @@ use crate::sound_handler::Sound;
 use crate::state::draw::{DrawList, Sprite};
 use crate::state::map_like::MapLike;
 use crate::state::update_ctx::{GameRng, UpdateCtx};
-use crate::state::{BoundingBox, Pos};
+use crate::state::{BoundingBox, Dir, Pos};
 use rand::Rng;
 use rand::seq::IndexedRandom;
 
@@ -27,6 +27,12 @@ pub const SPAWNED_COIN_PICKUP_DELAY: u32 = 8;
 /// after the previous one, so coins that land on the player are collected one
 /// by one (a quick rising run of notes) instead of all at once.
 pub const SPAWNED_COIN_PICKUP_STAGGER: u32 = 5;
+
+/// Upward speed range of coins from a broken box (tiles/tick, negative is up).
+const COIN_POP_VY: std::ops::Range<f32> = -0.085..-0.05;
+
+/// Speed range of coins from a broken box away from the player (tiles/tick).
+const COIN_POP_FORWARD_VX: std::ops::Range<f32> = 0.02..0.06;
 
 pub struct Item {
     bb: BoundingBox,
@@ -228,14 +234,22 @@ impl Item {
         }
     }
 
-    pub fn handle_being_swung(&mut self, ctx: &mut UpdateCtx) -> Vec<ItemInteractionResult> {
+    /// The item was hit by the player's swing. `dir` is the way the player
+    /// faces (and swings).
+    pub fn handle_being_swung(
+        &mut self,
+        dir: Dir,
+        ctx: &mut UpdateCtx,
+    ) -> Vec<ItemInteractionResult> {
         match self.item_type {
             ItemType::Box => {
                 let mut results = vec![ItemInteractionResult::RemoveItem];
+                let forward = if dir.goes_right() { 1.0 } else { -1.0 };
                 for i in 0..ctx.rng.random_range(3..=5) {
-                    // Pop the coins up and out (peaking about 0.5 tiles above the floor).
-                    let vy = ctx.rng.random_range(-0.08..-0.06);
-                    let vx = ctx.rng.random_range(-0.06..0.06);
+                    // The coins fly away from the player, mostly sideways, with
+                    // a small hop of varying height.
+                    let vy = ctx.rng.random_range(COIN_POP_VY.clone());
+                    let vx = forward * ctx.rng.random_range(COIN_POP_FORWARD_VX.clone());
                     let mut coin = Item::new_with_velocity(
                         self.bb.x + self.bb.w * 0.5,
                         self.bb.y + self.bb.h * 0.5,

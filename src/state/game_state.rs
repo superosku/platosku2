@@ -433,7 +433,7 @@ impl GameState for Game {
             if let Some(swing_info) = self.player.get_swing_info()
                 && item.overlaps_line(&swing_info.pivot, &swing_info.end)
             {
-                let results = item.handle_being_swung(&mut ctx);
+                let results = item.handle_being_swung(self.player.dir, &mut ctx);
                 handle_item_results(results);
             }
 
