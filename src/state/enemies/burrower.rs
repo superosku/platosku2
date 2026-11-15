@@ -6,6 +6,7 @@ use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback};
 use crate::state::item::{Item, ItemType};
 use crate::state::map_like::{GameMap, MapLike};
+use crate::state::particles::{BURROWER_COLORS, Effect};
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use rand::Rng;
 
@@ -44,6 +45,8 @@ pub struct Burrower {
 }
 
 const BURROWING_DOWN_FRAMES: u32 = 30;
+/// How often a digging burrower throws up dirt.
+const DIRT_EVERY_TICKS: u32 = 6;
 
 impl Burrower {
     pub fn new(x: f32, y: f32) -> Self {
@@ -127,6 +130,10 @@ impl Enemy for Burrower {
         &mut self.feedback
     }
 
+    fn particle_colors(&self) -> &'static [[f32; 4]] {
+        BURROWER_COLORS
+    }
+
     /// It sits in its hole.
     fn can_be_knocked_back(&self) -> bool {
         false
@@ -185,6 +192,20 @@ impl Enemy for Burrower {
                         .set_state(BurrowerAnimationState::BurrowingUp);
                 }
             }
+        }
+
+        // Dirt flies while it digs underground and while it comes up or goes down.
+        let digging = matches!(
+            self.animation_handler.current_state(),
+            BurrowerAnimationState::Digging
+                | BurrowerAnimationState::BurrowingUp
+                | BurrowerAnimationState::BurrowingDown
+        );
+        if digging && self.frames_remaining.is_multiple_of(DIRT_EVERY_TICKS) {
+            update_results.push(EnemyUpdateResult::Effect(Effect::Dirt {
+                x: self.bb.x + self.bb.w * 0.5,
+                y: self.bb.y + self.bb.h,
+            }));
         }
 
         self.frames_remaining -= 1;

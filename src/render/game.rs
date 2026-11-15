@@ -66,6 +66,7 @@ impl DrawableGameState for Game {
                 out.flash_since(start, 1.0);
             }
         }
+        self.particles.draw(out);
     }
 
     fn draw_world_top(&self, out: &mut DrawList) {

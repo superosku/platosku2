@@ -5,6 +5,7 @@ use crate::state::draw::{DrawList, Sprite};
 use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback};
 use crate::state::map_like::GameMap;
+use crate::state::particles::BAT_COLORS;
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use rand::Rng;
 
@@ -83,6 +84,10 @@ impl Enemy for Bat {
 
     fn feedback_mut(&mut self) -> &mut HitFeedback {
         &mut self.feedback
+    }
+
+    fn particle_colors(&self) -> &'static [[f32; 4]] {
+        BAT_COLORS
     }
 
     fn update(&mut self, map: &GameMap, ctx: &mut UpdateCtx) -> Vec<EnemyUpdateResult> {

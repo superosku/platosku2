@@ -2,6 +2,7 @@ use crate::physics::integrate_kinematic;
 use crate::sound_handler::Sound;
 use crate::state::draw::{DrawList, Sprite};
 use crate::state::map_like::MapLike;
+use crate::state::particles::Effect;
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use crate::state::{BoundingBox, Dir, Pos};
 use rand::Rng;
@@ -46,6 +47,7 @@ pub enum ItemInteractionResult {
     IncreaseScore, // TODO: Add amount to increase by
     SpawnItem { item: Item },
     PlayerGotHit,
+    Effect(Effect),
 }
 
 impl Item {
@@ -243,7 +245,13 @@ impl Item {
     ) -> Vec<ItemInteractionResult> {
         match self.item_type {
             ItemType::Box => {
-                let mut results = vec![ItemInteractionResult::RemoveItem];
+                let mut results = vec![
+                    ItemInteractionResult::RemoveItem,
+                    ItemInteractionResult::Effect(Effect::WoodChips {
+                        x: self.bb.x + self.bb.w * 0.5,
+                        y: self.bb.y + self.bb.h * 0.5,
+                    }),
+                ];
                 let forward = if dir.goes_right() { 1.0 } else { -1.0 };
                 for i in 0..ctx.rng.random_range(3..=5) {
                     // The coins fly away from the player, mostly sideways, with

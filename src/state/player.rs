@@ -2,6 +2,7 @@ use super::common::{BoundingBox, Dir, Health, Pos, TILE_SIZE};
 use super::draw::{DrawList, Sprite};
 use super::game_state::InputState;
 use super::map_like::MapLike;
+use super::particles::{Effect, LANDING_DUST_MIN_VY};
 use crate::physics::{EPS, check_and_snap_hang, check_and_snap_platforms, integrate_kinematic};
 use crate::sound_handler::Sound;
 use crate::state::animation_handler::{AnimationConfig, AnimationConfigResult, AnimationHandler};
@@ -79,6 +80,7 @@ impl AnimationConfig for PlayerAnimationState {
 pub enum PlayerUpdateResult {
     AddItem { item: Item },
     PickUpItem,
+    Effect(Effect),
 }
 
 impl Player {
@@ -452,6 +454,8 @@ impl Player {
         ctx: &mut UpdateCtx,
     ) -> Vec<PlayerUpdateResult> {
         let mut update_results = vec![];
+        let was_on_ground = self.on_ground;
+        let fall_speed = self.bb.vy;
 
         let mut increment_frame = true;
         self.immunity_frames = self.immunity_frames.saturating_sub(1);
@@ -550,6 +554,15 @@ impl Player {
 
         if increment_frame {
             self.animation_handler.increment_frame();
+        }
+
+        // Dust when landing after a long fall.
+        if !was_on_ground && self.on_ground && fall_speed >= LANDING_DUST_MIN_VY {
+            update_results.push(PlayerUpdateResult::Effect(Effect::LandingDust {
+                x: self.bb.x + self.bb.w * 0.5,
+                y: self.bb.y + self.bb.h,
+                speed: fall_speed,
+            }));
         }
 
         update_results

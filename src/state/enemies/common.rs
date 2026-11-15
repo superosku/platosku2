@@ -3,6 +3,7 @@ use crate::state::common::{BoundingBox, Health};
 use crate::state::draw::DrawList;
 use crate::state::item::Item;
 use crate::state::map_like::GameMap;
+use crate::state::particles::Effect;
 use crate::state::update_ctx::UpdateCtx;
 
 pub enum EnemyHitType {
@@ -19,6 +20,7 @@ pub enum EnemyHitResult {
 pub enum EnemyUpdateResult {
     // Spawn an item that will be thrown towards the player (with gravity and such)
     SpawnItemThrowTowardsPlayer { item: Item },
+    Effect(Effect),
 }
 
 /// Ticks the attacker and the enemy freeze when a hit lands ("hitstop").
@@ -69,6 +71,8 @@ pub trait Enemy {
     fn bb_mut(&mut self) -> &mut BoundingBox;
     fn feedback(&self) -> &HitFeedback;
     fn feedback_mut(&mut self) -> &mut HitFeedback;
+    /// The colors of the particle burst when the enemy dies.
+    fn particle_colors(&self) -> &'static [[f32; 4]];
     /// Whether hits push the enemy back.
     fn can_be_knocked_back(&self) -> bool {
         true

@@ -12,6 +12,7 @@ use crate::state::enemies::common::{
 };
 use crate::state::floor::FloorConfig;
 use crate::state::item::{Item, ItemInteractionResult, ItemType};
+use crate::state::particles::{Effect, Particles};
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use rand::{Rng, SeedableRng};
 use std::collections::HashSet;
@@ -136,9 +137,14 @@ pub struct Game {
     /// Ticks since the game started. Only for presentation (the minimap's
     /// pulsing markers); game logic counts its own ticks.
     ticks: u64,
+    /// Cosmetic particles, with their own random generator.
+    pub particles: Particles,
 }
 
 const ROOM_TRANSITION_FRAMES: i32 = 30;
+
+/// Mixed into the game seed for the particles' own random generator.
+const PARTICLE_SEED_SALT: u64 = 0x5041_5254_4943_4c45;
 
 /// The game is over this many ticks after the player dies (the dying
 /// animation takes 40).
@@ -291,6 +297,7 @@ impl Game {
             death_ticks: 0,
             buffered_jump: false,
             buffered_swing: false,
+            particles: Particles::new(builder.seed ^ PARTICLE_SEED_SALT),
             ticks: 0,
         }
     }
@@ -346,6 +353,7 @@ impl Game {
         self.prev_room_show_frames = 0;
         self.visited_rooms.clear();
         self.minimap = Minimap::new();
+        self.particles.clear();
     }
 
     /// Whether the player stands on the ground in front of the exit door.
@@ -501,6 +509,7 @@ impl GameState for Game {
                     PlayerUpdateResult::AddItem { item } => {
                         self.items.push(item);
                     }
+                    PlayerUpdateResult::Effect(effect) => self.particles.emit(&effect),
                     PlayerUpdateResult::PickUpItem => {
                         if let Some(item_match_index) = self
                             .items
@@ -534,6 +543,7 @@ impl GameState for Game {
                         ItemInteractionResult::SpawnItem { item } => {
                             new_items.push(item);
                         }
+                        ItemInteractionResult::Effect(effect) => self.particles.emit(&effect),
                         ItemInteractionResult::PlayerGotHit => {
                             if self.player.can_be_hit() {
                                 sound.play(Sound::PlayerHit);
@@ -641,6 +651,7 @@ impl GameState for Game {
 
                         self.items.push(item);
                     }
+                    EnemyUpdateResult::Effect(effect) => self.particles.emit(&effect),
                 }
             }
 
@@ -690,9 +701,21 @@ impl GameState for Game {
                 }
             }
         }
-        // Dead enemies go once their hit flash has ended.
-        self.enemies
-            .retain(|e| !e.should_remove() || e.feedback().flash_ticks > 0);
+        // Dead enemies go once their hit flash has ended, in a burst.
+        let particles = &mut self.particles;
+        self.enemies.retain(|e| {
+            let keep = !e.should_remove() || e.feedback().flash_ticks > 0;
+            if !keep {
+                let center = e.bb().center();
+                particles.emit(&Effect::Burst {
+                    x: center.x,
+                    y: center.y,
+                    colors: e.particle_colors(),
+                });
+            }
+            keep
+        });
+        self.particles.update(&self.map);
 
         // Store the current and previous room as well as how many frames the previous has
         // been the previous. This is used for centering the camera and displaying the "black"

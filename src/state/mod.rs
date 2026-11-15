@@ -6,6 +6,7 @@ pub mod floor;
 pub mod game_state;
 pub mod item;
 pub mod map_like;
+pub mod particles;
 pub mod player;
 pub mod update_ctx;
 
