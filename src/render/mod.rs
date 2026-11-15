@@ -16,6 +16,8 @@
 
 pub mod batch;
 mod game;
+#[cfg(target_os = "macos")]
+pub mod headless;
 mod shaders;
 pub mod tiles;
 
@@ -207,9 +209,13 @@ impl Default for Renderer {
 }
 
 impl Renderer {
+    /// A renderer for the window that `miniquad::start` created.
     pub fn new() -> Renderer {
-        let mut ctx = window::new_rendering_backend();
+        Self::with_backend(window::new_rendering_backend())
+    }
 
+    /// A renderer on a given backend, e.g. [`headless::headless_gl_context`].
+    pub fn with_backend(mut ctx: Box<dyn RenderingBackend>) -> Renderer {
         let vertex_attributes = [
             VertexAttribute::new("pos", VertexFormat::Float2),
             VertexAttribute::new("uv", VertexFormat::Float2),
