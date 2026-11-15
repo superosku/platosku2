@@ -23,6 +23,7 @@ Put temporary files (logs, screenshots, scripts) in `target/claude/`, which is g
 - `src/physics.rs`, `src/render/` (renderer, see Rendering), `src/minimap.rs`, `src/camera.rs`, `src/sound_handler.rs`, `src/atlas_info.rs`, `src/debug_menu/` (egui editor and debug UI).
 - `src/sim.rs` (headless simulation for tests), `src/script.rs` (input scripts), `src/watch.rs` (replay window for gameplay tests).
 - `tests/`: gameplay, content and script tests (see Testing). `examples/`: `run_script`, `capture`, `sprite_sheet` (see Tools).
+- `docs/handoff/`: handoff notes between sessions. **Start with `roadmap.md`** (game direction, what's done, what's next) and the file for the step you're working on (e.g. `enemy-rework.md`).
 - `rooms/*.json`: room content (made with the in-game editor). `scripts/*.txt`: example input scripts. `assets/`: sprites, atlas, sounds.
 
 ## Architecture
