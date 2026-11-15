@@ -65,7 +65,8 @@ fn overlay_tile_sprites(map: &dyn MapLike, out: &mut DrawList) {
 const HUD_SCALE: f32 = 4.0;
 /// Distance of the HUD counters from the screen edges, in screen pixels.
 const HUD_MARGIN: f32 = 10.0;
-/// How long a HUD counter pops (the coins, when one is collected), and how
+/// How long a HUD counter pops (coins when one is collected, the heart when
+/// the player is hurt), and how
 /// much it grows at first (0.25 = 25 % bigger).
 const COUNTER_POP_TICKS: u32 = 12;
 const COUNTER_POP_GROWTH: f32 = 0.25;
@@ -440,8 +441,9 @@ impl Renderer {
         // 4. HUD
         self.hud.clear();
         // Top left: health, coins and the floor, one row each.
-        self.draw_counter(0, "heart", state.player().health.current, None);
         let hud = state.hud();
+        let health = state.player().health.current;
+        self.draw_counter(0, "heart", health, hud.ticks_since_hurt);
         if let Some(coins) = &hud.coins {
             self.draw_counter(1, "coin", coins.coins, coins.ticks_since_coin);
         }

@@ -9,6 +9,9 @@ pub struct Camera {
     pub max_zoom: f32,
     pub screen_w: f32,
     pub screen_h: f32,
+    /// Screen shake: an offset in world pixels added to the view (not to `x`
+    /// and `y`, so following stays smooth). Set by the game every tick.
+    pub shake: (f32, f32),
 }
 
 #[derive(Debug)]
@@ -33,6 +36,7 @@ impl Camera {
             max_zoom: 16.0,
             screen_w: width,
             screen_h: height,
+            shake: (0.0, 0.0),
         }
     }
 
@@ -62,8 +66,8 @@ impl Camera {
     /// The camera center in world pixels, snapped so that it lands on a whole
     /// screen pixel. This avoids subpixel seams between tiles at any zoom.
     fn snapped_center_px(&self) -> (f32, f32) {
-        let cx = self.x * TILE_SIZE;
-        let cy = self.y * TILE_SIZE;
+        let cx = self.x * TILE_SIZE + self.shake.0;
+        let cy = self.y * TILE_SIZE + self.shake.1;
         (
             (cx * self.zoom).round() / self.zoom,
             (cy * self.zoom).round() / self.zoom,

@@ -75,6 +75,7 @@ impl GameState for Editor {
     }
 
     fn update_camera(&mut self, camera: &mut Camera, _zoom_show_all: bool) {
+        camera.shake = (0.0, 0.0);
         let room_pos = self.room.get_pos();
         let camera_x = room_pos.0 as f32 + self.room.w as f32 * 0.5 - 3.0;
         let camera_y = room_pos.1 as f32 + self.room.h as f32 * 0.5;
@@ -145,6 +146,11 @@ const ROOM_TRANSITION_FRAMES: i32 = 30;
 
 /// Mixed into the game seed for the particles' own random generator.
 const PARTICLE_SEED_SALT: u64 = 0x5041_5254_4943_4c45;
+
+/// Screen shake when the player gets hurt: how long, and how far at first
+/// (world pixels). It fades out over the ticks.
+pub const SHAKE_TICKS: u32 = 12;
+const SHAKE_PX: f32 = 2.5;
 
 /// The game is over this many ticks after the player dies (the dying
 /// animation takes 40).
@@ -381,6 +387,20 @@ impl Game {
         self.death_ticks.checked_sub(GAME_OVER_DELAY_TICKS)
     }
 
+    /// The camera offset (world pixels) of the screen shake after the player
+    /// got hurt: alternating directions, fading out over `SHAKE_TICKS`.
+    pub fn camera_shake(&self) -> (f32, f32) {
+        match self.player.ticks_since_hurt {
+            Some(t) if t < SHAKE_TICKS => {
+                let amount = SHAKE_PX * (1.0 - t as f32 / SHAKE_TICKS as f32);
+                let sx = if t % 2 == 0 { 1.0 } else { -1.0 };
+                let sy = if (t / 2) % 2 == 0 { 1.0 } else { -1.0 };
+                (sx * amount, sy * amount * 0.5)
+            }
+            _ => (0.0, 0.0),
+        }
+    }
+
     pub fn current_room_index(&self) -> Option<usize> {
         self.cur_room_index
     }
@@ -423,6 +443,9 @@ impl GameState for Game {
         self.coin_streak.tick();
         if matches!(self.player.state(), PlayerState::Dead) {
             self.death_ticks = self.death_ticks.saturating_add(1);
+        }
+        if let Some(t) = &mut self.player.ticks_since_hurt {
+            *t = t.saturating_add(1);
         }
         // Up in front of the exit door: on to the next floor.
         if input.up && self.player_is_at_exit() {
@@ -596,9 +619,11 @@ impl GameState for Game {
                 }
             }
 
-            // Player damage from items
+            // Player damage from items, knocked the way the projectile flies
             if player_damage > 0 {
                 self.player.got_hit(player_damage);
+                self.player
+                    .knock_back(if item.bb().vx < 0.0 { -1.0 } else { 1.0 });
             }
 
             keep_item
@@ -679,6 +704,9 @@ impl GameState for Game {
                 {
                     sound.play(Sound::PlayerHit);
                     self.player.got_hit(contact_damage);
+                    // Away from the enemy.
+                    let dx = self.player.bb.get_center().x - enemy.bb().center().x;
+                    self.player.knock_back(if dx < 0.0 { -1.0 } else { 1.0 });
                 }
             }
 
@@ -786,6 +814,7 @@ impl GameState for Game {
     }
 
     fn update_camera(&mut self, camera: &mut Camera, zoom_show_all: bool) {
+        camera.shake = self.camera_shake();
         if zoom_show_all {
             let (x, y, w, h) = self.map.get_bounds();
 

@@ -16,6 +16,8 @@ pub struct Hud {
     pub floor: Option<u32>,
     /// Ticks since the game ended (the game over screen fades in), or `None`.
     pub ticks_since_game_over: Option<u32>,
+    /// Ticks since the player was hurt (the heart counter pops).
+    pub ticks_since_hurt: Option<u32>,
 }
 
 pub struct CoinCounter {
@@ -48,6 +50,7 @@ impl DrawableGameState for Game {
             }),
             floor: Some(self.floor),
             ticks_since_game_over: self.ticks_since_game_over(),
+            ticks_since_hurt: self.player.ticks_since_hurt,
         }
     }
 
