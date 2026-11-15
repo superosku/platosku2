@@ -6,7 +6,7 @@
 //! 2. World sprites and rectangles, in the order they were submitted
 //!    (overlay tiles, doors, items, enemies, player, health bars).
 //! 3. The "dark" overlay over rooms other than the current one (tile shader).
-//! 4. The HUD in screen pixels (player health bar, coin counter, floor,
+//! 4. The HUD in screen pixels (health and coin counters, floor,
 //!    minimap, game over screen).
 //!
 //! World coordinates passed to the drawing methods are in tiles; the vertex
@@ -63,10 +63,17 @@ fn overlay_tile_sprites(map: &dyn MapLike, out: &mut DrawList) {
 
 /// Screen pixels per art pixel on the HUD.
 const HUD_SCALE: f32 = 4.0;
-/// How long the coin counter pops after a coin is collected, and how much it
-/// grows at first (0.5 = 50 % bigger).
-const COIN_POP_TICKS: u32 = 12;
-const COIN_POP_GROWTH: f32 = 0.5;
+/// Distance of the HUD counters from the screen edges, in screen pixels.
+const HUD_MARGIN: f32 = 10.0;
+/// How long a HUD counter pops (the coins, when one is collected), and how
+/// much it grows at first (0.25 = 25 % bigger).
+const COUNTER_POP_TICKS: u32 = 12;
+const COUNTER_POP_GROWTH: f32 = 0.25;
+
+/// The top of row `row` of the counters in the top left corner.
+fn hud_row_y(row: u32) -> f32 {
+    HUD_MARGIN + row as f32 * (FONT_FRAME_H + 2.0) * HUD_SCALE
+}
 
 /// Height of a `font` sprite frame: a 3x5 glyph with a 1 px outline.
 const FONT_FRAME_H: f32 = 7.0;
@@ -429,15 +436,15 @@ impl Renderer {
 
         // 4. HUD
         self.hud.clear();
-        self.draw_player_health_bar(state.player().health.ratio(), camera);
+        // Top left: health, coins and the floor, one row each.
+        self.draw_counter(0, "heart", state.player().health.current, None);
         let hud = state.hud();
         if let Some(coins) = &hud.coins {
-            self.draw_coin_counter(coins);
+            self.draw_counter(1, "coin", coins.coins, coins.ticks_since_coin);
         }
         if let Some(floor) = hud.floor {
-            // Below the coin counter, a bit smaller.
-            let y = 10.0 + (FONT_FRAME_H + 2.0) * HUD_SCALE;
-            self.draw_hud_text(&format!("FLOOR {floor}"), 10.0, y, 3.0, WHITE);
+            let text = format!("FLOOR {floor}");
+            self.draw_hud_text(&text, HUD_MARGIN, hud_row_y(2), 3.0, WHITE);
         }
         state.update_and_draw_minimap(self, camera, draw_big_map);
         // Over everything else on the HUD.
@@ -509,34 +516,22 @@ impl Renderer {
         }
     }
 
-    fn draw_player_health_bar(&mut self, ratio: f32, camera: &Camera) {
-        let max_width = 200.0;
-        let height = 20.0;
-        let padding = 10.0;
-
-        let x = camera.screen_w - max_width - padding;
-        let y = padding;
-
-        self.draw_hud_rect(x, y, max_width, height, [0.1, 0.1, 0.1, 1.0]);
-        self.draw_hud_rect(x, y, max_width * ratio, height, [0.65, 0.11, 0.11, 1.0]);
-    }
-
-    /// A coin icon and the number of coins in the top left corner. It pops
-    /// (grows and shrinks back) when a coin is collected.
-    fn draw_coin_counter(&mut self, counter: &CoinCounter) {
-        let margin = 10.0;
-        let k = match counter.ticks_since_coin {
-            Some(t) if t < COIN_POP_TICKS => 1.0 - t as f32 / COIN_POP_TICKS as f32,
+    /// A HUD counter in the top left corner: an icon (5x5 sprite) and a
+    /// number, in row `row` (0 = top). With `ticks_since_pop`, it pops (grows
+    /// and shrinks back over `COUNTER_POP_TICKS`).
+    fn draw_counter(&mut self, row: u32, icon: &str, value: u32, ticks_since_pop: Option<u32>) {
+        let k = match ticks_since_pop {
+            Some(t) if t < COUNTER_POP_TICKS => 1.0 - t as f32 / COUNTER_POP_TICKS as f32,
             _ => 0.0,
         };
-        let scale = HUD_SCALE * (1.0 + COIN_POP_GROWTH * k * k);
+        let scale = HUD_SCALE * (1.0 + COUNTER_POP_GROWTH * k * k);
         // Grow around the left middle of the counter, so it stays in its corner.
-        let center_y = margin + FONT_FRAME_H * HUD_SCALE * 0.5;
+        let center_y = hud_row_y(row) + FONT_FRAME_H * HUD_SCALE * 0.5;
         let y = center_y - FONT_FRAME_H * scale * 0.5;
-        // The coin (5x5) lines up with the glyphs (rows 1-5 of a font frame).
-        self.draw_hud_sprite("coin", 0, margin, y + scale, scale, WHITE);
-        let text = counter.coins.to_string();
-        self.draw_hud_text(&text, margin + 6.0 * scale, y, scale, WHITE);
+        // The icon lines up with the glyphs (rows 1-5 of a font frame).
+        self.draw_hud_sprite(icon, 0, HUD_MARGIN, y + scale, scale, WHITE);
+        let text = value.to_string();
+        self.draw_hud_text(&text, HUD_MARGIN + 6.0 * scale, y, scale, WHITE);
     }
 
     /// The game over screen: the run's floor and coins, and how to restart.

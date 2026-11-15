@@ -10,7 +10,7 @@ This is my platformer game (prototype) written in rust.
  * Player
    * [x] Safe platform edge jumping helping (coyote time)
    * [x] Long press / short press jumping
-   * [x] Hitpoints and taking damage (health bar, immunity frames)
+   * [x] Hitpoints and taking damage (heart counter on the HUD, immunity frames)
    * [x] Dying: game over screen (floor and coins), Z starts a new run
  * Boxes/Crates that are breakable
    * [x] Break by swinging, drop coins (they pop out; quick pickups play rising notes)
