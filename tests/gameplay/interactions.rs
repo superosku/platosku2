@@ -327,7 +327,7 @@ fn coins_from_a_broken_box_fly_away_from_the_player() {
             sim.run(60); // all coins have landed and stopped
 
             // Coins still lying around are ahead of the player, 0.5-1.5 tiles
-            // away (measured 0.51-1.74; the rest were caught on the way).
+            // away (measured 0.49-1.62; the closer ones were caught right away).
             for item in &sim.game.items {
                 let ahead = (item.bb().x + item.bb().w / 2.0 - player_x) * sign;
                 assert!(

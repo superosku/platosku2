@@ -32,7 +32,7 @@ pub const SPAWNED_COIN_PICKUP_STAGGER: u32 = 5;
 const COIN_POP_VY: std::ops::Range<f32> = -0.085..-0.05;
 
 /// Speed range of coins from a broken box away from the player (tiles/tick).
-const COIN_POP_FORWARD_VX: std::ops::Range<f32> = 0.02..0.06;
+const COIN_POP_FORWARD_VX: std::ops::Range<f32> = 0.005..0.06;
 
 pub struct Item {
     bb: BoundingBox,
