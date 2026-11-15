@@ -288,11 +288,41 @@ fn paint_markers(
     pixels
 }
 
+/// What the minimap reads from the game each frame.
+#[derive(Clone, Copy)]
+pub struct MinimapInput<'a> {
+    pub map: &'a GameMap,
+    pub current_room_index: usize,
+    pub visited_rooms: &'a HashSet<usize>,
+    /// The game's tick count, for animation.
+    pub ticks: u64,
+}
+
+/// Ticks for one fade out and back in of the markers on the big map.
+const MARKER_PULSE_TICKS: u64 = 60;
+/// The markers' lowest opacity while pulsing.
+const MARKER_PULSE_MIN_ALPHA: f32 = 0.25;
+
+/// The markers' opacity `ticks` after the big map was opened: fully visible
+/// at first, then fading linearly to `MARKER_PULSE_MIN_ALPHA` and back, once
+/// every `MARKER_PULSE_TICKS`.
+fn marker_pulse(ticks: u64) -> f32 {
+    let half = MARKER_PULSE_TICKS / 2;
+    let phase = ticks % MARKER_PULSE_TICKS;
+    let fade = phase.min(MARKER_PULSE_TICKS - phase) as f32 / half as f32;
+    1.0 - (1.0 - MARKER_PULSE_MIN_ALPHA) * fade
+}
+
 pub struct Minimap {
     minimap_smooth_center: Option<(f32, f32)>, // Smooth the transition of the centered room
     visited_rooms: HashSet<usize>, // Copy of the game's visited rooms; defines what rooms to show
     previous_room_index: Option<usize>, // Used for defining when to recreate the minimap texture
     location: Option<MinimapLocation>,
+    /// The game's tick count at the last draw.
+    ticks: u64,
+    /// The tick the big map was opened, while it is open. The markers pulse
+    /// from then on.
+    big_map_opened_at: Option<u64>,
 }
 
 /// Tiles shown around the visited rooms on the big map, so the markers behind
@@ -312,6 +342,8 @@ impl Minimap {
             visited_rooms,
             previous_room_index: None,
             location: None,
+            ticks: 0,
+            big_map_opened_at: None,
         }
     }
 
@@ -419,12 +451,22 @@ impl Minimap {
         &mut self,
         renderer: &mut Renderer,
         camera: &Camera,
-        map: &GameMap,
-        current_room_index: usize,
-        visited_rooms: &HashSet<usize>,
+        input: &MinimapInput,
         draw_big: bool, // Controls if is drawn into the corner of as big one on the center of the screen
     ) {
+        let MinimapInput {
+            map,
+            current_room_index,
+            visited_rooms,
+            ticks,
+        } = *input;
         self.visited_rooms.clone_from(visited_rooms);
+        self.ticks = ticks;
+        self.big_map_opened_at = match (draw_big, self.big_map_opened_at) {
+            (true, None) => Some(ticks),
+            (true, opened) => opened,
+            (false, _) => None,
+        };
 
         let smooth_center = self.update_and_get_minimap_smooth_center(map, current_room_index);
 
@@ -549,7 +591,11 @@ impl Minimap {
                 rgb(74, 84, 98, 1.0),
             );
             renderer.draw_hud_rect(x, y, size, size, rgb(21, 22, 23, 0.92));
-            renderer.draw_minimap_image(x, y, size, size, uv, 1.0);
+            let markers_alpha = match self.big_map_opened_at {
+                Some(opened_at) => marker_pulse(self.ticks.saturating_sub(opened_at)),
+                None => 1.0,
+            };
+            renderer.draw_minimap_image(x, y, size, size, uv, markers_alpha);
         }
     }
 }
@@ -734,6 +780,16 @@ mod tests {
         // Inside the visited start room: no markers.
         let (cx, cy) = cell_of(2, 1);
         assert!(!cell_painted(&markers, width, cx, cy));
+    }
+
+    #[test]
+    fn markers_pulse_from_full_to_faint_and_back() {
+        assert_eq!(marker_pulse(0), 1.0);
+        assert_eq!(marker_pulse(15), 1.0 - (1.0 - MARKER_PULSE_MIN_ALPHA) * 0.5);
+        assert_eq!(marker_pulse(30), MARKER_PULSE_MIN_ALPHA);
+        assert_eq!(marker_pulse(45), marker_pulse(15));
+        assert_eq!(marker_pulse(60), 1.0);
+        assert_eq!(marker_pulse(75), marker_pulse(15));
     }
 
     #[test]

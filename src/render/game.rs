@@ -123,15 +123,8 @@ impl DrawableGameState for Game {
         camera: &Camera,
         draw_big: bool,
     ) {
-        if let Some((minimap, map, cur_room_index, visited_rooms)) = self.minimap_parts() {
-            minimap.update_and_draw_minimap(
-                renderer,
-                camera,
-                map,
-                cur_room_index,
-                visited_rooms,
-                draw_big,
-            )
+        if let Some((minimap, input)) = self.minimap_parts() {
+            minimap.update_and_draw_minimap(renderer, camera, &input, draw_big)
         }
     }
 }
