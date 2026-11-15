@@ -100,6 +100,21 @@ impl Player {
         &self.state
     }
 
+    /// Puts the player at `(x, y)` on a new floor, standing still. Health and
+    /// the carried item stay.
+    pub fn enter_floor_at(&mut self, x: f32, y: f32) {
+        self.bb.x = x;
+        self.bb.y = y;
+        self.bb.vx = 0.0;
+        self.bb.vy = 0.0;
+        self.on_ground = false;
+        self.safe_edge_frames = 0;
+        self.max_jump_frames = 0;
+        if !matches!(self.state, PlayerState::Dead) {
+            self.state = PlayerState::Normal;
+        }
+    }
+
     pub fn is_on_ground(&self) -> bool {
         self.on_ground
     }

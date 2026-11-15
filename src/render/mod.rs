@@ -35,7 +35,7 @@ use tiles::{CACHE_MARGIN, CellRange, TileCacheKey, TileLayer, TileMesh};
 
 pub use crate::state::common::TILE_SIZE;
 
-/// Ladders, platforms and start doors are atlas sprites drawn over the tiles.
+/// Ladders, platforms and start and exit doors are atlas sprites drawn over the tiles.
 fn overlay_tile_sprites(map: &dyn MapLike, out: &mut DrawList) {
     for item in map.get_overlays() {
         let frames: &[u32] = match item.tile {
@@ -44,10 +44,16 @@ fn overlay_tile_sprites(map: &dyn MapLike, out: &mut DrawList) {
             OverlayTile::Platform => &[2],
             OverlayTile::LadderPlatform => &[0, 2],
             OverlayTile::StartDoor => &[7],
+            OverlayTile::ExitDoor => &[7],
         };
         for &frame in frames {
             let (x, y) = (item.x as f32, item.y as f32);
             out.sprite(Sprite::new("tiles", frame, x, y, 1.0, 1.0));
+        }
+        if let OverlayTile::ExitDoor = item.tile {
+            // An "OUT" sign above the exit door.
+            let (x, y) = (item.x as f32, item.y as f32 - 1.0);
+            out.sprite(Sprite::new("tiles", 8, x, y, 1.0, 1.0));
         }
     }
 }

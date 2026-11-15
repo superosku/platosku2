@@ -62,6 +62,11 @@ impl GameStateDebugMenu for Editor {
                     self.map_mut()
                         .set_overlay(coords.0, coords.1, OverlayTile::StartDoor);
                 }
+                TileSelection::ExitDoor => {
+                    self.map_mut().set_base(coords.0, coords.1, BaseTile::Empty);
+                    self.map_mut()
+                        .set_overlay(coords.0, coords.1, OverlayTile::ExitDoor);
+                }
             }
         }
     }
@@ -241,6 +246,10 @@ impl GameStateDebugMenu for Editor {
                         (
                             TileSelection::StartDoor,
                             egui::include_image!("../../assets/ui_sprites/start_door.png"),
+                        ),
+                        (
+                            TileSelection::ExitDoor,
+                            egui::include_image!("../../assets/ui_sprites/exit_door.png"),
                         ),
                     ] {
                         let image = egui::Image::new(image_source)

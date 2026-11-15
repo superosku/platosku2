@@ -1,11 +1,12 @@
 use super::map_like::{GameMap, MapLike, Room};
-use super::player::{Player, PlayerUpdateResult};
+use super::player::{Player, PlayerState, PlayerUpdateResult};
 use crate::camera::Camera;
 use crate::minimap::Minimap;
 use crate::sound_handler::{Sound, SoundPlayer};
 use crate::state::BoundingBox;
 use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult};
+use crate::state::floor::FloorConfig;
 use crate::state::item::{Item, ItemInteractionResult};
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use rand::{Rng, SeedableRng};
@@ -112,6 +113,11 @@ pub struct Game {
     coin_streak: CoinStreak,
     /// Coins collected in this run.
     pub coins: u32,
+    /// The current floor, starting from 1.
+    pub floor: u32,
+    /// How the maps of the next floors are made.
+    map_setup: MapSetup,
+    random_items: bool,
 }
 
 const ROOM_TRANSITION_FRAMES: i32 = 30;
@@ -227,36 +233,21 @@ impl Game {
 
     fn from_builder(builder: GameBuilder) -> Game {
         let mut rng = GameRng::seed_from_u64(builder.seed);
-        let map = match builder.map {
-            MapSetup::RandomFromFolder => {
-                let rooms: Vec<Room> = Room::load_rooms_from_folder()
+        // Load the rooms once for the whole run.
+        let map_setup = match builder.map {
+            MapSetup::RandomFromFolder => MapSetup::Random(
+                Room::load_rooms_from_folder()
                     .into_iter()
                     .map(|(_, room)| room)
-                    .collect();
-                GameMap::new_random(&rooms, &mut rng)
-            }
-            MapSetup::Random(rooms) => GameMap::new_random(&rooms, &mut rng),
-            MapSetup::SingleRoom(room) => GameMap::from_single_room(*room),
+                    .collect(),
+            ),
+            setup => setup,
         };
+        let floor = 1;
+        let map = Self::make_map(&map_setup, floor, &mut rng);
         let pos = builder.player_pos.unwrap_or_else(|| map.player_start_pos());
         let player = Player::new(pos.0, pos.1);
-        let enemies = map.get_enemies_from_templates(&mut rng);
-
-        // Add some random items to the map
-        let mut items = vec![];
-        let item_attempts = if builder.random_items { 10000 } else { 0 };
-        for _ in 0..item_attempts {
-            let (min_x, min_y, width, height) = map.get_bounds();
-            let x = rng.random_range(min_x..min_x + width);
-            let y = rng.random_range(min_y..min_y + height);
-
-            if !map.is_solid_at_tile(x, y) {
-                items.push(Item::new_random(x as f32 + 0.5, y as f32 + 0.5, &mut rng));
-            }
-            if items.len() > 50 {
-                break;
-            }
-        }
+        let (enemies, items) = Self::populate(&map, builder.random_items, &mut rng);
 
         Game {
             player,
@@ -272,7 +263,75 @@ impl Game {
             rng,
             coin_streak: CoinStreak::default(),
             coins: 0,
+            floor,
+            map_setup,
+            random_items: builder.random_items,
         }
+    }
+
+    fn make_map(setup: &MapSetup, floor: u32, rng: &mut GameRng) -> GameMap {
+        match setup {
+            MapSetup::RandomFromFolder => unreachable!("resolved in from_builder"),
+            MapSetup::Random(rooms) => {
+                let room_count = rng.random_range(FloorConfig::for_floor(floor).room_count);
+                GameMap::new_random(rooms, rng, room_count)
+            }
+            MapSetup::SingleRoom(room) => GameMap::from_single_room((**room).clone()),
+        }
+    }
+
+    /// The enemies of the map's rooms, and optionally ~50 random items.
+    fn populate(
+        map: &GameMap,
+        random_items: bool,
+        rng: &mut GameRng,
+    ) -> (Vec<Box<dyn Enemy>>, Vec<Item>) {
+        let enemies = map.get_enemies_from_templates(rng);
+
+        let mut items = vec![];
+        let item_attempts = if random_items { 10000 } else { 0 };
+        for _ in 0..item_attempts {
+            let (min_x, min_y, width, height) = map.get_bounds();
+            let x = rng.random_range(min_x..min_x + width);
+            let y = rng.random_range(min_y..min_y + height);
+
+            if !map.is_solid_at_tile(x, y) {
+                items.push(Item::new_random(x as f32 + 0.5, y as f32 + 0.5, rng));
+            }
+            if items.len() > 50 {
+                break;
+            }
+        }
+        (enemies, items)
+    }
+
+    /// Moves on to the next floor: a new map, enemies and items. The player
+    /// keeps their health, coins and carried item.
+    fn next_floor(&mut self) {
+        self.floor += 1;
+        self.map = Self::make_map(&self.map_setup, self.floor, &mut self.rng);
+        let (enemies, items) = Self::populate(&self.map, self.random_items, &mut self.rng);
+        self.enemies = enemies;
+        self.items = items;
+        let (x, y) = self.map.player_start_pos();
+        self.player.enter_floor_at(x, y);
+        self.cur_room_index = None;
+        self.prev_room_index = None;
+        self.prev_room_show_frames = 0;
+        self.visited_rooms.clear();
+        self.minimap = Minimap::new();
+    }
+
+    /// Whether the player stands on the ground in front of the exit door.
+    fn player_is_at_exit(&self) -> bool {
+        let Some((ex, ey)) = self.map.exit_pos() else {
+            return false;
+        };
+        let center = self.player.bb.get_center();
+        center.x.floor() as i32 == ex
+            && center.y.floor() as i32 == ey
+            && self.player.is_on_ground()
+            && matches!(self.player.state(), PlayerState::Normal)
     }
 
     /// Ticks since the last coin was collected (0 on the tick it was), or
@@ -317,6 +376,12 @@ impl Game {
 impl GameState for Game {
     fn update(&mut self, input: &InputState, sound: &dyn SoundPlayer) {
         self.coin_streak.tick();
+        // Up in front of the exit door: on to the next floor.
+        if input.up && self.player_is_at_exit() {
+            self.next_floor();
+            return;
+        }
+
         let mut ctx = UpdateCtx {
             sound,
             rng: &mut self.rng,
@@ -739,6 +804,30 @@ mod tests {
         assert!(prev.is_none());
         // Ratio 0 means "no transition": the renderer darkens around the room.
         assert_eq!(ratio, 0.0);
+    }
+
+    #[test]
+    fn the_next_floor_is_a_new_bigger_map_and_the_coins_stay() {
+        for seed in 0..20 {
+            let mut game = Game::new_with_seed(seed);
+            assert_eq!(game.floor, 1);
+            assert!((5..=7).contains(&game.map.rooms.len()), "seed {seed}");
+            assert!(game.map.exit_pos().is_some(), "seed {seed}");
+            game.coins = 7;
+            let floor_1 = snapshot(&game);
+
+            game.next_floor();
+            assert_eq!(game.floor, 2);
+            assert!((6..=8).contains(&game.map.rooms.len()), "seed {seed}");
+            assert!(game.map.exit_pos().is_some(), "seed {seed}");
+            assert_eq!(game.coins, 7);
+            assert_ne!(snapshot(&game), floor_1, "seed {seed}");
+
+            // The same seed gives the same second floor.
+            let mut again = Game::new_with_seed(seed);
+            again.next_floor();
+            assert_eq!(snapshot(&again), snapshot(&game), "seed {seed}");
+        }
     }
 
     #[test]

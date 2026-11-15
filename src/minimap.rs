@@ -59,6 +59,7 @@ pub enum OpenOverlay {
     Ladder,
     Platform,
     StartDoor,
+    ExitDoor,
 }
 
 impl MinimapCell {
@@ -91,6 +92,7 @@ pub fn minimap_cell(
         OverlayTile::Ladder | OverlayTile::LadderPlatform => return open(OpenOverlay::Ladder),
         OverlayTile::Platform => return open(OpenOverlay::Platform),
         OverlayTile::StartDoor => return open(OpenOverlay::StartDoor),
+        OverlayTile::ExitDoor => return open(OpenOverlay::ExitDoor),
         OverlayTile::None => {}
     }
     match base {
@@ -175,7 +177,8 @@ fn paint_cells(cells: &[MinimapCell], width: usize, height: usize) -> Vec<u8> {
                         OpenOverlay::None | OpenOverlay::Door => {}
                         OpenOverlay::Ladder => paint(2, 2),
                         OpenOverlay::Platform => paint(3, 2),
-                        OpenOverlay::StartDoor => paint(4, 2),
+                        // TODO: an icon of its own for the exit door.
+                        OpenOverlay::StartDoor | OpenOverlay::ExitDoor => paint(4, 2),
                     }
                 }
             }

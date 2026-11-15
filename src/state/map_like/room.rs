@@ -82,6 +82,7 @@ impl Room {
     /// | `-` | Platform |
     /// | `+` | Ladder + platform |
     /// | `S` | Start door (player start position) |
+    /// | `E` | Exit door (to the next floor) |
     /// | `<` `>` `^` `v` | Door (left/right/up/down) on a stone tile, like the editor makes them |
     /// | `b` `s` `w` `u` | Empty tile with a bat / slime / worm / burrower spawning at its top-left corner |
     pub fn from_ascii(x: i32, y: i32, rows: &[&str]) -> Room {
@@ -106,6 +107,7 @@ impl Room {
                     '-' => (BaseTile::Empty, OverlayTile::Platform),
                     '+' => (BaseTile::Empty, OverlayTile::LadderPlatform),
                     'S' => (BaseTile::Empty, OverlayTile::StartDoor),
+                    'E' => (BaseTile::Empty, OverlayTile::ExitDoor),
                     '<' | '>' | '^' | 'v' => {
                         let dir = match c {
                             '<' => DoorDir::Left,
@@ -463,6 +465,14 @@ impl Room {
             }
         }
         None
+    }
+
+    /// The exit door (to the next floor), in absolute tile coordinates.
+    pub fn get_exit_pos(&self) -> Option<(i32, i32)> {
+        self.get_overlays()
+            .iter()
+            .find(|overlay| matches!(overlay.tile, OverlayTile::ExitDoor))
+            .map(|overlay| (overlay.x, overlay.y))
     }
 
     pub fn update_overlays_cache(&mut self) {

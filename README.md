@@ -26,6 +26,10 @@ This is my platformer game (prototype) written in rust.
  * Map
    * [x] Map editor
    * [x] Door between rooms
+   * [x] Floors: an exit room (added last, a dead end) with an exit door; Up in front of it goes to the next floor
+   * [ ] Walking-into-the-door animation for the exit
+   * [ ] Floor configs (enemies, rooms, themes per floor; now only the room count grows)
+   * [ ] Exit door icon on the minimap
    * [x] Platforms (pressing down+jump drops you down)
    * [x] Minimap
      * [x] Pixel-art room layout from a small tileset (walls, grass, ladders, platforms, start door)

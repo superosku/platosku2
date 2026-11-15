@@ -64,6 +64,26 @@ fn doors_face_out_of_the_room() {
     }
 }
 
+#[test]
+fn some_room_has_an_exit_door() {
+    let exit_rooms: Vec<String> = all_rooms()
+        .into_iter()
+        .filter(|(_, room)| room.get_exit_pos().is_some())
+        .map(|(name, _)| name)
+        .collect();
+    assert!(!exit_rooms.is_empty(), "no room has an exit door");
+}
+
+#[test]
+fn no_room_has_both_a_start_and_an_exit_door() {
+    for (name, room) in all_rooms() {
+        assert!(
+            room.get_start_pos().is_none() || room.get_exit_pos().is_none(),
+            "{name} has both a start and an exit door"
+        );
+    }
+}
+
 const SEEDS: u64 = 200;
 
 #[test]
@@ -71,13 +91,30 @@ fn map_generation_works_for_many_seeds() {
     let candidates = room_candidates();
     for seed in 0..SEEDS {
         let mut rng = GameRng::seed_from_u64(seed);
-        let map = GameMap::new_random(&candidates, &mut rng);
+        // Every room count the floors use (see `FloorConfig`).
+        let room_count = 5 + (seed % 6) as usize;
+        let map = GameMap::new_random(&candidates, &mut rng, room_count);
 
-        assert_eq!(map.rooms.len(), 10, "seed {seed}: expected 10 rooms");
+        assert_eq!(
+            map.rooms.len(),
+            room_count,
+            "seed {seed}: expected {room_count} rooms"
+        );
         assert_eq!(
             map.doors.len(),
             map.rooms.len() - 1,
             "seed {seed}: every added room should come with one door"
+        );
+
+        // Exactly one exit, in the room added last, so nothing is behind it.
+        let exits: Vec<usize> = (0..map.rooms.len())
+            .filter(|&i| map.rooms[i].get_exit_pos().is_some())
+            .collect();
+        assert_eq!(exits, vec![map.rooms.len() - 1], "seed {seed}: exit rooms");
+        let (ex, ey) = map.exit_pos().unwrap();
+        assert!(
+            !map.is_solid_at_tile(ex, ey) && map.is_solid_at_tile(ex, ey + 1),
+            "seed {seed}: the exit door should be open, with ground below it"
         );
 
         // The player must start in open space.
@@ -100,11 +137,18 @@ fn map_generation_works_for_many_seeds() {
                 door.x,
                 door.y
             );
+            let (room_a, room_b) = (map.get_room_at_i(a.0, a.1), map.get_room_at_i(b.0, b.1));
             assert!(
-                map.get_room_at_i(a.0, a.1).is_some() && map.get_room_at_i(b.0, b.1).is_some(),
+                room_a.is_some() && room_b.is_some(),
                 "seed {seed}: door at ({}, {}) does not connect two rooms",
                 door.x,
                 door.y
+            );
+            // The exit room is never right next to the start room.
+            let pair = [room_a.unwrap().0, room_b.unwrap().0];
+            assert!(
+                !(pair.contains(&0) && pair.contains(&(map.rooms.len() - 1))),
+                "seed {seed}: the exit room is attached to the start room"
             );
         }
     }
@@ -115,7 +159,7 @@ fn generated_maps_have_no_stacked_duplicate_rooms() {
     let candidates = room_candidates();
     for seed in 0..SEEDS {
         let mut rng = GameRng::seed_from_u64(seed);
-        let map = GameMap::new_random(&candidates, &mut rng);
+        let map = GameMap::new_random(&candidates, &mut rng, 10);
         let positions: Vec<((i32, i32), u32, u32)> =
             map.rooms.iter().map(|r| (r.get_pos(), r.w, r.h)).collect();
         for (i, a) in positions.iter().enumerate() {

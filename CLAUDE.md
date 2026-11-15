@@ -31,13 +31,14 @@ Put temporary files (logs, screenshots, scripts) in `target/claude/`, which is g
 - `Stage` implements miniquad's `EventHandler`. It owns `state: Box<dyn FullGameState>` (`Game` or `Editor`), `InputState`, `Renderer`, `Camera`, `SoundHandler` and `DebugMenu`.
 - **Fixed timestep:** `update()` accumulates real time and runs `state.update(...)` plus `state.update_camera(...)` at exactly 1/60 s per tick. Frame time is capped at 0.1 s. Rendering is uncapped and separate (`draw()`).
 - `InputState` is a plain struct with booleans. Key events set `left/right/up/down/*_held`. The edge-triggered `jump_pressed` and `swing_pressed` are set on key-down and **cleared after each tick**.
-- Keys: arrows move, **Z** jumps, **X** swings, throws or picks up (with Down: drop, throw down or pick up), **M** shows the big map.
+- Keys: arrows move, **Z** jumps, **X** swings, throws or picks up (with Down: drop, throw down or pick up), **M** shows the big map, **Up** in front of the exit door goes to the next floor.
 - The egui "Debug" window switches between Game and Editor. Switching to Game calls `Game::new()`, which regenerates the map.
 
 ### State (`src/state/`)
 - `GameState` trait (`game_state.rs`): `update(input, &dyn SoundPlayer)`, `update_camera`, accessors for player and map. It has no rendering dependencies. `FullGameState` = `GameState + DrawableGameState (render/game.rs, including the minimap) + GameStateDebugMenu (debug_menu/)`.
 - **`UpdateCtx`** (`update_ctx.rs`): `{ sound: &dyn SoundPlayer, rng: &mut GameRng }`, passed to every entity update (player, enemies, item interactions). Add new cross-cutting services here instead of new parameters.
-- **Constructing games:** `Game::new()` (random seed, printed), `Game::new_with_seed(seed)`, or `Game::builder().seed(..).single_room(room).player_pos(x, y).random_items(false).build()`. `MapSetup` = `RandomFromFolder` | `Random(Vec<Room>)` | `SingleRoom(..)`.
+- **Constructing games:** `Game::new()` (random seed, printed), `Game::new_with_seed(seed)`, or `Game::builder().seed(..).single_room(room).player_pos(x, y).random_items(false).build()`. `MapSetup` = `RandomFromFolder` | `Random(Vec<Room>)` | `SingleRoom(..)` (`RandomFromFolder` is loaded once into `Random` for the whole run).
+- **Floors:** a run is a series of floors in one `Game` (`Game::floor`, from 1, endless for now). Holding **Up** while standing in front of the exit door (`OverlayTile::ExitDoor`, on the ground, `PlayerState::Normal`) calls `Game::next_floor()` at the start of the tick: a new map, enemies and items from the same `GameRng` (so runs stay deterministic). The player keeps health, coins and the carried item (`Player::enter_floor_at`); room tracking and the minimap reset. `FloorConfig::for_floor(n)` (`state/floor.rs`) sets the room count: 5-7 on floor 1, one more per floor up to 8-10. With `SingleRoom`, the next floor is the same room again.
 - `Game`: player, `GameMap`, `items: Vec<Item>`, `enemies: Vec<Box<dyn Enemy>>`, current and previous room index (for camera and room-transition "dark" effect), `visited_rooms`, `Minimap` (presentation state only, no GPU resources), and the `GameRng`. `Game::update` does all the interactions: door push-out, player update, items (physics, pickup, swing hits, projectile hits on enemies), enemies (only those in the current room are updated), stomp and contact damage, room change detection, doors.
 - `Editor`: a single `Room` plus a player for testing the room.
 - **Result-enum pattern:** entities don't mutate the world directly. They return `Vec<...Result>` (`PlayerUpdateResult`, `EnemyUpdateResult`, `ItemInteractionResult`) and `Game::update` applies them. Follow this pattern for new interactions.
@@ -49,10 +50,10 @@ Put temporary files (logs, screenshots, scripts) in `target/claude/`, which is g
 
 ### Map (`src/state/map_like/`)
 - `MapLike` trait: tile queries (`get_at`, `is_solid_at_tile`, `is_ladder_at`, `is_platform_at`, `overlaps_solid`, …). It is implemented by `Room` and `GameMap`.
-- Tiles: `BaseTile` (NotPartOfRoom, Empty, Stone, Wood; everything except Empty is solid) + `OverlayTile` (Ladder, Platform, LadderPlatform, StartDoor).
+- Tiles: `BaseTile` (NotPartOfRoom, Empty, Stone, Wood; everything except Empty is solid) + `OverlayTile` (Ladder, Platform, LadderPlatform, StartDoor, ExitDoor).
 - `Room` (`room.rs`): serde JSON in `rooms/room_XXXX.json`. It holds base and overlay tiles, its position, `doors: Vec<RoomDoor>`, `object_templates` (enemy spawns) and `disabled`. `Room::load_rooms_from_folder()` reads `rooms/`. The editor saves here too. **`disabled` is currently only used by the editor; the map generator ignores it.**
 - `Room::from_ascii(x, y, &[rows])` builds a room from ASCII art (see its doc comment for the characters). Use it in tests.
-- `GameMap::new_random(&rooms, rng)` (`game_map.rs`): starts from the **first** room that has a StartDoor, then randomly attaches rooms door to door (max 1000 attempts, stops at 10 rooms), rejecting overlaps. It then flattens everything into one tile grid (`rebuild_tile_cache`). `GameMap::from_single_room(room)` makes a one-room map. `MapDoor` is a door between rooms, with animation and temporary closing. Doors are currently **always open** (see the `TODO: TEMP` in `Game::update`).
+- `GameMap::new_random(&rooms, rng, room_count)` (`game_map.rs`): starts from the **first** room that has a StartDoor, then randomly attaches rooms without a start or exit door, door to door (`try_attach_room`, rejecting overlaps), until there are `room_count - 1`. Then it attaches one **exit room** (a room with an ExitDoor, e.g. `room_0011.json`) **last**, and not to the start room, so it is a dead end with nothing behind it (the future boss room). Max 1000 attempts in total. Unused doors of a room stay walls. `GameMap::exit_pos()` finds the exit. It then flattens everything into one tile grid (`rebuild_tile_cache`). `GameMap::from_single_room(room)` makes a one-room map. `MapDoor` is a door between rooms, with animation and temporary closing. Doors are currently **always open** (see the `TODO: TEMP` in `Game::update`).
 - Coordinates: world units are **tiles** (1.0 = one tile = 16 px, `state::common::TILE_SIZE`). Positions are f32, tile indices i32, and y grows downward.
 
 ### Physics (`src/physics.rs`)
@@ -104,7 +105,7 @@ Four kinds of tests, all headless and run in CI by `cargo test --all-targets`:
   sim.run_until(120, |g| g.player.is_on_ground());
   assert!(sim.sounds().contains(&Sound::Jump));
   ```
-  - `player.rs`: movement (walk, jump heights, coyote time, ladders, platforms, ledge hang). `interactions.rs`: enemies, items, doors and rooms.
+  - `player.rs`: movement (walk, jump heights, coyote time, ladders, platforms, ledge hang). `interactions.rs`: enemies, items, doors and rooms. `floors.rs`: the exit door and the next floor.
   - **Custom harness** (`harness = false`, `tests/gameplay/main.rs`, using `libtest-mimic`). Tests are plain `fn`s with no `#[test]`; **register each new test in its module's `tests()` list** (an unlisted one is dead code and fails clippy). New modules go in `all_tests()` in `main.rs`.
   - Create sims with `Sim::from_builder(..)` (as `sim_in` does) and change the game **only through input**. Every sim is recorded and replayed after the test; if the replay ends elsewhere, the test fails. That keeps the game deterministic and makes `--watch` exact.
   - `#[ignore]` doesn't apply here. For a known, not-yet-fixed gameplay bug, leave the test out of `tests()` with a `// known bug: ...` comment and `#[allow(dead_code)]`.
@@ -140,7 +141,7 @@ cargo run --example sprite_sheet -- character 0-7               # enlarged frame
 - Capture plays the script with **one tick per rendered frame** (no wall-clock time), so the same script always gives byte-identical screenshots. It renders into an 800x600 offscreen texture (`Renderer::set_render_target`); a window opens briefly. The egui debug window is not included.
 - It relies on miniquad's OpenGL backend (the default on macOS); `texture_read_pixels` is unimplemented in miniquad's Metal backend. It needs a display, so it can't run in CI.
 - To check a scene, write a small script (ASCII map + inputs + `snap`) in `target/claude/`, capture it and look at the PNGs.
-- **Rendering refactors:** captures are byte-identical for the same script, so compare before and after pixel by pixel. Build the old code from `git archive <commit> | tar -x -C target/claude/old`, run `capture` there with `CARGO_TARGET_DIR=../oldtarget` and `--out ../before`, run it again on the new code, and diff the PNGs. Use `--every N` on a random-map walk through doors to cover room transitions (the dark). Seed 6, `300 right` then `600 left`, crosses two doors.
+- **Rendering refactors:** captures are byte-identical for the same script, so compare before and after pixel by pixel. Build the old code from `git archive <commit> | tar -x -C target/claude/old`, run `capture` there with `CARGO_TARGET_DIR=../oldtarget` and `--out ../before`, run it again on the new code, and diff the PNGs. Use `--every N` on a random-map walk through doors to cover room transitions (the dark). Seed 14, `300 right` then `600 left`, crosses a door and comes back.
 - Sprite edits: edit `assets/sprites/*.aseprite`, re-export the atlas with the aseprite CLI (README.md; `aseprite` is on PATH), then use `sprite_sheet` and a capture to review.
 
 ## How to develop a feature
@@ -172,6 +173,7 @@ Found while writing tests; keep this list current.
 - **Dying** has an animation but no game over or restart.
 - **Character sprite frame 21** isn't used by any animation.
 - The game's very first frame is drawn before the first tick, so it's all dark. One frame at startup; left as is.
+- **The exit door uses the start door's minimap icon** (TODO in `minimap.rs`). Room 0008 has a start door but is never used: the generator always starts from the first start room (0007).
 - `coin.rs` is dead code (not in `state/mod.rs`).
 - **Free camera zoom, not pixel-perfect:** the zoom fits the room and animates, so art pixels are rarely an integer scale and can shimmer. Kept on purpose for now; the fix (low-res target, integer upscale) is a README TODO.
 - **`tile_revision` is a process-wide counter**, not game state. It only invalidates the renderer's tile cache; game logic must never read it.

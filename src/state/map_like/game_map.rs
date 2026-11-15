@@ -112,6 +112,9 @@ impl MapDoor {
     }
 }
 
+/// How many times [`GameMap::new_random`] tries to attach a room.
+const MAX_ATTACH_ATTEMPTS: usize = 1000;
+
 pub struct GameMap {
     pub rooms: Vec<Room>,
     pub doors: Vec<MapDoor>,
@@ -214,34 +217,35 @@ impl GameMap {
         game_map
     }
 
-    /// Generates a random map from `room_candidates`. The first candidate with a
-    /// start door becomes the first room; other rooms are attached door to door.
-    pub fn new_random(room_candidates: &[Room], rng: &mut GameRng) -> GameMap {
-        let first_room_candidates: Vec<Room> = room_candidates
+    /// Generates a random map of about `room_count` rooms from `room_candidates`.
+    ///
+    /// The first candidate with a start door becomes the first room. Rooms
+    /// without a start or exit door are attached to random doors of the rooms
+    /// already placed, without overlapping them. If there are rooms with an
+    /// exit door, one of them is attached last (and not to the first room, if
+    /// possible), so the map has exactly one exit and nothing behind it. The
+    /// map can end up smaller if rooms don't fit (at most 1000 attempts).
+    pub fn new_random(room_candidates: &[Room], rng: &mut GameRng, room_count: usize) -> GameMap {
+        let first_room = room_candidates
             .iter()
-            .filter(|room| room.get_start_pos().is_some())
+            .find(|room| room.get_start_pos().is_some())
+            .expect("no room has a start door")
+            .clone();
+        let exit_rooms: Vec<Room> = room_candidates
+            .iter()
+            .filter(|room| room.get_start_pos().is_none() && room.get_exit_pos().is_some())
             .cloned()
             .collect();
-
-        let non_first_room_candidates: Vec<Room> = room_candidates
+        let normal_rooms: Vec<Room> = room_candidates
             .iter()
-            .filter(|room| room.get_start_pos().is_none())
+            .filter(|room| room.get_start_pos().is_none() && room.get_exit_pos().is_none())
             .cloned()
             .collect();
-
-        let first_room = first_room_candidates[0].clone();
 
         println!("First room: {:?}", first_room.get_start_pos());
 
-        assert!(
-            first_room.get_start_pos().is_some(),
-            "First room must have a start pos"
-        );
-
-        let rooms = vec![first_room.clone()];
-
         let mut game_map = GameMap {
-            rooms,
+            rooms: vec![first_room],
             doors: Vec::new(),
             all_overlays: Vec::new(),
             x: 0,
@@ -253,124 +257,161 @@ impl GameMap {
             tile_revision: 0,
         };
 
-        let mut room_count = 1;
-        'room_loop: for i in 0..1000 {
-            println!("Iterating for adding a room {}", i);
-            println!(" a) Choosing a random room to try to connect a room to");
-            let random_existing_room_index = rng.random_range(0..game_map.rooms.len());
-            let random_existing_room = &game_map.rooms[random_existing_room_index];
-            if random_existing_room.get_doors().is_empty() {
-                continue;
-            }
-            let random_door = random_existing_room.get_doors().choose(rng).unwrap();
-            let random_door_x = random_door.x;
-            let random_door_y = random_door.y;
-            let door_world_pos = random_existing_room.rel_to_abs((random_door.x, random_door.y));
-
-            println!(" b) Choosing a random room to add");
-            let mut random_new_room = non_first_room_candidates.choose(rng).unwrap().clone();
-            println!(" c) Choosing a random door");
-            let door_match_candidates: Vec<RoomDoor> = random_new_room
-                .get_doors()
-                .iter()
-                .filter(|door| match door.dir {
-                    DoorDir::Down => random_door.dir == DoorDir::Up,
-                    DoorDir::Up => random_door.dir == DoorDir::Down,
-                    DoorDir::Left => random_door.dir == DoorDir::Right,
-                    DoorDir::Right => random_door.dir == DoorDir::Left,
-                })
-                .cloned()
-                .collect();
-
-            if door_match_candidates.is_empty() {
-                println!(" ERR: Could not find door match from random room");
-                continue;
-            }
-
-            println!(" d) Checking if room overlaps with any other ones");
-            let random_door_where_trying_to_connect = door_match_candidates.choose(rng).unwrap();
-            let new_door_world_pos = random_new_room.rel_to_abs((
-                random_door_where_trying_to_connect.x,
-                random_door_where_trying_to_connect.y,
-            ));
-
-            let door_goes_up_down = match random_door_where_trying_to_connect.dir {
-                DoorDir::Down => true,
-                DoorDir::Up => true,
-                DoorDir::Left => false,
-                DoorDir::Right => false,
-            };
-
-            let random_new_room_new_x =
-                random_new_room.get_pos().0 + (-new_door_world_pos.0 + door_world_pos.0);
-            let random_new_room_new_y =
-                random_new_room.get_pos().1 + (-new_door_world_pos.1 + door_world_pos.1);
-            random_new_room.set_pos((random_new_room_new_x, random_new_room_new_y));
-
-            if random_new_room.get_pos().0 == random_existing_room.get_pos().0
-                && random_new_room.get_pos().1 == random_existing_room.get_pos().1
-            {
-                println!(" ERR: Room is a direct copy overlapping maybe");
-                continue;
-            }
-
-            for x in 0..random_new_room.w {
-                for y in 0..random_new_room.h {
-                    let new_room_tile = random_new_room.get_absolute(x, y).0;
-                    let (new_room_x, new_room_y) = random_new_room.get_pos();
-
-                    for room in &game_map.rooms {
-                        let existing_tile =
-                            room.get_at(new_room_x + x as i32, new_room_y + y as i32).0;
-
-                        match (new_room_tile, existing_tile) {
-                            (BaseTile::NotPartOfRoom, _) => {}
-                            (_, BaseTile::NotPartOfRoom) => {}
-                            (tile1, tile2) => {
-                                if tile1 != tile2 {
-                                    println!(
-                                        " ERR: Room overlaps with other one {:?} {:?} ({} {})",
-                                        tile1, tile2, x, y
-                                    );
-                                    continue 'room_loop;
-                                }
-                            }
-                        }
-                    }
+        let normal_count = if exit_rooms.is_empty() {
+            room_count
+        } else {
+            room_count.saturating_sub(1)
+        };
+        let mut attempts = 0;
+        while !normal_rooms.is_empty()
+            && game_map.rooms.len() < normal_count
+            && attempts < MAX_ATTACH_ATTEMPTS
+        {
+            println!("Iterating for adding a room {}", attempts);
+            attempts += 1;
+            game_map.try_attach_room(&normal_rooms, false, rng);
+        }
+        if !exit_rooms.is_empty() {
+            while attempts < MAX_ATTACH_ATTEMPTS {
+                println!("Iterating for adding the exit room {}", attempts);
+                attempts += 1;
+                if game_map.try_attach_room(&exit_rooms, true, rng) {
+                    break;
                 }
-            }
-
-            println!(" e) Adding room and clearing doors");
-            random_new_room.set_base_absolute(
-                random_door_where_trying_to_connect.x,
-                random_door_where_trying_to_connect.y,
-                BaseTile::Empty,
-            );
-
-            game_map.rooms[random_existing_room_index].set_base_absolute(
-                random_door_x,
-                random_door_y,
-                BaseTile::Empty,
-            );
-
-            random_new_room.update_overlays_cache();
-
-            game_map.rooms.push(random_new_room);
-            game_map.doors.push(MapDoor::new(
-                door_world_pos.0,
-                door_world_pos.1,
-                door_goes_up_down,
-            ));
-
-            room_count += 1;
-
-            if room_count >= 10 {
-                break;
             }
         }
 
         game_map.rebuild_tile_cache();
         game_map
+    }
+
+    /// Tries once to attach a random room from `candidates` to a random door of
+    /// a random room already on the map. With `avoid_first`, the first room is
+    /// not used (unless it's the only room). Returns whether a room was added.
+    fn try_attach_room(
+        &mut self,
+        candidates: &[Room],
+        avoid_first: bool,
+        rng: &mut GameRng,
+    ) -> bool {
+        println!(" a) Choosing a random room to try to connect a room to");
+        let lowest_index = if avoid_first && self.rooms.len() > 1 {
+            1
+        } else {
+            0
+        };
+        let random_existing_room_index = rng.random_range(lowest_index..self.rooms.len());
+        let random_existing_room = &self.rooms[random_existing_room_index];
+        if random_existing_room.get_doors().is_empty() {
+            return false;
+        }
+        let random_door = random_existing_room.get_doors().choose(rng).unwrap();
+        let random_door_x = random_door.x;
+        let random_door_y = random_door.y;
+        let door_world_pos = random_existing_room.rel_to_abs((random_door.x, random_door.y));
+
+        println!(" b) Choosing a random room to add");
+        let Some(new_room) = candidates.choose(rng) else {
+            return false;
+        };
+        let mut random_new_room = new_room.clone();
+        println!(" c) Choosing a random door");
+        let door_match_candidates: Vec<RoomDoor> = random_new_room
+            .get_doors()
+            .iter()
+            .filter(|door| match door.dir {
+                DoorDir::Down => random_door.dir == DoorDir::Up,
+                DoorDir::Up => random_door.dir == DoorDir::Down,
+                DoorDir::Left => random_door.dir == DoorDir::Right,
+                DoorDir::Right => random_door.dir == DoorDir::Left,
+            })
+            .cloned()
+            .collect();
+
+        if door_match_candidates.is_empty() {
+            println!(" ERR: Could not find door match from random room");
+            return false;
+        }
+
+        println!(" d) Checking if room overlaps with any other ones");
+        let random_door_where_trying_to_connect = door_match_candidates.choose(rng).unwrap();
+        let new_door_world_pos = random_new_room.rel_to_abs((
+            random_door_where_trying_to_connect.x,
+            random_door_where_trying_to_connect.y,
+        ));
+
+        let door_goes_up_down = match random_door_where_trying_to_connect.dir {
+            DoorDir::Down => true,
+            DoorDir::Up => true,
+            DoorDir::Left => false,
+            DoorDir::Right => false,
+        };
+
+        let random_new_room_new_x =
+            random_new_room.get_pos().0 + (-new_door_world_pos.0 + door_world_pos.0);
+        let random_new_room_new_y =
+            random_new_room.get_pos().1 + (-new_door_world_pos.1 + door_world_pos.1);
+        random_new_room.set_pos((random_new_room_new_x, random_new_room_new_y));
+
+        if random_new_room.get_pos().0 == random_existing_room.get_pos().0
+            && random_new_room.get_pos().1 == random_existing_room.get_pos().1
+        {
+            println!(" ERR: Room is a direct copy overlapping maybe");
+            return false;
+        }
+
+        for x in 0..random_new_room.w {
+            for y in 0..random_new_room.h {
+                let new_room_tile = random_new_room.get_absolute(x, y).0;
+                let (new_room_x, new_room_y) = random_new_room.get_pos();
+
+                for room in &self.rooms {
+                    let existing_tile = room.get_at(new_room_x + x as i32, new_room_y + y as i32).0;
+
+                    match (new_room_tile, existing_tile) {
+                        (BaseTile::NotPartOfRoom, _) => {}
+                        (_, BaseTile::NotPartOfRoom) => {}
+                        (tile1, tile2) => {
+                            if tile1 != tile2 {
+                                println!(
+                                    " ERR: Room overlaps with other one {:?} {:?} ({} {})",
+                                    tile1, tile2, x, y
+                                );
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        println!(" e) Adding room and clearing doors");
+        random_new_room.set_base_absolute(
+            random_door_where_trying_to_connect.x,
+            random_door_where_trying_to_connect.y,
+            BaseTile::Empty,
+        );
+
+        self.rooms[random_existing_room_index].set_base_absolute(
+            random_door_x,
+            random_door_y,
+            BaseTile::Empty,
+        );
+
+        random_new_room.update_overlays_cache();
+
+        self.rooms.push(random_new_room);
+        self.doors.push(MapDoor::new(
+            door_world_pos.0,
+            door_world_pos.1,
+            door_goes_up_down,
+        ));
+        true
+    }
+
+    /// The exit door (to the next floor), in absolute tile coordinates.
+    pub fn exit_pos(&self) -> Option<(i32, i32)> {
+        self.rooms.iter().find_map(|room| room.get_exit_pos())
     }
 
     /// Flattens the rooms into one tile grid covering the whole map.

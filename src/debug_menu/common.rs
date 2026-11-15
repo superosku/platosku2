@@ -13,6 +13,7 @@ pub enum TileSelection {
     Ladder,
     Platform,
     StartDoor,
+    ExitDoor,
 }
 
 #[derive(Debug, Eq, PartialEq)]

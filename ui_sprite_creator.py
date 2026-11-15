@@ -63,3 +63,4 @@ if __name__ == "__main__":
     process_atlas("ladder", "tiles", 0)
     process_atlas("platform", "tiles", 2)
     process_atlas("start_door", "tiles", 7)
+    process_atlas("exit_door", "tiles", 8)

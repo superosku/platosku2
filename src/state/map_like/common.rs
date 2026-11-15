@@ -30,6 +30,8 @@ pub enum OverlayTile {
     Platform = 2,
     LadderPlatform = 3,
     StartDoor = 4,
+    /// Leads to the next floor (press up in front of it).
+    ExitDoor = 5,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]
