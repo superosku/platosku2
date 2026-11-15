@@ -24,13 +24,13 @@ fn all_rooms_load_and_have_doors() {
 }
 
 #[test]
-fn some_room_has_a_start_door() {
+fn some_enabled_room_has_a_start_door() {
     let start_rooms: Vec<String> = all_rooms()
         .into_iter()
-        .filter(|(_, room)| room.get_start_pos().is_some())
+        .filter(|(_, room)| !room.disabled && room.get_start_pos().is_some())
         .map(|(name, _)| name)
         .collect();
-    assert!(!start_rooms.is_empty(), "no room has a start door");
+    assert!(!start_rooms.is_empty(), "no enabled room has a start door");
 }
 
 #[test]
@@ -65,13 +65,13 @@ fn doors_face_out_of_the_room() {
 }
 
 #[test]
-fn some_room_has_an_exit_door() {
+fn some_enabled_room_has_an_exit_door() {
     let exit_rooms: Vec<String> = all_rooms()
         .into_iter()
-        .filter(|(_, room)| room.get_exit_pos().is_some())
+        .filter(|(_, room)| !room.disabled && room.get_exit_pos().is_some())
         .map(|(name, _)| name)
         .collect();
-    assert!(!exit_rooms.is_empty(), "no room has an exit door");
+    assert!(!exit_rooms.is_empty(), "no enabled room has an exit door");
 }
 
 #[test]
@@ -94,6 +94,10 @@ fn map_generation_works_for_many_seeds() {
         // Every room count the floors use (see `FloorConfig`).
         let room_count = 5 + (seed % 6) as usize;
         let map = GameMap::new_random(&candidates, &mut rng, room_count);
+        assert!(
+            map.rooms.iter().all(|room| !room.disabled),
+            "seed {seed}: a disabled room was used"
+        );
 
         assert_eq!(
             map.rooms.len(),

@@ -225,21 +225,26 @@ impl GameMap {
     /// exit door, one of them is attached last (and not to the first room, if
     /// possible), so the map has exactly one exit and nothing behind it. The
     /// map can end up smaller if rooms don't fit (at most 1000 attempts).
+    /// Disabled rooms ([`Room::disabled`], set in the editor) are never used.
     pub fn new_random(room_candidates: &[Room], rng: &mut GameRng, room_count: usize) -> GameMap {
+        let room_candidates: Vec<&Room> = room_candidates
+            .iter()
+            .filter(|room| !room.disabled)
+            .collect();
         let first_room = room_candidates
             .iter()
             .find(|room| room.get_start_pos().is_some())
-            .expect("no room has a start door")
-            .clone();
+            .map(|room| (*room).clone())
+            .expect("no enabled room has a start door");
         let exit_rooms: Vec<Room> = room_candidates
             .iter()
             .filter(|room| room.get_start_pos().is_none() && room.get_exit_pos().is_some())
-            .cloned()
+            .map(|room| (*room).clone())
             .collect();
         let normal_rooms: Vec<Room> = room_candidates
             .iter()
             .filter(|room| room.get_start_pos().is_none() && room.get_exit_pos().is_none())
-            .cloned()
+            .map(|room| (*room).clone())
             .collect();
 
         println!("First room: {:?}", first_room.get_start_pos());
@@ -595,5 +600,47 @@ impl MapLike for GameMap {
             }
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rand::SeedableRng;
+
+    fn disabled(mut room: Room) -> Room {
+        room.disabled = true;
+        room
+    }
+
+    #[test]
+    fn disabled_rooms_are_not_used() {
+        let candidates = [
+            disabled(Room::from_ascii(0, 0, &["####", "#S.>", "####"])),
+            Room::from_ascii(0, 0, &["#####", "#.S.>", "#####"]),
+            disabled(Room::from_ascii(0, 0, &["####", "<..#", "####"])),
+            Room::from_ascii(0, 0, &["#####", "<...>", "#####"]),
+            disabled(Room::from_ascii(0, 0, &["####", "<.E#", "####"])),
+            Room::from_ascii(0, 0, &["#####", "<..E#", "#####"]),
+        ];
+        for seed in 0..20 {
+            let mut rng = GameRng::seed_from_u64(seed);
+            let map = GameMap::new_random(&candidates, &mut rng, 4);
+            assert_eq!(map.rooms.len(), 4, "seed {seed}");
+            // Every enabled room is 5 wide, every disabled one 4.
+            for room in &map.rooms {
+                assert_eq!(room.w, 5, "seed {seed}: a disabled room was used");
+            }
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "no enabled room has a start door")]
+    fn a_disabled_start_room_is_not_used() {
+        let candidates = [
+            disabled(Room::from_ascii(0, 0, &["####", "#S.>", "####"])),
+            Room::from_ascii(0, 0, &["#####", "<...>", "#####"]),
+        ];
+        GameMap::new_random(&candidates, &mut GameRng::seed_from_u64(0), 2);
     }
 }

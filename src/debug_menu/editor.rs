@@ -99,7 +99,7 @@ impl GameStateDebugMenu for Editor {
                     EnemySelection::Burrower => ObjectTemplateType::Burrower,
                 };
 
-                let template = ObjectTemplate::new(coords.x, coords.y, template_type.clone());
+                let template = ObjectTemplate::new(coords.x, coords.y, template_type);
                 let bb = template.get_bb();
 
                 match (snap_top, snap_bottom) {
@@ -367,6 +367,7 @@ impl GameStateDebugMenu for Editor {
 
         let mut remove_current = false;
         let mut reload_rooms = false;
+        let mut toggle_enabled: Option<usize> = None;
 
         // TODO: Set the min size of checkboxes and others (decreases padding)
         // TODO: Find a better way to do this
@@ -383,23 +384,11 @@ impl GameStateDebugMenu for Editor {
             for (room_index, (file_name, room)) in stage.all_rooms.iter().enumerate() {
                 let is_current_room = room_index as u32 == stage.current_editor_room_index;
 
-                // Enabled/Disabled checkbox
+                // Enabled/Disabled checkbox (disabled rooms are left out of map generation)
                 let mut is_checked = !room.disabled;
-                ui.add_enabled_ui(!is_current_room, |ui| {
-                    ui.add_sized([16.0, 16.0], egui::Checkbox::without_text(&mut is_checked));
-                });
-                // ui.add_enabled(
-                //     !is_current_room,
-                //     egui::Checkbox::without_text(&mut is_checked)
-                // );
+                ui.add_sized([16.0, 16.0], egui::Checkbox::without_text(&mut is_checked));
                 if is_checked == room.disabled {
-                    println!("Clicked a checkbox");
-
-                    self.room.disabled = !room.disabled;
-
-                    let path = Path::new("rooms").join(file_name);
-                    self.room.save_json(path);
-                    reload_rooms = true;
+                    toggle_enabled = Some(room_index);
                 }
 
                 // Change room link
@@ -413,13 +402,49 @@ impl GameStateDebugMenu for Editor {
                     }
                 });
 
-                // Room information (has enemies, has starting room etc.)
-                if room.has_start_door() {
-                    ui.add(egui::Label::new("\u{1F6AA}"));
-                }
-                if room.has_enemies() {
-                    ui.add(egui::Label::new("\u{1F432}"));
-                }
+                // Room information: doors and one icon per enemy type
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    let icon = |ui: &mut Ui, source: egui::ImageSource| {
+                        ui.add(
+                            egui::Image::new(source).fit_to_exact_size(egui::Vec2::new(16.0, 16.0)),
+                        );
+                    };
+                    if room.has_start_door() {
+                        icon(
+                            ui,
+                            egui::include_image!("../../assets/ui_sprites/start_door.png"),
+                        );
+                    }
+                    if room.get_exit_pos().is_some() {
+                        icon(
+                            ui,
+                            egui::include_image!("../../assets/ui_sprites/exit_door.png"),
+                        );
+                    }
+                    for (object_type, source) in [
+                        (
+                            ObjectTemplateType::Bat,
+                            egui::include_image!("../../assets/ui_sprites/bat.png"),
+                        ),
+                        (
+                            ObjectTemplateType::Slime,
+                            egui::include_image!("../../assets/ui_sprites/slime.png"),
+                        ),
+                        (
+                            ObjectTemplateType::Worm,
+                            egui::include_image!("../../assets/ui_sprites/worm.png"),
+                        ),
+                        (
+                            ObjectTemplateType::Burrower,
+                            egui::include_image!("../../assets/ui_sprites/burrower.png"),
+                        ),
+                    ] {
+                        if room.has_enemy(object_type) {
+                            icon(ui, source);
+                        }
+                    }
+                });
 
                 if is_current_room {
                     // Save / Delete buttons
@@ -450,6 +475,18 @@ impl GameStateDebugMenu for Editor {
                 ui.end_row();
             }
         });
+        if let Some(index) = toggle_enabled {
+            // Save only the flag: the file's own room with `disabled` flipped. The
+            // edited room keeps its unsaved changes but gets the new flag, so a
+            // later Save doesn't undo it.
+            let (file_name, room) = &mut stage.all_rooms[index];
+            room.disabled = !room.disabled;
+            room.save_json(Path::new("rooms").join(&*file_name));
+            if index as u32 == stage.current_editor_room_index {
+                self.room.disabled = room.disabled;
+            }
+        }
+
         if remove_current {
             let file_name_to_remove = stage.all_rooms[stage.current_editor_room_index as usize]
                 .0

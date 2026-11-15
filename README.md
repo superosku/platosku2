@@ -43,7 +43,7 @@ This is my platformer game (prototype) written in rust.
        * [x] They pulse on the big map (M), so they stand out
      * [ ] Player marker and room icons (coins, crates left)
    * [ ] Doors close until the room's enemies are dead (code exists, currently disabled: `TODO: TEMP` in `Game::update`)
-   * [ ] Use the room `disabled` flag in map generation (currently only the editor uses it)
+   * [x] Use the room `disabled` flag in map generation (the editor's checkbox; disabled rooms are skipped)
  * Optimizations
    * [x] Sprites and rectangles are batched (one draw call per texture change)
    * [x] The tile mesh is cached and rebuilt only when the map changes or the camera moves away

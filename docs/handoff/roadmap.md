@@ -50,8 +50,8 @@ Agreed order: 1) core loop, 2) combat feel, 3) enemy rework, 4) floor configs an
 - Extend `FloorConfig` (`src/state/floor.rs`): which enemies (or an enemy "budget"), which rooms,
   maybe a theme per floor. Floor 1: only the easiest enemies.
 - **Room tags** in the room JSON (difficulty, kind: normal/shop/treasure/exit), so the generator
-  can pick rooms per floor. The `disabled` flag might fold into this (the user wanted the generator
-  to ignore it for now).
+  can pick rooms per floor. The `disabled` flag (now skipped by the generator) might fold into
+  this.
 - **Random parts inside rooms** to multiply variety: editor tiles like "50% solid", "maybe an
   enemy", "maybe a crate", resolved by the seeded RNG at generation.
 - More rooms. Hazards: the user **likes spikes** a lot; **water** maybe later (needs a decision on

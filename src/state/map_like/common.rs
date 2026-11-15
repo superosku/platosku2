@@ -105,7 +105,7 @@ pub struct RoomDoor {
     pub dir: DoorDir,
 }
 
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ObjectTemplateType {
     Bat = 0,
     Slime = 1,
@@ -123,6 +123,10 @@ pub struct ObjectTemplate {
 impl ObjectTemplate {
     pub fn new(x: f32, y: f32, object_type: ObjectTemplateType) -> ObjectTemplate {
         ObjectTemplate { x, y, object_type }
+    }
+
+    pub fn object_type(&self) -> ObjectTemplateType {
+        self.object_type
     }
 
     pub fn translate(&mut self, dx: f32, dy: f32) {

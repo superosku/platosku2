@@ -499,6 +499,13 @@ impl Room {
         !self.object_templates.is_empty()
     }
 
+    /// Whether any enemy of this type spawns in the room.
+    pub fn has_enemy(&self, object_type: ObjectTemplateType) -> bool {
+        self.object_templates
+            .iter()
+            .any(|t| t.object_type() == object_type)
+    }
+
     pub fn has_start_door(&self) -> bool {
         self.all_overlays
             .iter()
