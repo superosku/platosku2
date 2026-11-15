@@ -62,6 +62,65 @@ pub enum OpenOverlay {
     ExitDoor,
 }
 
+/// A direction on the map.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Heading {
+    Left,
+    Right,
+    Up,
+    Down,
+}
+
+impl Heading {
+    /// The tile offset one step in this direction.
+    fn offset(self) -> (i32, i32) {
+        match self {
+            Heading::Left => (-1, 0),
+            Heading::Right => (1, 0),
+            Heading::Up => (0, -1),
+            Heading::Down => (0, 1),
+        }
+    }
+}
+
+/// A door from a visited room into one that hasn't been visited yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnexploredDoor {
+    /// The door tile.
+    pub x: i32,
+    pub y: i32,
+    /// From the door into the unvisited room.
+    pub heading: Heading,
+}
+
+/// Every door with a visited room on one side and an unvisited one on the
+/// other, in the map's door order.
+pub fn unexplored_doors(map: &GameMap, visited_rooms: &HashSet<usize>) -> Vec<UnexploredDoor> {
+    let is_visited = |x, y| {
+        map.get_room_at_i(x, y)
+            .is_some_and(|(index, _)| visited_rooms.contains(&index))
+    };
+    map.doors
+        .iter()
+        .filter_map(|door| {
+            let headings = if door.goes_up_down {
+                [Heading::Up, Heading::Down]
+            } else {
+                [Heading::Left, Heading::Right]
+            };
+            let heading = headings.into_iter().find(|heading| {
+                let (dx, dy) = heading.offset();
+                !is_visited(door.x + dx, door.y + dy) && is_visited(door.x - dx, door.y - dy)
+            })?;
+            Some(UnexploredDoor {
+                x: door.x,
+                y: door.y,
+                heading,
+            })
+        })
+        .collect()
+}
+
 impl MinimapCell {
     fn is_open(self) -> bool {
         matches!(self, MinimapCell::Open { .. })
@@ -108,7 +167,8 @@ pub const CELL: usize = 4;
 /// The minimap tileset (`assets/minimap_tiles.png`, source `minimap_tiles.aseprite`),
 /// 4x4 px cells. Row 0 is stone and row 1 wood: fill, then top, bottom, left and
 /// right edge overlays. Row 2: empty (other room), empty (current room), then
-/// ladder, platform and start door overlays.
+/// ladder, platform and start door overlays, and the unexplored door highlight.
+/// Rows 3-5, columns 0-2: the "unexplored" patch drawn behind such a door.
 struct Tileset {
     image: image::RgbaImage,
 }
@@ -187,6 +247,47 @@ fn paint_cells(cells: &[MinimapCell], width: usize, height: usize) -> Vec<u8> {
     pixels
 }
 
+/// Tiles from a door to the center of its "unexplored" patch.
+const PATCH_DISTANCE: i32 = 2;
+
+/// Renders the markers for `doors` into RGBA pixels the size of the image
+/// `paint_cells` makes from `cells`: a highlight on each door tile and the
+/// "unexplored" patch (3x3 cells) behind it. The patch only covers hidden
+/// cells. `origin` is the tile at cell (0, 0).
+fn paint_markers(
+    cells: &[MinimapCell],
+    width: usize,
+    height: usize,
+    origin: (i32, i32),
+    doors: &[UnexploredDoor],
+) -> Vec<u8> {
+    let tileset = Tileset::get();
+    let mut pixels = vec![0u8; width * height * CELL * CELL * 4];
+    let cell_index = |tx: i32, ty: i32| {
+        let (cx, cy) = (tx - origin.0, ty - origin.1);
+        (cx >= 0 && cy >= 0 && cx < width as i32 && cy < height as i32)
+            .then_some((cx as usize, cy as usize))
+    };
+    for door in doors {
+        let (dx, dy) = door.heading.offset();
+        let (px, py) = (door.x + dx * PATCH_DISTANCE, door.y + dy * PATCH_DISTANCE);
+        for row in 0..3 {
+            for col in 0..3 {
+                let tile = (px + col - 1, py + row - 1);
+                if let Some((cx, cy)) = cell_index(tile.0, tile.1)
+                    && cells[cy * width + cx] == MinimapCell::Hidden
+                {
+                    tileset.paint(&mut pixels, width, cx, cy, col as u32, 3 + row as u32);
+                }
+            }
+        }
+        if let Some((cx, cy)) = cell_index(door.x, door.y) {
+            tileset.paint(&mut pixels, width, cx, cy, 5, 2);
+        }
+    }
+    pixels
+}
+
 pub struct Minimap {
     minimap_smooth_center: Option<(f32, f32)>, // Smooth the transition of the centered room
     visited_rooms: HashSet<usize>, // Copy of the game's visited rooms; defines what rooms to show
@@ -194,6 +295,9 @@ pub struct Minimap {
     location: Option<MinimapLocation>,
 }
 
+/// Tiles shown around the visited rooms on the big map, so the markers behind
+/// their doors fit.
+const BIG_MAP_MARGIN: u32 = PATCH_DISTANCE as u32 + 1;
 const MINIMAP_LOCATION_LERP: f32 = 0.13;
 const MINIMAP_CENTER_LERP: f32 = 0.13;
 
@@ -222,8 +326,15 @@ impl Minimap {
     ) {
         let (start_x, start_y, _map_width, _map_height) = map.get_bounds();
         let desired_location = if draw_big {
+            // The visited rooms, plus a margin for the markers behind their doors.
             let (view_start_x, view_start_y, view_width, view_height) =
                 map.get_bounds_for_rooms(&self.visited_rooms);
+            let margin = BIG_MAP_MARGIN as i32;
+            let (view_start_x, view_start_y) = (view_start_x - margin, view_start_y - margin);
+            let (view_width, view_height) = (
+                view_width + 2 * BIG_MAP_MARGIN,
+                view_height + 2 * BIG_MAP_MARGIN,
+            );
 
             // Scale the map so that the currently visible part fits the screen
             let max_dim = view_width.max(view_height);
@@ -322,9 +433,9 @@ impl Minimap {
             || self.previous_room_index.unwrap() != current_room_index
         {
             self.previous_room_index = Some(current_room_index);
-            let (pixels, texture_width, texture_height) =
+            let (pixels, markers, texture_width, texture_height) =
                 self.construct_minimap_image(map, current_room_index);
-            renderer.set_minimap_image(&pixels, texture_width, texture_height);
+            renderer.set_minimap_image(&pixels, &markers, texture_width, texture_height);
         }
 
         // The location math works in tiles; the image has CELL pixels per tile.
@@ -366,11 +477,13 @@ impl Minimap {
         smooth_center
     }
 
+    /// Builds the minimap image and its marker layer (the same size; see
+    /// `paint_markers`). Returns `(pixels, markers, width, height)`.
     pub fn construct_minimap_image(
         &mut self,
         map: &GameMap,
         current_room_index: usize,
-    ) -> (Vec<u8>, u32, u32) {
+    ) -> (Vec<u8>, Vec<u8>, u32, u32) {
         // Construct the minimap image
         let (start_x, start_y, map_width, map_height) = map.get_bounds();
 
@@ -399,10 +512,19 @@ impl Minimap {
                 cells.push(cell);
             }
         }
-        let pixels = paint_cells(&cells, tex_w_pad as usize, tex_h_pad as usize);
+        let (width, height) = (tex_w_pad as usize, tex_h_pad as usize);
+        let pixels = paint_cells(&cells, width, height);
+        let doors = unexplored_doors(map, &self.visited_rooms);
+        let origin = (start_x - PAD, start_y - PAD);
+        let markers = paint_markers(&cells, width, height, origin, &doors);
 
         let cell = CELL as u32;
-        (pixels, tex_w_pad as u32 * cell, tex_h_pad as u32 * cell)
+        (
+            pixels,
+            markers,
+            tex_w_pad as u32 * cell,
+            tex_h_pad as u32 * cell,
+        )
     }
 
     pub fn draw_minimap(&self, renderer: &mut Renderer) {
@@ -427,7 +549,7 @@ impl Minimap {
                 rgb(74, 84, 98, 1.0),
             );
             renderer.draw_hud_rect(x, y, size, size, rgb(21, 22, 23, 0.92));
-            renderer.draw_minimap_image(x, y, size, size, uv);
+            renderer.draw_minimap_image(x, y, size, size, uv, 1.0);
         }
     }
 }
@@ -436,6 +558,8 @@ impl Minimap {
 mod tests {
     use super::*;
     use crate::state::map_like::Room;
+    use crate::state::update_ctx::GameRng;
+    use rand::SeedableRng;
 
     fn map() -> GameMap {
         GameMap::from_single_room(Room::from_ascii(
@@ -514,6 +638,102 @@ mod tests {
         assert_ne!(pixel(&pixels, 1, 0, CELL + 2), light_stone);
         // Hidden stays transparent.
         assert_eq!(pixel(&pixels, 1, 0, 2 * CELL)[3], 0);
+    }
+
+    /// Room 0 (start) has a door on its right and one in its floor. Room 1 is
+    /// attached on the right, room 2 below.
+    fn three_rooms() -> GameMap {
+        let start = Room::from_ascii(0, 0, &["#####", "#S..>", "##v##"]);
+        let right = Room::from_ascii(0, 0, &["###", "<.#", "###"]);
+        let below = Room::from_ascii(0, 0, &["#^#", "#.#", "###"]);
+        let mut rng = GameRng::seed_from_u64(1);
+        let map = GameMap::new_random(&[start, right, below], &mut rng, 3);
+        assert_eq!(map.rooms.len(), 3);
+        map
+    }
+
+    /// The unexplored doors as `(x, y, heading)`, sorted by position.
+    fn doors(map: &GameMap, visited: &[usize]) -> Vec<(i32, i32, Heading)> {
+        let visited: HashSet<usize> = visited.iter().copied().collect();
+        let mut doors: Vec<_> = unexplored_doors(map, &visited)
+            .into_iter()
+            .map(|d| (d.x, d.y, d.heading))
+            .collect();
+        doors.sort_by_key(|&(x, y, _)| (y, x));
+        doors
+    }
+
+    #[test]
+    fn unexplored_doors_lead_from_visited_rooms_to_unvisited_ones() {
+        let map = three_rooms();
+        // The right door is at (4, 1), the floor door at (2, 2).
+        assert_eq!(
+            doors(&map, &[0]),
+            vec![(4, 1, Heading::Right), (2, 2, Heading::Down)]
+        );
+        let right = map.get_room_at_i(5, 1).unwrap().0;
+        let below = map.get_room_at_i(2, 3).unwrap().0;
+        assert_eq!(doors(&map, &[0, right]), vec![(2, 2, Heading::Down)]);
+        assert_eq!(doors(&map, &[0, right, below]), vec![]);
+        // From a visited side room, the way leads back into the unvisited start.
+        assert_eq!(doors(&map, &[right]), vec![(4, 1, Heading::Left)]);
+        assert_eq!(doors(&map, &[below]), vec![(2, 2, Heading::Up)]);
+        assert_eq!(doors(&map, &[]), vec![]);
+    }
+
+    /// True if any pixel of cell `(cx, cy)` is not transparent.
+    fn cell_painted(pixels: &[u8], width: usize, cx: usize, cy: usize) -> bool {
+        (0..CELL)
+            .any(|y| (0..CELL).any(|x| pixel(pixels, width, cx * CELL + x, cy * CELL + y)[3] > 0))
+    }
+
+    #[test]
+    fn markers_light_the_door_and_cover_only_hidden_cells_behind_it() {
+        // 5x3 cells; a door at (0, 1) leads right. Cell (3, 1) is visited space.
+        let empty = MinimapCell::Open {
+            current: false,
+            overlay: OpenOverlay::None,
+        };
+        let mut cells = vec![MinimapCell::Hidden; 5 * 3];
+        cells[5 + 3] = empty;
+        let door = UnexploredDoor {
+            x: 10,
+            y: 21,
+            heading: Heading::Right,
+        };
+        let markers = paint_markers(&cells, 5, 3, (10, 20), &[door]);
+
+        let yellow = [0xfb, 0xf2, 0x36, 255];
+        assert_eq!(pixel(&markers, 5, 0, CELL), yellow);
+        // The patch covers cells x 1..=3, y 0..=2, except the visited one.
+        for (cx, cy) in [(1, 0), (2, 0), (1, 1), (2, 1), (2, 2), (3, 2)] {
+            assert!(cell_painted(&markers, 5, cx, cy), "cell ({cx}, {cy})");
+        }
+        assert!(!cell_painted(&markers, 5, 3, 1));
+        // Nothing beyond the patch or beside the door.
+        for (cx, cy) in [(0, 0), (0, 2), (4, 0), (4, 1), (4, 2)] {
+            assert!(!cell_painted(&markers, 5, cx, cy), "cell ({cx}, {cy})");
+        }
+    }
+
+    #[test]
+    fn the_minimap_image_has_markers_only_at_unexplored_doors() {
+        let map = three_rooms();
+        let mut minimap = Minimap::new();
+        minimap.visited_rooms = [0].into_iter().collect();
+        let (pixels, markers, w, h) = minimap.construct_minimap_image(&map, 0);
+        assert_eq!(pixels.len(), markers.len());
+        let width = w as usize / CELL;
+        assert_eq!(markers.len(), width * h as usize * CELL * 4);
+        let (start_x, start_y, _, _) = map.get_bounds();
+        let cell_of = |tx: i32, ty: i32| ((tx - start_x + 1) as usize, (ty - start_y + 1) as usize);
+        for (tx, ty) in [(4, 1), (2, 2)] {
+            let (cx, cy) = cell_of(tx, ty);
+            assert!(cell_painted(&markers, width, cx, cy), "door ({tx}, {ty})");
+        }
+        // Inside the visited start room: no markers.
+        let (cx, cy) = cell_of(2, 1);
+        assert!(!cell_painted(&markers, width, cx, cy));
     }
 
     #[test]
