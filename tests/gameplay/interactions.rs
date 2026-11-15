@@ -466,8 +466,107 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         coins_collected_quickly_play_rising_notes,
         collected_coins_are_counted,
         the_coin_counter_starts_at_zero,
+        swinging_at_a_stone_knocks_it_slightly_away,
+        a_stone_out_of_reach_is_not_knocked,
+        a_thrown_item_knocks_the_item_it_hits,
+        items_lying_together_dont_knock_each_other,
         the_coin_streak_starts_over_after_a_pause,
         walking_through_a_door_changes_the_room,
         enemies_in_other_rooms_are_frozen,
     ]
+}
+
+/// An empty room for item tests: the floor's top is at y = 4.
+const ITEM_ROOM: &[&str] = &[
+    "##############", //
+    "#............#", //
+    "#............#", //
+    "#............#", //
+    "##############", //
+];
+
+/// The player standing at `player_x` with the box, and a large stone with its
+/// center at `stone_x`, both on the floor.
+fn player_and_stone(player_x: f32, stone_x: f32) -> Sim {
+    Sim::from_builder(
+        Game::builder()
+            .single_room(Room::from_ascii(0, 0, ITEM_ROOM))
+            .player_pos(player_x, 3.0)
+            .item(ItemType::LargeStone, stone_x, 3.5)
+            .random_items(false),
+    )
+}
+
+fn stone_x(sim: &Sim) -> f32 {
+    sim.game
+        .items
+        .iter()
+        .find(|i| i.item_type() == ItemType::LargeStone)
+        .expect("the stone")
+        .bb()
+        .x
+}
+
+/// Drops the box at the player's feet, faces `face` and swings once (which
+/// also breaks the box). Returns how far the stone moved.
+fn swing_next_to_stone(player_x: f32, stone_x_center: f32, face: Key) -> f32 {
+    let mut sim = player_and_stone(player_x, stone_x_center);
+    sim.run(30);
+    sim.press(Key::Down)
+        .tap(Key::Swing)
+        .release(Key::Down)
+        .run(30);
+    sim.tap(face).run(10);
+    let x0 = stone_x(&sim);
+    sim.tap(Key::Swing).run(60);
+    stone_x(&sim) - x0
+}
+
+fn swinging_at_a_stone_knocks_it_slightly_away() {
+    // The player is 9 px wide; the stone 8 px. Half a tile of gap either way.
+    let moved = swing_next_to_stone(5.0, 5.0 + 0.5625 + 0.75, Key::Right);
+    assert!((0.1..0.8).contains(&moved), "knocked right {moved} tiles");
+    let moved = swing_next_to_stone(5.0, 5.0 - 0.75, Key::Left);
+    assert!(
+        (0.1..0.8).contains(&-moved),
+        "knocked left {} tiles",
+        -moved
+    );
+}
+
+fn a_stone_out_of_reach_is_not_knocked() {
+    let moved = swing_next_to_stone(3.0, 7.0, Key::Right);
+    assert_eq!(moved, 0.0);
+}
+
+/// Throws the box (facing `face`) at a stone and returns how far it moved.
+fn throw_box_at_stone(player_x: f32, stone_x_center: f32, face: Key) -> f32 {
+    let mut sim = player_and_stone(player_x, stone_x_center);
+    sim.run(30);
+    sim.tap(face).run(10);
+    let x0 = stone_x(&sim);
+    sim.tap(Key::Swing).run(90);
+    stone_x(&sim) - x0
+}
+
+fn a_thrown_item_knocks_the_item_it_hits() {
+    let moved = throw_box_at_stone(2.0, 5.0, Key::Right);
+    assert!(moved > 0.2, "knocked right {moved} tiles");
+    let moved = throw_box_at_stone(11.0, 8.0, Key::Left);
+    assert!(-moved > 0.2, "knocked left {} tiles", -moved);
+}
+
+fn items_lying_together_dont_knock_each_other() {
+    let mut sim = Sim::from_builder(
+        Game::builder()
+            .single_room(Room::from_ascii(0, 0, ITEM_ROOM))
+            .player_pos(1.0, 3.0)
+            .item(ItemType::LargeStone, 6.0, 3.5)
+            .item(ItemType::SmallStone, 6.3, 3.5)
+            .random_items(false),
+    );
+    let xs = |sim: &Sim| -> Vec<f32> { sim.game.items.iter().map(|i| i.bb().x).collect() };
+    let before = xs(&sim);
+    sim.run(120);
+    assert_eq!(xs(&sim), before);
 }

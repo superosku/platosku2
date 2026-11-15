@@ -11,7 +11,9 @@ use crate::state::enemies::common::{
     react_to_hit,
 };
 use crate::state::floor::FloorConfig;
-use crate::state::item::{Item, ItemInteractionResult, ItemType};
+use crate::state::item::{
+    ITEM_KNOCK_VY, ITEM_SWING_KNOCK_VX, Item, ItemInteractionResult, ItemType,
+};
 use crate::state::particles::{Effect, Particles};
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use rand::{Rng, SeedableRng};
@@ -204,6 +206,8 @@ pub struct GameBuilder {
     map: MapSetup,
     player_pos: Option<(f32, f32)>,
     random_items: bool,
+    /// Items placed on the first floor: (type, center x, center y).
+    items: Vec<(ItemType, f32, f32)>,
 }
 
 impl GameBuilder {
@@ -236,6 +240,12 @@ impl GameBuilder {
         self
     }
 
+    /// Places an item (centered at `(x, y)`, in tiles) on the first floor.
+    pub fn item(mut self, item_type: ItemType, x: f32, y: f32) -> Self {
+        self.items.push((item_type, x, y));
+        self
+    }
+
     pub fn build(self) -> Game {
         Game::from_builder(self)
     }
@@ -262,6 +272,7 @@ impl Game {
             map: MapSetup::RandomFromFolder,
             player_pos: None,
             random_items: true,
+            items: Vec::new(),
         }
     }
 
@@ -281,7 +292,10 @@ impl Game {
         let map = Self::make_map(&map_setup, floor, &mut rng);
         let pos = builder.player_pos.unwrap_or_else(|| map.player_start_pos());
         let player = Player::new(pos.0, pos.1);
-        let (enemies, items) = Self::populate(&map, builder.random_items, &mut rng);
+        let (enemies, mut items) = Self::populate(&map, builder.random_items, &mut rng);
+        for &(item_type, x, y) in &builder.items {
+            items.push(Item::new(x, y, item_type));
+        }
 
         Game {
             player,
@@ -547,6 +561,28 @@ impl GameState for Game {
             }
         }
 
+        // Flying (e.g. thrown) items knock the items they hit.
+        for i in 0..self.items.len() {
+            if !self.items[i].is_flying() {
+                continue;
+            }
+            for j in 0..self.items.len() {
+                if i == j || self.items[j].is_flying() {
+                    continue;
+                }
+                if self.items[i].bb().overlaps(self.items[j].bb()) {
+                    let (a, b) = if i < j {
+                        let (left, right) = self.items.split_at_mut(j);
+                        (&mut left[i], &mut right[0])
+                    } else {
+                        let (left, right) = self.items.split_at_mut(i);
+                        (&mut right[0], &mut left[j])
+                    };
+                    a.knock_other(b);
+                }
+            }
+        }
+
         let mut new_items = Vec::new();
         self.items.retain_mut(|item| {
             let mut keep_item = true;
@@ -598,6 +634,12 @@ impl GameState for Game {
             {
                 let results = item.handle_being_swung(self.player.dir, &mut ctx);
                 handle_item_results(results);
+                if item.knocked_by_swing() {
+                    // Away from the player (the swing also hits behind).
+                    let dx = item.bb().center().x - self.player.bb.get_center().x;
+                    let dir = if dx < 0.0 { -1.0 } else { 1.0 };
+                    item.knock(dir * ITEM_SWING_KNOCK_VX, ITEM_KNOCK_VY);
+                }
             }
 
             // Item hitting enemies

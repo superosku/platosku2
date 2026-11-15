@@ -35,11 +35,27 @@ const COIN_POP_VY: std::ops::Range<f32> = -0.085..-0.05;
 /// Speed range of coins from a broken box away from the player (tiles/tick).
 const COIN_POP_FORWARD_VX: std::ops::Range<f32> = 0.005..0.06;
 
+/// A swing knocks a stone this fast (tiles per tick), away from the player.
+pub const ITEM_SWING_KNOCK_VX: f32 = 0.04;
+/// The little hop of a knocked item.
+pub const ITEM_KNOCK_VY: f32 = -0.04;
+/// A flying item knocks the items it hits at this fraction of its speed, and
+/// keeps this fraction of its own.
+const ITEM_HIT_KNOCK_SHARE: f32 = 0.5;
+const ITEM_HIT_SLOW_DOWN: f32 = 0.7;
+/// An item flying sideways at least this fast knocks other items.
+const ITEM_FLYING_MIN_VX: f32 = 0.05;
+/// After being knocked (or knocking), an item can't be knocked again for this
+/// long, so one swing or one collision knocks only once.
+const ITEM_KNOCK_COOLDOWN_TICKS: u32 = 12;
+
 pub struct Item {
     bb: BoundingBox,
     item_type: ItemType,
     /// Ticks left until the player can collect this item by touching it.
     pickup_delay: u32,
+    /// Ticks until the item can be knocked again (see `ITEM_KNOCK_COOLDOWN_TICKS`).
+    knock_cooldown: u32,
 }
 
 pub enum ItemInteractionResult {
@@ -120,7 +136,42 @@ impl Item {
             },
             item_type,
             pickup_delay: 0,
+            knock_cooldown: 0,
         }
+    }
+
+    /// Knocks the item to velocity `(vx, vy)`, unless it was knocked just
+    /// before or can't be knocked (projectiles). Returns whether it was.
+    pub fn knock(&mut self, vx: f32, vy: f32) -> bool {
+        if self.knock_cooldown > 0 || self.item_type == ItemType::GreenProjectile {
+            return false;
+        }
+        self.bb.vx = vx;
+        self.bb.vy = vy;
+        self.knock_cooldown = ITEM_KNOCK_COOLDOWN_TICKS;
+        true
+    }
+
+    /// The swing knocks stones (boxes break instead, and coins would only be
+    /// knocked away from the player who is about to collect them).
+    pub fn knocked_by_swing(&self) -> bool {
+        matches!(self.item_type, ItemType::SmallStone | ItemType::LargeStone)
+    }
+
+    /// Flying sideways fast enough to knock other items (e.g. thrown).
+    pub fn is_flying(&self) -> bool {
+        self.can_hit_enemy() && self.bb.vx.abs() >= ITEM_FLYING_MIN_VX
+    }
+
+    /// This item, flying, hit `other`: knock `other` the same way, and lose
+    /// some speed. Returns whether `other` was knocked.
+    pub fn knock_other(&mut self, other: &mut Item) -> bool {
+        if !other.knock(self.bb.vx * ITEM_HIT_KNOCK_SHARE, ITEM_KNOCK_VY) {
+            return false;
+        }
+        self.bb.vx *= ITEM_HIT_SLOW_DOWN;
+        self.knock_cooldown = ITEM_KNOCK_COOLDOWN_TICKS;
+        true
     }
 
     pub fn item_type(&self) -> ItemType {
@@ -186,6 +237,7 @@ impl Item {
 
     pub fn update(&mut self, map: &dyn MapLike) -> Vec<ItemInteractionResult> {
         self.pickup_delay = self.pickup_delay.saturating_sub(1);
+        self.knock_cooldown = self.knock_cooldown.saturating_sub(1);
 
         let res = integrate_kinematic(map, &self.bb, true);
 
