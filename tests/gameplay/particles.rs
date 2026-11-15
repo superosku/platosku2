@@ -2,7 +2,6 @@
 
 use crate::common::sim_in;
 use platosku2::sim::{Key, Sim};
-use platosku2::state::enemies::common::HIT_FLASH_TICKS;
 use platosku2::state::game_state::Game;
 use platosku2::state::map_like::Room;
 
@@ -27,7 +26,7 @@ fn breaking_a_crate_throws_wood_chips() {
     sim.tap(Key::Swing);
     sim.run_until(20, |g| !g.particles.list.is_empty())
         .expect("the crate should break into wood chips");
-    assert_eq!(particle_count(&sim), 10);
+    assert_eq!(particle_count(&sim), 5);
 }
 
 /// A tall shaft; the player starts `height` tiles above the floor (feet).
@@ -56,7 +55,7 @@ fn a_long_fall_kicks_up_dust() {
     for height in [3.0, 6.0] {
         let mut sim = fall_from(height);
         let dust = particles_on_landing(&mut sim);
-        assert!(dust >= 4, "a {height} tile fall makes dust, got {dust}");
+        assert!(dust >= 2, "a {height} tile fall makes dust, got {dust}");
     }
     let small = particles_on_landing(&mut fall_from(3.0));
     let big = particles_on_landing(&mut fall_from(6.0));
@@ -98,15 +97,19 @@ fn a_dead_enemy_bursts_into_particles() {
         "#..s..#", //
         "#######", //
     ]);
-    sim.run_until(600, |g| g.enemies[0].get_health().current == 0)
-        .expect("the slime should die");
-    sim.run(HIT_FLASH_TICKS - 1);
-    let before = particle_count(&sim);
-    sim.run(1);
-    assert!(sim.game.enemies.is_empty());
+    // Count the particles on the tick before it dies, then on the death tick.
+    let mut before = 0;
+    for _ in 0..600 {
+        before = particle_count(&sim);
+        sim.run(1);
+        if sim.game.enemies.is_empty() {
+            break;
+        }
+    }
+    assert!(sim.game.enemies.is_empty(), "the slime should die");
     assert!(
-        particle_count(&sim) >= before + 14,
-        "the slime bursts when it disappears"
+        particle_count(&sim) >= before + 7,
+        "the slime bursts on the tick it dies"
     );
 }
 

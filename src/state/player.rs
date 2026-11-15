@@ -23,14 +23,6 @@ pub enum PlayerState {
 /// (1 px) inside the player's box. See also `ENEMY_DAMAGE_INSET`.
 pub const PLAYER_HURTBOX_INSET: f32 = 1.0 / 16.0;
 
-/// Knockback when the player gets hurt: ticks without horizontal control,
-/// start speed (tiles per tick, sideways and up) and how much of the sideways
-/// speed is left after each tick.
-pub const PLAYER_KNOCKBACK_TICKS: u32 = 12;
-pub const PLAYER_KNOCKBACK_VX: f32 = 0.1;
-pub const PLAYER_KNOCKBACK_VY: f32 = -0.1;
-const PLAYER_KNOCKBACK_FRICTION: f32 = 0.9;
-
 /// How many ticks a swing lasts.
 pub const SWING_TICKS: u32 = 12;
 
@@ -48,8 +40,6 @@ pub struct Player {
     /// The player is frozen after landing a hit (see `HITSTOP_TICKS`); `Game`
     /// skips the update meanwhile.
     pub hitstop_ticks: u32,
-    /// Knocked back after being hurt: horizontal input is ignored meanwhile.
-    knockback_ticks: u32,
     /// Ticks since the player was last hurt (0 on that tick), `None` if never.
     /// `Game` advances it; the HUD and the screen shake use it.
     pub ticks_since_hurt: Option<u32>,
@@ -110,7 +100,6 @@ impl Player {
             health: Health { current: 4, max: 4 },
             immunity_frames: 0,
             hitstop_ticks: 0,
-            knockback_ticks: 0,
             ticks_since_hurt: None,
             on_ground: false,
             safe_edge_frames: 0,
@@ -231,21 +220,6 @@ impl Player {
         }
     }
 
-    /// Knocks the player back in direction `dir` (-1 left, 1 right) after
-    /// being hurt. Only when walking, jumping or swinging (not on a ladder,
-    /// hanging or dead).
-    pub fn knock_back(&mut self, dir: f32) {
-        if matches!(
-            self.state,
-            PlayerState::Normal | PlayerState::Swinging { .. }
-        ) {
-            self.bb.vx = dir * PLAYER_KNOCKBACK_VX;
-            self.bb.vy = PLAYER_KNOCKBACK_VY;
-            self.knockback_ticks = PLAYER_KNOCKBACK_TICKS;
-            self.max_jump_frames = 0;
-        }
-    }
-
     pub fn check_if_could_stomp(&mut self, other_bb: &BoundingBox) -> bool {
         self.bb.vy > 0.0 && (self.bb.y + self.bb.h) - other_bb.y < self.bb.vy * 2.0
     }
@@ -314,11 +288,7 @@ impl Player {
         let pressing_left = input.left && !input.right;
         let pressing_right = input.right && !input.left;
 
-        if self.knockback_ticks > 0 {
-            // Flying back: no control, only a little drag.
-            self.knockback_ticks -= 1;
-            self.bb.vx *= PLAYER_KNOCKBACK_FRICTION;
-        } else if pressing_left {
+        if pressing_left {
             self.bb.vx = (-self.max_speed).max(self.bb.vx - 0.02);
 
             match self.state {

@@ -17,9 +17,9 @@ This is my platformer game (prototype) written in rust.
    * [ ] Drop other loot
  * Combat feel
    * [x] Forgiving contact damage (smaller damage boxes), faster swing
-   * [x] Hit feedback: per-entity hitstop, white flash, knockback; dead enemies flash before vanishing
+   * [x] Hit feedback: per-entity hitstop, white flash, knockback; dead enemies burst right away
    * [x] Particles (crates, landing after a long fall, burrowing, enemy deaths)
-   * [x] Feedback when the player is hit (knockback, screen shake, heart pop)
+   * [x] Feedback when the player is hit (screen shake, heart pop; no knockback)
  * [x] Throwing things (carried items can be thrown, dropped and picked up)
  * [ ] Push blocks
  * [x] Coin counter on the HUD (pops when a coin is collected)

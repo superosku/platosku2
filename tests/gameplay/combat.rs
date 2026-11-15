@@ -5,7 +5,6 @@ use platosku2::state::draw::{DrawItem, DrawList};
 use platosku2::state::enemies::common::{HIT_FLASH_TICKS, HITSTOP_TICKS};
 use platosku2::state::game_state::{Game, SHAKE_TICKS};
 use platosku2::state::map_like::Room;
-use platosku2::state::player::PLAYER_KNOCKBACK_TICKS;
 
 const PX: f32 = 1.0 / 16.0;
 
@@ -226,7 +225,7 @@ fn a_jump_pressed_during_the_hitstop_is_not_lost() {
     );
 }
 
-fn a_killed_enemy_flashes_and_then_disappears() {
+fn a_killed_enemy_disappears_right_away() {
     // Bounce on a slime until it dies (2 health).
     let mut sim = crate::common::sim_in(&[
         "#######", //
@@ -237,13 +236,10 @@ fn a_killed_enemy_flashes_and_then_disappears() {
         "#..s..#", //
         "#######", //
     ]);
-    sim.run_until(600, |g| g.enemies[0].get_health().current == 0)
+    sim.run_until(600, |g| g.enemies.is_empty())
         .expect("the slime should die");
-    assert_eq!(sim.game.enemies.len(), 1, "still shown, flashing");
-    sim.run(HIT_FLASH_TICKS - 1);
-    assert_eq!(sim.game.enemies.len(), 1, "last tick of the flash");
-    sim.run(1);
-    assert!(sim.game.enemies.is_empty(), "gone after the flash");
+    // On the tick it died: gone, and burst into particles.
+    assert!(!sim.game.particles.list.is_empty(), "it bursts right away");
 }
 
 /// Places the player overlapping the slime by 5 px from the left or right
@@ -263,43 +259,6 @@ fn get_hurt_by_slime(from_left: bool, hold: Option<Key>) -> Sim {
     sim.run_until(30, |g| g.player.ticks_since_hurt == Some(0))
         .expect("the slime should hurt the player");
     sim
-}
-
-fn getting_hurt_knocks_the_player_away_from_the_enemy() {
-    for from_left in [true, false] {
-        let mut sim = get_hurt_by_slime(from_left, None);
-        let x0 = sim.player().bb.x;
-        sim.run(PLAYER_KNOCKBACK_TICKS + 10);
-        let moved = sim.player().bb.x - x0;
-        let away = if from_left { -moved } else { moved };
-        assert!(
-            (0.4..1.5).contains(&away),
-            "from the left: {from_left}: knocked {away} tiles away"
-        );
-    }
-}
-
-fn holding_towards_the_enemy_does_not_cancel_the_knockback() {
-    for (from_left, towards) in [(true, Key::Right), (false, Key::Left)] {
-        let mut sim = get_hurt_by_slime(from_left, Some(towards));
-        let x0 = sim.player().bb.x;
-        sim.run(PLAYER_KNOCKBACK_TICKS);
-        let moved = sim.player().bb.x - x0;
-        let away = if from_left { -moved } else { moved };
-        assert!(
-            away > 0.4,
-            "from the left: {from_left}: knocked {away} tiles away"
-        );
-        // Control comes back after the knockback: walking towards the slime again.
-        let x1 = sim.player().bb.x;
-        sim.run(10);
-        let back = sim.player().bb.x - x1;
-        let towards_slime = if from_left { back } else { -back };
-        assert!(
-            towards_slime > 0.1,
-            "from the left: {from_left}: walks back {towards_slime}"
-        );
-    }
 }
 
 fn getting_hurt_shakes_the_screen_and_pops_the_heart() {
@@ -333,9 +292,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         a_swing_hit_knocks_the_enemy_away_from_the_player,
         a_hit_flashes_the_enemy,
         a_jump_pressed_during_the_hitstop_is_not_lost,
-        a_killed_enemy_flashes_and_then_disappears,
-        getting_hurt_knocks_the_player_away_from_the_enemy,
-        holding_towards_the_enemy_does_not_cancel_the_knockback,
+        a_killed_enemy_disappears_right_away,
         getting_hurt_shakes_the_screen_and_pops_the_heart,
         no_shake_before_getting_hurt,
     ]

@@ -619,11 +619,9 @@ impl GameState for Game {
                 }
             }
 
-            // Player damage from items, knocked the way the projectile flies
+            // Player damage from items
             if player_damage > 0 {
                 self.player.got_hit(player_damage);
-                self.player
-                    .knock_back(if item.bb().vx < 0.0 { -1.0 } else { 1.0 });
             }
 
             keep_item
@@ -647,7 +645,7 @@ impl GameState for Game {
             let feedback = enemy.feedback_mut();
             feedback.flash_ticks = feedback.flash_ticks.saturating_sub(1);
             if enemy.should_remove() {
-                // Dead: only shown until the flash ends.
+                // Dead; removed (with a burst) at the end of this update.
                 continue;
             }
             let feedback = enemy.feedback_mut();
@@ -704,9 +702,6 @@ impl GameState for Game {
                 {
                     sound.play(Sound::PlayerHit);
                     self.player.got_hit(contact_damage);
-                    // Away from the enemy.
-                    let dx = self.player.bb.get_center().x - enemy.bb().center().x;
-                    self.player.knock_back(if dx < 0.0 { -1.0 } else { 1.0 });
                 }
             }
 
@@ -729,10 +724,10 @@ impl GameState for Game {
                 }
             }
         }
-        // Dead enemies go once their hit flash has ended, in a burst.
+        // Dead enemies burst into particles right away.
         let particles = &mut self.particles;
         self.enemies.retain(|e| {
-            let keep = !e.should_remove() || e.feedback().flash_ticks > 0;
+            let keep = !e.should_remove();
             if !keep {
                 let center = e.bb().center();
                 particles.emit(&Effect::Burst {

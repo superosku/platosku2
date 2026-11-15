@@ -63,9 +63,8 @@ pub struct Particle {
     pub vx: f32,
     pub vy: f32,
     pub gravity: f32,
-    /// Ticks until it disappears; it fades out during the last third.
+    /// Ticks until it disappears (all at once, no fading: pixel art).
     pub ticks_left: u32,
-    pub lifetime: u32,
     pub color: [f32; 4],
 }
 
@@ -90,11 +89,6 @@ impl Particle {
             self.y += self.vy;
         }
         self.ticks_left = self.ticks_left.saturating_sub(1);
-    }
-
-    fn alpha(&self) -> f32 {
-        let fade_ticks = (self.lifetime / 3).max(1);
-        (self.ticks_left as f32 / fade_ticks as f32).min(1.0)
     }
 }
 
@@ -125,16 +119,16 @@ impl Particles {
     pub fn emit(&mut self, effect: &Effect) {
         match *effect {
             Effect::WoodChips { x, y } => {
-                for _ in 0..10 {
-                    let vx = self.rng.random_range(-0.06..0.06);
-                    let vy = self.rng.random_range(-0.13..-0.04);
+                for _ in 0..5 {
+                    let vx = self.rng.random_range(-0.04..0.04);
+                    let vy = self.rng.random_range(-0.09..-0.03);
                     self.spawn(x, y, vx, vy, 0.007, 30..50, WOOD);
                 }
             }
             Effect::LandingDust { x, y, speed } => {
-                // Harder landings kick up more dust: 4 at the threshold, up to 10.
-                let extra = ((speed - LANDING_DUST_MIN_VY) * 40.0).clamp(0.0, 6.0) as u32;
-                for i in 0..4 + extra {
+                // Harder landings kick up more dust: 2 at the threshold, up to 5.
+                let extra = ((speed - LANDING_DUST_MIN_VY) * 20.0).clamp(0.0, 3.0) as u32;
+                for i in 0..2 + extra {
                     let side = if i % 2 == 0 { 1.0 } else { -1.0 };
                     let vx = side * self.rng.random_range(0.015..0.05);
                     let vy = self.rng.random_range(-0.05..-0.02);
@@ -143,17 +137,15 @@ impl Particles {
                 }
             }
             Effect::Dirt { x, y } => {
-                for _ in 0..2 {
-                    let vx = self.rng.random_range(-0.03..0.03);
-                    let vy = self.rng.random_range(-0.1..-0.05);
-                    self.spawn(x, y - 0.5 / TILE_SIZE, vx, vy, 0.007, 20..30, DIRT);
-                }
+                let vx = self.rng.random_range(-0.03..0.03);
+                let vy = self.rng.random_range(-0.08..-0.04);
+                self.spawn(x, y - 0.5 / TILE_SIZE, vx, vy, 0.007, 20..30, DIRT);
             }
             Effect::Burst { x, y, colors } => {
-                for _ in 0..14 {
+                for _ in 0..7 {
                     let (dx, dy) = random_unit_vector(&mut self.rng, |_, _| true);
-                    let speed = self.rng.random_range(0.03..0.08);
-                    let (vx, vy) = (dx * speed, dy * speed - 0.03);
+                    let speed = self.rng.random_range(0.02..0.05);
+                    let (vx, vy) = (dx * speed, dy * speed - 0.015);
                     self.spawn(x, y, vx, vy, 0.005, 25..40, colors);
                 }
             }
@@ -180,7 +172,6 @@ impl Particles {
             vy,
             gravity,
             ticks_left: lifetime,
-            lifetime,
             color,
         });
     }
@@ -191,8 +182,7 @@ impl Particles {
         for p in &self.list {
             let x = (p.x * TILE_SIZE).floor() / TILE_SIZE;
             let y = (p.y * TILE_SIZE).floor() / TILE_SIZE;
-            let [r, g, b, _] = p.color;
-            out.rect(x, y, px, px, [r, g, b, p.alpha()]);
+            out.rect(x, y, px, px, p.color);
         }
     }
 }
@@ -211,7 +201,7 @@ mod tests {
         let room = floor_room();
         let mut particles = Particles::new(1);
         particles.emit(&Effect::WoodChips { x: 2.5, y: 2.5 });
-        assert_eq!(particles.list.len(), 10);
+        assert_eq!(particles.list.len(), 5);
         // They never end up inside the walls or the floor.
         for _ in 0..25 {
             particles.update(&room);
@@ -255,8 +245,8 @@ mod tests {
             });
             particles.list.len()
         };
-        assert_eq!(count(LANDING_DUST_MIN_VY), 4);
+        assert_eq!(count(LANDING_DUST_MIN_VY), 2);
         assert!(count(0.3) > count(0.24));
-        assert_eq!(count(1.0), 10);
+        assert_eq!(count(1.0), 5);
     }
 }
