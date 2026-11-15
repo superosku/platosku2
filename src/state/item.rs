@@ -20,6 +20,28 @@ pub enum ItemType {
     GreenProjectile,
 }
 
+impl ItemType {
+    pub const ALL: [ItemType; 5] = [
+        ItemType::Coin,
+        ItemType::SmallStone,
+        ItemType::LargeStone,
+        ItemType::Box,
+        ItemType::GreenProjectile,
+    ];
+
+    /// The atlas sprite. Items are drawn over their box exactly, so the box
+    /// must be as big as the sprite (or its pixels end up a different size).
+    pub fn sprite_name(self) -> &'static str {
+        match self {
+            ItemType::Coin => "coin",
+            ItemType::SmallStone => "small_stone",
+            ItemType::LargeStone => "large_stone",
+            ItemType::Box => "box",
+            ItemType::GreenProjectile => "green_projectile",
+        }
+    }
+}
+
 /// The first coin from a broken box can be collected this many ticks after it
 /// spawns (not before), so the coins visibly pop out first.
 pub const SPAWNED_COIN_PICKUP_DELAY: u32 = 8;
@@ -116,7 +138,7 @@ impl Item {
     ) -> Self {
         let (width_px, height_px) = match item_type {
             ItemType::Coin => (5, 5),
-            ItemType::SmallStone => (4, 4),
+            ItemType::SmallStone => (5, 5),
             ItemType::LargeStone => (8, 8),
             ItemType::Box => (8, 10),
             ItemType::GreenProjectile => (6, 6),
@@ -188,13 +210,7 @@ impl Item {
 
     /// Draws the item with its top-left at `(x, y)` (e.g. carried by the player).
     pub fn draw_at(&self, out: &mut DrawList, x: f32, y: f32) {
-        let name = match self.item_type {
-            ItemType::Coin => "coin",
-            ItemType::SmallStone => "small_stone",
-            ItemType::LargeStone => "large_stone",
-            ItemType::Box => "box",
-            ItemType::GreenProjectile => "green_projectile",
-        };
+        let name = self.item_type.sprite_name();
         out.sprite(Sprite::new(name, 0, x, y, self.bb.w, self.bb.h));
     }
 
@@ -324,6 +340,28 @@ impl Item {
                 results
             }
             _ => vec![],
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::atlas_info::AtlasInfo;
+    use crate::state::common::TILE_SIZE;
+
+    #[test]
+    fn item_boxes_are_as_big_as_their_sprites() {
+        let atlas = AtlasInfo::load_from_file();
+        for item_type in ItemType::ALL {
+            let item = Item::new(0.0, 0.0, item_type);
+            let rect = atlas.get_rect(item_type.sprite_name(), 0);
+            let box_px = (item.bb().w * TILE_SIZE, item.bb().h * TILE_SIZE);
+            assert_eq!(
+                box_px,
+                (rect.w as f32, rect.h as f32),
+                "{item_type:?}: the box (in px) should match the sprite"
+            );
         }
     }
 }
