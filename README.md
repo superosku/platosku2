@@ -32,7 +32,7 @@ This is my platformer game (prototype) written in rust.
    * [x] Ceiling bat (hangs asleep, shivers, then swoops at a player below it)
  * Map
    * [x] Map editor
-     * [x] Tool palette (tiles, enemies, doors) and a sortable level table (one column per door and enemy type)
+     * [x] Tool palette (tiles, enemies, doors) and a sortable level table (start/exit door, door sides and enemy type columns)
    * [x] Door between rooms
    * [x] Floors: an exit room (added last, a dead end) with an exit door; Up in front of it goes to the next floor
    * [ ] Walking-into-the-door animation for the exit

@@ -1,6 +1,6 @@
 use super::common::{
     DebugMenu, DoorSelection, EditorSelection, EnemySelection, GameStateDebugMenu, LevelColumn,
-    TileSelection,
+    TileSelection, door_sides,
 };
 use crate::physics::EPS;
 use crate::state::game_state::{Editor, GameState};
@@ -185,13 +185,11 @@ impl Editor {
                 "Exit door".to_string(),
             ),
         ];
-        for (dir, icon) in door_icons() {
-            columns.push((
-                LevelColumn::Door(dir),
-                Header::Icon(icon),
-                format!("Door {dir:?}"),
-            ));
-        }
+        columns.push((
+            LevelColumn::Doors,
+            Header::Doors,
+            "Doors to other rooms (sorts by how many sides)".to_string(),
+        ));
         for (object_type, icon) in enemy_icons() {
             columns.push((
                 LevelColumn::Enemy(object_type),
@@ -256,6 +254,9 @@ impl Editor {
                                                 .fit_to_exact_size(Vec2::splat(TABLE_ICON_SIZE)),
                                         );
                                     }
+                                }
+                                (_, Header::Doors) => {
+                                    paint_door_sides(ui, door_sides(room));
                                 }
                                 (_, Header::Text(_)) => {}
                             });
@@ -513,6 +514,8 @@ fn tool_palette(ui: &mut Ui, stage: &mut DebugMenu) {
 enum Header {
     Text(&'static str),
     Icon(Icon),
+    /// The door sides column: all four arrows.
+    Doors,
 }
 
 /// A clickable column header: `sort` is `Some(reversed)` on the column the
@@ -529,6 +532,7 @@ fn sort_header(ui: &mut Ui, head: &Header, sort: Option<bool>, hover: &str) -> b
                 .fit_to_exact_size(Vec2::splat(TABLE_ICON_SIZE))
                 .sense(Sense::click()),
         ),
+        Header::Doors => paint_door_sides(ui, [true; 4]).interact(Sense::click()),
     };
     if let Some(reversed) = sort {
         paint_sort_arrow(ui, response.rect, reversed);
@@ -537,6 +541,43 @@ fn sort_header(ui: &mut Ui, head: &Header, sort: Option<bool>, hover: &str) -> b
         .on_hover_text(hover)
         .on_hover_cursor(egui::CursorIcon::PointingHand)
         .clicked()
+}
+
+/// Color of the room door arrows (the editor's door sprites).
+const DOOR_ARROW_COLOR: egui::Color32 = egui::Color32::from_rgb(172, 50, 50);
+
+/// A table icon sized square with a small arrow at each side that has a door
+/// (`sides`: up, right, down, left), pointing out of the room.
+fn paint_door_sides(ui: &mut Ui, sides: [bool; 4]) -> egui::Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(TABLE_ICON_SIZE), Sense::hover());
+    let center = rect.center();
+    // Distances from the center: to the arrow's tip, to its base, and half its width
+    let (tip, base, half_width) = (
+        TABLE_ICON_SIZE / 2.0 - 1.0,
+        TABLE_ICON_SIZE / 2.0 - 4.5,
+        3.0,
+    );
+    let out_dirs = [
+        egui::vec2(0.0, -1.0),
+        egui::vec2(1.0, 0.0),
+        egui::vec2(0.0, 1.0),
+        egui::vec2(-1.0, 0.0),
+    ];
+    for (out, has_door) in out_dirs.into_iter().zip(sides) {
+        if has_door {
+            let across = egui::vec2(-out.y, out.x);
+            ui.painter().add(egui::Shape::convex_polygon(
+                vec![
+                    center + out * tip,
+                    center + out * base + across * half_width,
+                    center + out * base - across * half_width,
+                ],
+                DOOR_ARROW_COLOR,
+                egui::Stroke::NONE,
+            ));
+        }
+    }
+    response
 }
 
 /// The sort column's arrow (up: normal order, down: reversed), drawn over the

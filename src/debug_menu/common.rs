@@ -43,22 +43,35 @@ pub enum LevelColumn {
     Name,
     StartDoor,
     ExitDoor,
-    Door(DoorDir),
+    /// Which sides have a door to another room; sorted by how many.
+    Doors,
     Enemy(ObjectTemplateType),
 }
 
 impl LevelColumn {
-    /// Whether the room has what this yes/no column shows (always true for the name).
-    pub fn has(self, room: &Room) -> bool {
+    /// How much of this column's thing the room has (1 or 0 for yes/no
+    /// columns, the number of door sides for `Doors`, 0 for the name).
+    /// Sorting puts the highest first.
+    pub fn score(self, room: &Room) -> usize {
         match self {
-            LevelColumn::Enabled => !room.disabled,
-            LevelColumn::Name => true,
-            LevelColumn::StartDoor => room.has_start_door(),
-            LevelColumn::ExitDoor => room.get_exit_pos().is_some(),
-            LevelColumn::Door(dir) => room.has_door(dir),
-            LevelColumn::Enemy(object_type) => room.has_enemy(object_type),
+            LevelColumn::Enabled => usize::from(!room.disabled),
+            LevelColumn::Name => 0,
+            LevelColumn::StartDoor => usize::from(room.has_start_door()),
+            LevelColumn::ExitDoor => usize::from(room.get_exit_pos().is_some()),
+            LevelColumn::Doors => door_sides(room).iter().filter(|&&side| side).count(),
+            LevelColumn::Enemy(object_type) => usize::from(room.has_enemy(object_type)),
         }
     }
+
+    /// Whether the room has what this yes/no column shows.
+    pub fn has(self, room: &Room) -> bool {
+        self.score(room) > 0
+    }
+}
+
+/// Which sides of the room have a door to another room: up, right, down, left.
+pub fn door_sides(room: &Room) -> [bool; 4] {
+    [DoorDir::Up, DoorDir::Right, DoorDir::Down, DoorDir::Left].map(|dir| room.has_door(dir))
 }
 
 pub struct DebugMenu {
@@ -109,14 +122,14 @@ impl DebugMenu {
         self.sort_rooms();
     }
 
-    /// Sorts the level list by `level_sort`: rooms that have the column's
-    /// thing first (reversed: last), ties by name.
+    /// Sorts the level list by `level_sort`: the highest `score` first
+    /// (reversed: last), ties by name.
     pub fn sort_rooms(&mut self) {
         let (column, reversed) = self.level_sort;
         self.all_rooms.sort_by(|a, b| {
             let order = column
-                .has(&b.1)
-                .cmp(&column.has(&a.1))
+                .score(&b.1)
+                .cmp(&column.score(&a.1))
                 .then_with(|| a.0.cmp(&b.0));
             if reversed { order.reverse() } else { order }
         });
