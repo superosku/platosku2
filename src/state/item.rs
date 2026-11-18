@@ -51,6 +51,15 @@ impl ItemType {
         }
     }
 
+    /// How much of the player's own velocity a thrown item gets: a heavy
+    /// item isn't flung much further or higher by running or jumping.
+    pub fn inherit_factor(self) -> f32 {
+        match self {
+            ItemType::LargeStone => 0.3,
+            _ => 1.0,
+        }
+    }
+
     /// How fast the player throws (or the swing knocks) the item, relative to
     /// a crate: light items fly faster and further, heavy ones slower.
     pub fn push_factor(self) -> f32 {

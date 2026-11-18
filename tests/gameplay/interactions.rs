@@ -481,6 +481,8 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         a_thrown_crate_breaks_a_crate_and_itself,
         a_stone_falling_on_a_crate_breaks_it_only_from_high_up,
         an_item_dropped_on_a_crate_does_not_break_it,
+        jumping_adds_little_to_a_large_stone_thrown_up,
+        running_adds_little_to_a_large_stone_thrown_forward,
     ]
 }
 
@@ -778,4 +780,69 @@ fn an_item_dropped_on_a_crate_does_not_break_it() {
             .run(60);
         assert_eq!(count(&sim, ItemType::Box), 1, "{stone:?}");
     }
+}
+
+/// Throws `kind`, after running right for a while if `run` and jumping if
+/// `jump` (thrown 4 ticks into the jump, still rising), in a room tall
+/// enough for any throw. Holds Up for the throw if `up`. Returns how high it
+/// rose and how far right it landed from where it was thrown.
+fn moving_throw(kind: ItemType, run: bool, jump: bool, up: bool) -> (f32, f32) {
+    let mut rows = vec!["##############################"];
+    rows.extend(std::iter::repeat_n("#............................#", 20));
+    rows.push("##############################");
+    let mut sim = Sim::from_builder(
+        Game::builder()
+            .single_room(Room::from_ascii(0, 0, &rows))
+            .player_pos(2.0, 20.0)
+            .carried_item(kind)
+            .random_items(false),
+    );
+    sim.run(30);
+    if run {
+        sim.press(Key::Right).run(30);
+    }
+    if jump {
+        sim.press(Key::Jump).run(4);
+    }
+    if up {
+        sim.press(Key::Up);
+    }
+    sim.tap(Key::Swing)
+        .release(Key::Up)
+        .release(Key::Jump)
+        .release(Key::Right);
+    let start = *sim.game.items[0].bb();
+    let mut top = start.y;
+    for _ in 0..300 {
+        sim.run(1);
+        top = top.min(sim.game.items[0].bb().y);
+    }
+    (start.y - top, sim.game.items[0].bb().x - start.x)
+}
+
+fn jumping_adds_little_to_a_large_stone_thrown_up() {
+    // Measured rises (tiles), standing / jumping: small stone 3.8 / 9.0,
+    // crate 2.6 / 7.1, large stone 0.9 / 1.5 (3.9 when it took the whole
+    // jump speed).
+    let (crate_jump, _) = moving_throw(ItemType::Box, false, true, true);
+    let (large_stand, _) = moving_throw(ItemType::LargeStone, false, false, true);
+    let (large_jump, _) = moving_throw(ItemType::LargeStone, false, true, true);
+    let msg = format!("large {large_stand} / {large_jump}, crate jumping {crate_jump}");
+    assert!(
+        large_jump > large_stand,
+        "the jump still helps a bit; {msg}"
+    );
+    assert!(large_jump < large_stand + 1.0, "but not much; {msg}");
+    assert!(large_jump < crate_jump * 0.3, "{msg}");
+}
+
+fn running_adds_little_to_a_large_stone_thrown_forward() {
+    // Measured: running adds 1.5 tiles to a crate's throw, 0.4 to a large
+    // stone's (1.3 when it took the whole running speed).
+    let gain =
+        |kind| moving_throw(kind, true, false, false).1 - moving_throw(kind, false, false, false).1;
+    let crate_gain = gain(ItemType::Box);
+    let large_gain = gain(ItemType::LargeStone);
+    let msg = format!("running adds: crate {crate_gain}, large stone {large_gain}");
+    assert!(large_gain > 0.0 && large_gain < crate_gain * 0.4, "{msg}");
 }
