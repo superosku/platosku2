@@ -202,6 +202,9 @@ impl Editor {
         let mut open: Option<usize> = None;
         let mut toggle_enabled: Option<usize> = None;
 
+        // Narrow gaps between the columns, so the table isn't too wide
+        let spacing = ui.spacing().item_spacing.x;
+        ui.spacing_mut().item_spacing.x = LEVEL_TABLE_COLUMN_GAP;
         let mut table = TableBuilder::new(ui)
             .id_salt("level_table")
             .striped(true)
@@ -264,6 +267,8 @@ impl Editor {
                     });
                 }
             });
+
+        ui.spacing_mut().item_spacing.x = spacing;
 
         if let Some(column) = sort_by {
             stage.click_sort_column(column);
@@ -340,6 +345,8 @@ type Icon = egui::ImageSource<'static>;
 const TOOL_ICON_SIZE: f32 = 20.0;
 /// Size of the icons in the level table.
 const TABLE_ICON_SIZE: f32 = 16.0;
+/// Horizontal gap between the level table's columns (egui's default is 8).
+const LEVEL_TABLE_COLUMN_GAP: f32 = 2.0;
 /// The level table scrolls when it gets taller than this.
 const LEVEL_TABLE_MAX_HEIGHT: f32 = 300.0;
 
