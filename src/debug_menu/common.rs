@@ -23,6 +23,7 @@ pub enum EnemySelection {
     Slime,
     Worm,
     Burrower,
+    CeilingBat,
 }
 
 #[derive(Debug, Eq, PartialEq)]

@@ -90,7 +90,12 @@ impl Enemy for Bat {
         BAT_COLORS
     }
 
-    fn update(&mut self, map: &GameMap, ctx: &mut UpdateCtx) -> Vec<EnemyUpdateResult> {
+    fn update(
+        &mut self,
+        map: &GameMap,
+        _player: &BoundingBox,
+        ctx: &mut UpdateCtx,
+    ) -> Vec<EnemyUpdateResult> {
         let mut new_state: Option<BatState> = None;
 
         match &mut self.state {

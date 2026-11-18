@@ -70,7 +70,12 @@ impl Enemy for Worm {
         WORM_COLORS
     }
 
-    fn update(&mut self, map: &GameMap, _ctx: &mut UpdateCtx) -> Vec<EnemyUpdateResult> {
+    fn update(
+        &mut self,
+        map: &GameMap,
+        _player: &BoundingBox,
+        _ctx: &mut UpdateCtx,
+    ) -> Vec<EnemyUpdateResult> {
         match self.dir {
             Dir::Left => {
                 self.bb.vx = -0.01;

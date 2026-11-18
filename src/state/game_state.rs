@@ -702,7 +702,7 @@ impl GameState for Game {
                 bb.vx *= KNOCKBACK_FRICTION;
                 vec![]
             } else {
-                enemy.update(&self.map, &mut ctx)
+                enemy.update(&self.map, &self.player.bb, &mut ctx)
             };
             for result in results {
                 match result {

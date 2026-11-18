@@ -90,7 +90,7 @@ Things to keep in mind when changing an enemy:
 ## Ideas discussed (not agreed in detail)
 
 - **Worm:** floor-1 filler that teaches stomping. Turns at ledges as well as walls. Slow, 1 health.
-- **Bat:** teaches looking up. Hangs from the ceiling asleep; wakes when the player passes below
+- **Bat:** (a first version exists as a separate enemy, `CeilingBat`; see `CLAUDE.md`. The old `Bat` is unchanged.) Teaches looking up. Hangs from the ceiling asleep; wakes when the player passes below
   within a few tiles, shivers about half a second (the tell), swoops at the player in an arc,
   then flies back up to the ceiling. (Needs the hanging frame, see above.)
 - **Slime:** teaches timing. Hops *towards* the player and crouches before each jump (the tell;
@@ -112,7 +112,7 @@ Things to keep in mind when changing an enemy:
   both directions and the negative case (the tell happens *before* the attack; nothing happens
   when the player is out of range).
 - Check for false passes: break the feature on purpose and see the test fail.
-- Look at it: write a small script in `target/claude/` (ASCII map with `b`/`s`/`w`/`u` for
+- Look at it: write a small script in `target/claude/` (ASCII map with `b`/`s`/`w`/`u`/`c` for
   enemies, `player x y`) and run `cargo run --example capture -- <script> --every 2`. Contact
   sheets: `uv run --with pillow python3 -I ...` (PIL isn't installed globally).
 - The user watches tests with `cargo test --test gameplay -- --watch <filter>`.

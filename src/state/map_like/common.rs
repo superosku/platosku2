@@ -1,5 +1,5 @@
 use crate::state::common::BoundingBox;
-use crate::state::enemies::{Bat, Burrower, Enemy, Slime, Worm};
+use crate::state::enemies::{Bat, Burrower, CeilingBat, Enemy, Slime, Worm};
 use crate::state::map_like::Room;
 use crate::state::update_ctx::GameRng;
 use rand::SeedableRng;
@@ -111,6 +111,7 @@ pub enum ObjectTemplateType {
     Slime = 1,
     Worm = 2,
     Burrower = 3,
+    CeilingBat = 4,
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -145,6 +146,7 @@ impl ObjectTemplate {
             ObjectTemplateType::Slime => "slime",
             ObjectTemplateType::Worm => "worm",
             ObjectTemplateType::Burrower => "burrower",
+            ObjectTemplateType::CeilingBat => "ceiling_bat",
         }
     }
 
@@ -154,6 +156,7 @@ impl ObjectTemplate {
             ObjectTemplateType::Slime => Box::new(Slime::new(self.x, self.y)),
             ObjectTemplateType::Worm => Box::new(Worm::new(self.x, self.y)),
             ObjectTemplateType::Burrower => Box::new(Burrower::new(self.x, self.y)),
+            ObjectTemplateType::CeilingBat => Box::new(CeilingBat::new(self.x, self.y)),
         }
     }
 }

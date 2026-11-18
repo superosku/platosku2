@@ -83,7 +83,13 @@ pub trait Enemy {
     fn damage_box(&self) -> BoundingBox {
         self.bb().inset(ENEMY_DAMAGE_INSET)
     }
-    fn update(&mut self, map: &GameMap, ctx: &mut UpdateCtx) -> Vec<EnemyUpdateResult>;
+    /// `player` is the player's bounding box, for enemies that react to the player.
+    fn update(
+        &mut self,
+        map: &GameMap,
+        player: &BoundingBox,
+        ctx: &mut UpdateCtx,
+    ) -> Vec<EnemyUpdateResult>;
 
     fn maybe_got_hit(&mut self, hit_type: EnemyHitType) -> EnemyHitResult;
     fn maybe_damage_player(&self) -> Option<u32>;

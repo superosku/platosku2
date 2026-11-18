@@ -139,7 +139,12 @@ impl Enemy for Burrower {
         false
     }
 
-    fn update(&mut self, map: &GameMap, ctx: &mut UpdateCtx) -> Vec<EnemyUpdateResult> {
+    fn update(
+        &mut self,
+        map: &GameMap,
+        _player: &BoundingBox,
+        ctx: &mut UpdateCtx,
+    ) -> Vec<EnemyUpdateResult> {
         let mut update_results = Vec::new();
         self.immunity_frames = self.immunity_frames.saturating_sub(1);
 
@@ -290,6 +295,14 @@ mod tests {
         let map = GameMap::from_single_room(room);
         let mut rng = crate::state::GameRng::seed_from_u64(0);
         let mut burrower = Burrower::new(4.0, 2.0 - 12.0 / 16.0);
+        let player = BoundingBox {
+            x: 1.0,
+            y: 1.0,
+            w: 0.5,
+            h: 0.9,
+            vx: 0.0,
+            vy: 0.0,
+        };
         let mut dirt_in = Vec::new();
         // A full cycle: digging, up, spitting, wiggling, down, hidden, ...
         for _ in 0..1000 {
@@ -297,7 +310,7 @@ mod tests {
                 sound: &NullSound,
                 rng: &mut rng,
             };
-            let results = burrower.update(&map, &mut ctx);
+            let results = burrower.update(&map, &player, &mut ctx);
             // The state the dirt was made in (an update can switch state first).
             let state = format!("{:?}", burrower.animation_handler.current_state());
             if results

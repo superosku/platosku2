@@ -97,6 +97,7 @@ impl GameStateDebugMenu for Editor {
                     EnemySelection::Slime => ObjectTemplateType::Slime,
                     EnemySelection::Worm => ObjectTemplateType::Worm,
                     EnemySelection::Burrower => ObjectTemplateType::Burrower,
+                    EnemySelection::CeilingBat => ObjectTemplateType::CeilingBat,
                 };
 
                 let template = ObjectTemplate::new(coords.x, coords.y, template_type);
@@ -294,6 +295,10 @@ impl GameStateDebugMenu for Editor {
                             EnemySelection::Burrower,
                             egui::include_image!("../../assets/ui_sprites/burrower.png"),
                         ),
+                        (
+                            EnemySelection::CeilingBat,
+                            egui::include_image!("../../assets/ui_sprites/ceiling_bat.png"),
+                        ),
                     ] {
                         let image = egui::Image::new(image_source)
                             .fit_to_exact_size(egui::Vec2::new(20.0, 20.0));
@@ -438,6 +443,10 @@ impl GameStateDebugMenu for Editor {
                         (
                             ObjectTemplateType::Burrower,
                             egui::include_image!("../../assets/ui_sprites/burrower.png"),
+                        ),
+                        (
+                            ObjectTemplateType::CeilingBat,
+                            egui::include_image!("../../assets/ui_sprites/ceiling_bat.png"),
                         ),
                     ] {
                         if room.has_enemy(object_type) {

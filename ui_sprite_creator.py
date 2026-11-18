@@ -18,10 +18,7 @@ def process_atlas(out_name: str, in_name_override: str | None = None, index: int
         f["frame"]
         for f in
         data["frames"]
-        if all(
-            s in f["filename"]
-            for s in [in_name, f" {index}.aseprite"]
-        )
+        if f["filename"] == f"{in_name} {index}.aseprite"
     ]
     if len(frames) != 1:
         breakpoint()
@@ -54,6 +51,7 @@ def process_tile_background(name: str, index: int):
 if __name__ == "__main__":
     process_atlas("bat")
     process_atlas("burrower")
+    process_atlas("ceiling_bat")
     process_atlas("slime")
     process_atlas("worm")
     process_tile_background("stone", 0)

@@ -84,7 +84,7 @@ impl Room {
     /// | `S` | Start door (player start position) |
     /// | `E` | Exit door (to the next floor) |
     /// | `<` `>` `^` `v` | Door (left/right/up/down) on a stone tile, like the editor makes them |
-    /// | `b` `s` `w` `u` | Empty tile with a bat / slime / worm / burrower spawning at its top-left corner |
+    /// | `b` `s` `w` `u` `c` | Empty tile with a bat / slime / worm / burrower / ceiling bat spawning at its top-left corner |
     pub fn from_ascii(x: i32, y: i32, rows: &[&str]) -> Room {
         let h = rows.len() as u32;
         let w = rows.first().map_or(0, |r| r.chars().count()) as u32;
@@ -118,11 +118,12 @@ impl Room {
                         room.doors.push(RoomDoor { x: rx, y: ry, dir });
                         (BaseTile::Stone, OverlayTile::None)
                     }
-                    'b' | 's' | 'w' | 'u' => {
+                    'b' | 's' | 'w' | 'u' | 'c' => {
                         let object_type = match c {
                             'b' => ObjectTemplateType::Bat,
                             's' => ObjectTemplateType::Slime,
                             'w' => ObjectTemplateType::Worm,
+                            'c' => ObjectTemplateType::CeilingBat,
                             _ => ObjectTemplateType::Burrower,
                         };
                         room.object_templates.push(ObjectTemplate::new(

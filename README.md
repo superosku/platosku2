@@ -29,6 +29,7 @@ This is my platformer game (prototype) written in rust.
    * [x] Slime
    * [x] Worm
    * [x] Burrower (shoots green projectiles)
+   * [x] Ceiling bat (hangs asleep, shivers, then swoops at a player below it)
  * Map
    * [x] Map editor
    * [x] Door between rooms
@@ -99,7 +100,7 @@ git commit -m "TMP linter fixes"
 Run this command to regenrate texture atlas
 
 ```
-aseprite assets/sprites/*.aseprite --sheet-pack --sheet assets/atlas.png --data assets/atlas.json --batch --format json-array
+aseprite assets/sprites/*.aseprite --sheet-pack --shape-padding 1 --sheet assets/atlas.png --data assets/atlas.json --batch --format json-array
 ```
 
 ## Sounds

@@ -84,7 +84,12 @@ impl Enemy for Slime {
         SLIME_COLORS
     }
 
-    fn update(&mut self, map: &GameMap, ctx: &mut UpdateCtx) -> Vec<EnemyUpdateResult> {
+    fn update(
+        &mut self,
+        map: &GameMap,
+        _player: &BoundingBox,
+        ctx: &mut UpdateCtx,
+    ) -> Vec<EnemyUpdateResult> {
         let result = integrate_kinematic(map, &self.bb, true);
         self.bb = result.new_bb;
         self.immunity_frames = self.immunity_frames.saturating_sub(1);
