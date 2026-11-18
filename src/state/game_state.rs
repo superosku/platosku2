@@ -208,6 +208,8 @@ pub struct GameBuilder {
     random_items: bool,
     /// Items placed on the first floor: (type, center x, center y).
     items: Vec<(ItemType, f32, f32)>,
+    /// What the player starts carrying (a crate, unless set).
+    carried_item: Option<ItemType>,
 }
 
 impl GameBuilder {
@@ -246,6 +248,13 @@ impl GameBuilder {
         self
     }
 
+    /// The item the player starts with (normally a crate), e.g. a stone to
+    /// throw in a test.
+    pub fn carried_item(mut self, item_type: ItemType) -> Self {
+        self.carried_item = Some(item_type);
+        self
+    }
+
     pub fn build(self) -> Game {
         Game::from_builder(self)
     }
@@ -273,6 +282,7 @@ impl Game {
             player_pos: None,
             random_items: true,
             items: Vec::new(),
+            carried_item: None,
         }
     }
 
@@ -291,7 +301,10 @@ impl Game {
         let floor = 1;
         let map = Self::make_map(&map_setup, floor, &mut rng);
         let pos = builder.player_pos.unwrap_or_else(|| map.player_start_pos());
-        let player = Player::new(pos.0, pos.1);
+        let mut player = Player::new(pos.0, pos.1);
+        if let Some(item_type) = builder.carried_item {
+            player.set_item(Item::new(0.0, 0.0, item_type));
+        }
         let (enemies, mut items) = Self::populate(&map, builder.random_items, &mut rng);
         for &(item_type, x, y) in &builder.items {
             items.push(Item::new(x, y, item_type));
@@ -561,9 +574,10 @@ impl GameState for Game {
             }
         }
 
-        // Flying (e.g. thrown) items knock the items they hit.
+        // Flying (e.g. thrown) items knock the items they hit, and fast ones
+        // (also falling) break crates.
         for i in 0..self.items.len() {
-            if !self.items[i].is_flying() {
+            if !self.items[i].breaks_crates() {
                 continue;
             }
             for j in 0..self.items.len() {
@@ -578,7 +592,7 @@ impl GameState for Game {
                         let (left, right) = self.items.split_at_mut(i);
                         (&mut right[0], &mut left[j])
                     };
-                    a.knock_other(b);
+                    a.hit_other(b);
                 }
             }
         }
@@ -613,6 +627,13 @@ impl GameState for Game {
                 }
             };
 
+            // A crate hit hard by another item breaks.
+            let break_results = item.break_if_hit(&mut ctx);
+            if !break_results.is_empty() {
+                handle_item_results(break_results);
+                return false;
+            }
+
             // Update items (gravity etc.)
             handle_item_results(item.update(&self.map));
 
@@ -638,7 +659,8 @@ impl GameState for Game {
                     // Away from the player (the swing also hits behind).
                     let dx = item.bb().center().x - self.player.bb.get_center().x;
                     let dir = if dx < 0.0 { -1.0 } else { 1.0 };
-                    item.knock(dir * ITEM_SWING_KNOCK_VX, ITEM_KNOCK_VY);
+                    let vx = dir * ITEM_SWING_KNOCK_VX * item.item_type().push_factor();
+                    item.knock(vx, ITEM_KNOCK_VY);
                 }
             }
 
