@@ -515,11 +515,10 @@ enum Header {
     Icon(Icon),
 }
 
-/// A clickable column header with a sort arrow: `sort` is `Some(reversed)` on
-/// the column the table is sorted by. Returns true when clicked.
+/// A clickable column header: `sort` is `Some(reversed)` on the column the
+/// table is sorted by. Returns true when clicked.
 fn sort_header(ui: &mut Ui, head: &Header, sort: Option<bool>, hover: &str) -> bool {
-    ui.spacing_mut().item_spacing.x = 1.0;
-    let content = match head {
+    let response = match head {
         Header::Text(text) => ui.add(
             egui::Label::new(egui::RichText::new(*text).strong())
                 .selectable(false)
@@ -531,43 +530,30 @@ fn sort_header(ui: &mut Ui, head: &Header, sort: Option<bool>, hover: &str) -> b
                 .sense(Sense::click()),
         ),
     };
-    let (rect, arrow) = ui.allocate_exact_size(egui::vec2(7.0, TABLE_ICON_SIZE), Sense::click());
-    paint_sort_arrow(ui, rect, sort);
-
-    let clicked = content.clicked() || arrow.clicked();
-    content
-        .union(arrow)
+    if let Some(reversed) = sort {
+        paint_sort_arrow(ui, response.rect, reversed);
+    }
+    response
         .on_hover_text(hover)
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
-    clicked
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked()
 }
 
-/// The sort column gets one arrow (up: normal order, down: reversed); the
-/// others get a faint up-and-down pair, to show they can be sorted by.
-fn paint_sort_arrow(ui: &Ui, rect: egui::Rect, sort: Option<bool>) {
+/// The sort column's arrow (up: normal order, down: reversed), drawn over the
+/// header's bottom right corner so it takes no room: the columns keep their
+/// width whichever one is sorted.
+fn paint_sort_arrow(ui: &Ui, rect: egui::Rect, reversed: bool) {
     let visuals = ui.visuals();
-    let triangle = |center: egui::Pos2, up: bool, color: egui::Color32| {
-        let (tip, base) = if up { (-2.0, 2.0) } else { (2.0, -2.0) };
-        egui::Shape::convex_polygon(
-            vec![
-                center + egui::vec2(0.0, tip),
-                center + egui::vec2(3.0, base),
-                center + egui::vec2(-3.0, base),
-            ],
-            color,
-            egui::Stroke::NONE,
-        )
-    };
-    let center = rect.center();
-    let painter = ui.painter();
-    match sort {
-        Some(reversed) => {
-            painter.add(triangle(center, !reversed, visuals.strong_text_color()));
-        }
-        None => {
-            let color = visuals.weak_text_color();
-            painter.add(triangle(center - egui::vec2(0.0, 3.0), true, color));
-            painter.add(triangle(center + egui::vec2(0.0, 3.0), false, color));
-        }
-    }
+    let center = rect.right_bottom() - egui::vec2(3.0, 3.0);
+    let (tip, base) = if reversed { (2.5, -2.5) } else { (-2.5, 2.5) };
+    ui.painter().add(egui::Shape::convex_polygon(
+        vec![
+            center + egui::vec2(0.0, tip),
+            center + egui::vec2(3.5, base),
+            center + egui::vec2(-3.5, base),
+        ],
+        visuals.strong_text_color(),
+        // An outline in the background color keeps it readable over the icon
+        egui::Stroke::new(1.0_f32, visuals.window_fill),
+    ));
 }
