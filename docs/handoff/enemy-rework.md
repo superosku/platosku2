@@ -25,8 +25,9 @@ in `CLAUDE.md`). Changing an enemy changes gameplay, so describe the new behavio
 
 All in `src/state/enemies/`. Positions in tiles, speeds in tiles per tick (60 ticks a second).
 Enemies only update while the player is in their room. Spawns come from the rooms'
-`object_templates` (placed in the editor): rooms 0001 and 0004 have 4 bats each, 0002 has
-5 slimes, 0006 has 3 worms, 0009 has 6 burrowers and 0010 has 3.
+`object_templates` (placed in the editor): r_001 has 4 bats, r_002 5 slimes, r_006 3 worms,
+r_009 6 burrowers, r_010 3, r_012 2 worms and r_013 a worm and a burrower (r_001, r_002,
+r_009 and r_010 are disabled, so they are left out of maps).
 
 **Bat** (`bat.rs`, 3 health, 14x8 px box)
 - States: `Flying { dx, dy }`, `Standing` (sitting on the floor), `Falling { frames_remaining }`.

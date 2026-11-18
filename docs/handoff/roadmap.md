@@ -25,7 +25,7 @@ Agreed order: 1) core loop, 2) combat feel, 3) enemy rework, 4) floor configs an
 **Step 1, core loop**
 - Coin counter on the HUD (pops when a coin is collected); a heart counter replaced the health bar.
   Pixel font (`assets/sprites/font.aseprite`, digits and A-Z) and `draw_hud_text`.
-- Floors: `ExitDoor` tile, exit room `rooms/room_0011.json` (a copy of start room 0007), attached
+- Floors: `ExitDoor` tile, exit room `rooms/r_011.json` (a copy of start room r_007), attached
   **last** by the generator (never to the start room). Up in front of it: next floor.
   `FloorConfig` only sets the room count so far (5-7 on floor 1, up to 8-10).
 - Game over screen a second after death; Z starts a new run (`main.rs`).
@@ -66,7 +66,7 @@ Agreed order: 1) core loop, 2) combat feel, 3) enemy rework, 4) floor configs an
 - The exit door uses the start door's icon on the minimap (TODO in `minimap.rs`).
 - A "walking into the door" animation for the exit (the user wants it later).
 - The carried item is drawn while the player blinks invisible after being hurt.
-- Room 0008 has a start door but is never used (the generator starts from the first start room).
+- The generator starts from the first enabled start room: r_008 (r_007 is disabled).
 - Pixel-perfect rendering (integer upscale of a low-res target) is a README TODO.
 
 ## How the user likes to work

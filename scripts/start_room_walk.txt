@@ -1,6 +1,6 @@
-// Walk around the start room (room_0008) with the normal random items.
+// Walk around the start room (r_008) with the normal random items.
 seed 3
-map room rooms/room_0008.json
+map room rooms/r_008.json
 
 60
 snap start

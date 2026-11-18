@@ -10,7 +10,7 @@
 //! seed 42                          // RNG seed (default 0)
 //! items off                        // random items on the map: on (default) | off
 //! map random                       // random map from rooms/ (default)
-//! map room rooms/room_0008.json    // a single room loaded from a file
+//! map room rooms/r_008.json    // a single room loaded from a file
 //! map ascii                        // a single room as ASCII art (see Room::from_ascii)
 //! #######
 //! #S....#
