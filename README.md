@@ -23,6 +23,7 @@ This is my platformer game (prototype) written in rust.
  * [x] Throwing things (carried items can be thrown, dropped and picked up)
  * [x] Item knockback: the swing knocks stones, thrown items knock the items they hit
  * [x] Item weights: light items fly further and heavy ones knock harder; thrown or falling items break crates
+ * [x] Falling and flying stones and crates hurt the player too (also their own throw, once it has left them)
  * [ ] Carrying a heavy item slows the player down or lowers their jump
  * [ ] Push blocks
  * [x] Coin counter on the HUD (pops when a coin is collected)

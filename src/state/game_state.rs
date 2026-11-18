@@ -556,7 +556,8 @@ impl GameState for Game {
             let update_results = self.player.update(&player_input, &self.map, &mut ctx);
             for result in update_results {
                 match result {
-                    PlayerUpdateResult::AddItem { item } => {
+                    PlayerUpdateResult::AddItem { mut item } => {
+                        item.leave_thrower();
                         self.items.push(item);
                     }
                     PlayerUpdateResult::Effect(effect) => self.particles.emit(&effect),
@@ -601,6 +602,7 @@ impl GameState for Game {
         self.items.retain_mut(|item| {
             let mut keep_item = true;
             let mut player_damage = 0;
+            let mut hit_by_item = false;
 
             let mut handle_item_results = |results: Vec<ItemInteractionResult>| {
                 for result in results {
@@ -649,6 +651,16 @@ impl GameState for Game {
                 handle_item_results(results);
             }
 
+            // Hard items falling or flying at the player hurt them, once
+            // they have left the player who threw them.
+            item.update_clear_of(&self.player.bb);
+            let hurtbox = self.player.hurtbox();
+            if self.player.can_be_hit() && item.overlaps(&hurtbox) && item.hurts(&hurtbox) {
+                item.bounce_off_player(&hurtbox);
+                sound.play(Sound::PlayerHit);
+                hit_by_item = true;
+            }
+
             // Player hitting / swinging items
             if let Some(swing_info) = self.player.get_swing_info()
                 && item.overlaps_line(&swing_info.pivot, &swing_info.end)
@@ -684,6 +696,9 @@ impl GameState for Game {
             }
 
             // Player damage from items
+            if hit_by_item {
+                player_damage += 1;
+            }
             if player_damage > 0 {
                 self.player.got_hit(player_damage);
             }

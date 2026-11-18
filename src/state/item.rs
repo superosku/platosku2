@@ -102,6 +102,9 @@ const ITEM_FLYING_MIN_VX: f32 = 0.05;
 /// After being knocked (or knocking), an item can't be knocked again for this
 /// long, so one swing or one collision knocks only once.
 const ITEM_KNOCK_COOLDOWN_TICKS: u32 = 12;
+/// A hard item (stone, crate) falling at least this fast (tiles/tick) hurts
+/// the player it lands on. Flying sideways it hurts at `ITEM_FLYING_MIN_VX`.
+pub const ITEM_HURT_MIN_FALL_VY: f32 = 0.15;
 
 pub struct Item {
     bb: BoundingBox,
@@ -113,6 +116,9 @@ pub struct Item {
     /// A crate hit hard by another item: it breaks open on its next update,
     /// with the coins flying this way.
     broken_towards: Option<Dir>,
+    /// False for an item the player just threw or dropped, until it has
+    /// stopped touching the player: it can't hurt the player before that.
+    clear_of_player: bool,
 }
 
 pub enum ItemInteractionResult {
@@ -195,6 +201,7 @@ impl Item {
             pickup_delay: 0,
             knock_cooldown: 0,
             broken_towards: None,
+            clear_of_player: true,
         }
     }
 
@@ -224,6 +231,54 @@ impl Item {
     /// Hard enough to break a crate it hits: flying sideways, or falling fast.
     pub fn breaks_crates(&self) -> bool {
         self.is_flying() || (self.can_hit_enemy() && self.bb.vy >= CRATE_BREAK_MIN_FALL_VY)
+    }
+
+    /// The player just threw or dropped this item: it can't hurt them until
+    /// it has stopped touching them (see `update_clear_of`).
+    pub fn leave_thrower(&mut self) {
+        self.clear_of_player = false;
+    }
+
+    /// Notes when the item no longer touches the player's box `bb`.
+    pub fn update_clear_of(&mut self, bb: &BoundingBox) {
+        if !self.clear_of_player && !self.overlaps(bb) {
+            self.clear_of_player = true;
+        }
+    }
+
+    /// Whether this item would hurt something at `target` (overlap not
+    /// checked): a stone or crate that has left its thrower, falling fast
+    /// onto the target or flying fast sideways towards it.
+    pub fn hurts(&self, target: &BoundingBox) -> bool {
+        let hard = matches!(
+            self.item_type,
+            ItemType::SmallStone | ItemType::LargeStone | ItemType::Box
+        );
+        if !hard || !self.clear_of_player {
+            return false;
+        }
+        let me = self.bb.center();
+        let it = target.center();
+        let falling_onto = self.bb.vy >= ITEM_HURT_MIN_FALL_VY && me.y < it.y;
+        let flying_at = self.bb.vx.abs() >= ITEM_FLYING_MIN_VX && (it.x - me.x) * self.bb.vx > 0.0;
+        falling_onto || flying_at
+    }
+
+    /// The item hurt the player (at `target`): it bounces off them, and a
+    /// crate breaks open (on its next update, coins flying the way it went).
+    pub fn bounce_off_player(&mut self, target: &BoundingBox) {
+        let me = self.bb.center();
+        let it = target.center();
+        if self.bb.vy >= ITEM_HURT_MIN_FALL_VY && me.y < it.y {
+            self.bb.vy = -self.bb.vy * 0.4;
+            self.bb.vx *= 0.5;
+        } else {
+            self.bb.vx = -self.bb.vx * 0.3;
+        }
+        if self.item_type == ItemType::Box && self.broken_towards.is_none() {
+            let dir = if me.x < it.x { Dir::Left } else { Dir::Right };
+            self.broken_towards = Some(dir);
+        }
     }
 
     /// This item's speed after hitting an item of `other_mass` moving at
@@ -438,6 +493,100 @@ mod tests {
     use super::*;
     use crate::atlas_info::AtlasInfo;
     use crate::state::common::TILE_SIZE;
+
+    /// A player-sized box with its center at (10, 10).
+    fn target() -> BoundingBox {
+        BoundingBox {
+            x: 10.0 - 0.25,
+            y: 10.0 - 0.4,
+            w: 0.5,
+            h: 0.8,
+            vx: 0.0,
+            vy: 0.0,
+        }
+    }
+
+    /// An item centered at (x, y) moving at (vx, vy).
+    fn item(item_type: ItemType, x: f32, y: f32, vx: f32, vy: f32) -> Item {
+        Item::new_with_velocity(x, y, vx, vy, item_type)
+    }
+
+    #[test]
+    fn a_hard_item_flying_sideways_at_the_target_hurts() {
+        for item_type in [ItemType::SmallStone, ItemType::LargeStone, ItemType::Box] {
+            let v = ITEM_FLYING_MIN_VX;
+            assert!(
+                item(item_type, 9.8, 10.0, v, 0.0).hurts(&target()),
+                "{item_type:?} from the left"
+            );
+            assert!(
+                item(item_type, 10.2, 10.0, -v, 0.0).hurts(&target()),
+                "{item_type:?} from the right"
+            );
+            // Away from the target, or too slow.
+            assert!(
+                !item(item_type, 10.2, 10.0, v, 0.0).hurts(&target()),
+                "{item_type:?} going away right"
+            );
+            assert!(
+                !item(item_type, 9.8, 10.0, -v, 0.0).hurts(&target()),
+                "{item_type:?} going away left"
+            );
+            let slow = v - 0.001;
+            assert!(
+                !item(item_type, 9.8, 10.0, slow, 0.0).hurts(&target()),
+                "{item_type:?} slow from the left"
+            );
+            assert!(
+                !item(item_type, 10.2, 10.0, -slow, 0.0).hurts(&target()),
+                "{item_type:?} slow from the right"
+            );
+        }
+    }
+
+    #[test]
+    fn a_hard_item_falling_onto_the_target_hurts() {
+        let v = ITEM_HURT_MIN_FALL_VY;
+        assert!(item(ItemType::SmallStone, 10.0, 9.7, 0.0, v).hurts(&target()));
+        assert!(
+            !item(ItemType::SmallStone, 10.0, 9.7, 0.0, v - 0.001).hurts(&target()),
+            "too slow"
+        );
+        // Already below the middle of the target (e.g. the player jumped onto it).
+        assert!(!item(ItemType::SmallStone, 10.0, 10.2, 0.0, v).hurts(&target()));
+        // Rising into the target doesn't hurt either.
+        assert!(!item(ItemType::SmallStone, 10.0, 10.2, 0.0, -v).hurts(&target()));
+    }
+
+    #[test]
+    fn coins_and_projectiles_never_hurt_this_way() {
+        // (The burrower's projectile hurts through `handle_player_touch`.)
+        for item_type in [ItemType::Coin, ItemType::GreenProjectile] {
+            assert!(
+                !item(item_type, 9.8, 10.0, 0.3, 0.0).hurts(&target()),
+                "{item_type:?}"
+            );
+            assert!(
+                !item(item_type, 10.0, 9.7, 0.0, 0.3).hurts(&target()),
+                "{item_type:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_thrown_item_hurts_only_after_leaving_the_thrower() {
+        let mut stone = item(ItemType::SmallStone, 9.8, 10.0, 0.2, 0.0);
+        stone.leave_thrower();
+        assert!(!stone.hurts(&target()), "just thrown");
+        stone.update_clear_of(&target());
+        assert!(!stone.hurts(&target()), "still touching the thrower");
+        let far = BoundingBox {
+            x: 20.0,
+            ..target()
+        };
+        stone.update_clear_of(&far);
+        assert!(stone.hurts(&target()), "has left the thrower once");
+    }
 
     #[test]
     fn item_boxes_are_as_big_as_their_sprites() {
