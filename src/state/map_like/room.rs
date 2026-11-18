@@ -208,34 +208,15 @@ impl Room {
         entries
     }
 
+    /// Path for a new room in `rooms/`: `r_NNN.json`, one more than the highest number there.
     pub fn next_available_file_name() -> String {
-        let entries = Room::get_dir_entries();
-        let mut max_index: u32 = 0;
-        let mut digit_width: usize = 4;
-
-        for entry in entries {
-            let file_name_os = entry.file_name();
-            let file_name = file_name_os.to_string_lossy();
-
-            if file_name.starts_with("room_")
-                && file_name.ends_with(".json")
-                && file_name.len() > 10
-            {
-                let digits_part = &file_name[5..file_name.len() - 5];
-                digit_width = digit_width.max(digits_part.len());
-                if let Ok(num) = digits_part.parse::<u32>()
-                    && num > max_index
-                {
-                    max_index = num;
-                }
-            }
-        }
-
-        let next_index = max_index + 1;
+        let names: Vec<String> = Room::get_dir_entries()
+            .iter()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
         format!(
-            "rooms/room_{:0width$}.json",
-            next_index,
-            width = digit_width
+            "rooms/{}",
+            next_room_file_name(names.iter().map(String::as_str))
         )
     }
 
@@ -595,8 +576,43 @@ impl MapLike for Room {
     }
 }
 
+/// Prefix of room file names (`r_NNN.json`).
+const ROOM_FILE_PREFIX: &str = "r_";
+
+/// The room file name after the highest-numbered `r_NNN.json` in `names`
+/// (at least 3 digits; other files are ignored).
+fn next_room_file_name<'a>(names: impl Iterator<Item = &'a str>) -> String {
+    let max_index = names
+        .filter_map(|name| name.strip_prefix(ROOM_FILE_PREFIX)?.strip_suffix(".json"))
+        .filter_map(|digits| digits.parse::<u32>().ok())
+        .max()
+        .unwrap_or(0);
+    format!("{ROOM_FILE_PREFIX}{:03}.json", max_index + 1)
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn next_room_file_name_follows_the_highest_number() {
+        use super::next_room_file_name;
+        assert_eq!(next_room_file_name([].into_iter()), "r_001.json");
+        assert_eq!(
+            next_room_file_name(["r_002.json", "r_010.json", "r_007.json"].into_iter()),
+            "r_011.json"
+        );
+        // Other names are ignored
+        assert_eq!(
+            next_room_file_name(
+                ["room_0050.json", "r_x.json", "r_003.txt", "r_004.json"].into_iter()
+            ),
+            "r_005.json"
+        );
+        assert_eq!(
+            next_room_file_name(["r_999.json"].into_iter()),
+            "r_1000.json"
+        );
+    }
+
     use super::super::common::{BaseTile, DoorDir, OverlayTile, RoomDoor};
     use super::*;
 

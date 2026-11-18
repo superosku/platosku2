@@ -244,7 +244,7 @@ impl Editor {
                                 }
                                 (LevelColumn::Name, _) => {
                                     if ui
-                                        .selectable_label(is_current, file_name.as_str())
+                                        .selectable_label(is_current, room_name(file_name))
                                         .clicked()
                                     {
                                         open = Some(index);
@@ -293,11 +293,16 @@ impl Editor {
     fn room_controls(&mut self, ui: &mut Ui, stage: &mut DebugMenu) {
         let mut reload_rooms = false;
 
+        if !stage.current_room_file.is_empty() {
+            ui.label(format!(
+                "{}  {} x {}",
+                room_name(&stage.current_room_file),
+                self.room.w,
+                self.room.h
+            ));
+        }
         ui.horizontal(|ui| {
             if !stage.current_room_file.is_empty() {
-                ui.label(&stage.current_room_file);
-                ui.label(format!("{} x {}", self.room.w, self.room.h));
-
                 if ui.button("Save").clicked() {
                     self.room.resize_shrink();
                     self.room
@@ -340,6 +345,11 @@ impl Editor {
 }
 
 type Icon = egui::ImageSource<'static>;
+
+/// A room's name in the editor: its file name without `.json`.
+fn room_name(file_name: &str) -> &str {
+    file_name.strip_suffix(".json").unwrap_or(file_name)
+}
 
 /// Size of the tool buttons' icons.
 const TOOL_ICON_SIZE: f32 = 20.0;
