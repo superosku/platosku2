@@ -651,6 +651,16 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         jumping_up_through_a_door_boosts_the_player_into_the_room_above,
         the_door_below_closes_for_a_while_after_going_up,
         falling_down_through_a_door_leaves_it_open,
+        the_swing_knocks_a_small_stone_further_than_a_large_one,
+        light_items_are_thrown_further_than_heavy_ones,
+        a_heavy_stone_knocks_a_light_one_far_and_keeps_going,
+        a_light_stone_barely_moves_a_heavy_one,
+        a_thrown_stone_breaks_a_crate,
+        a_thrown_crate_breaks_a_crate_and_itself,
+        a_stone_falling_on_a_crate_breaks_it_only_from_high_up,
+        an_item_dropped_on_a_crate_does_not_break_it,
+        jumping_adds_little_to_a_large_stone_thrown_up,
+        running_adds_little_to_a_large_stone_thrown_forward,
     ]
 }
 
@@ -666,21 +676,32 @@ const ITEM_ROOM: &[&str] = &[
 /// The player standing at `player_x` with the box, and a large stone with its
 /// center at `stone_x`, both on the floor.
 fn player_and_stone(player_x: f32, stone_x: f32) -> Sim {
+    player_and_item(ItemType::LargeStone, player_x, stone_x)
+}
+
+/// The player standing at `player_x` with the box, and an item of `kind` with
+/// its center at `item_x`, both on the floor.
+fn player_and_item(kind: ItemType, player_x: f32, item_x: f32) -> Sim {
     Sim::from_builder(
         Game::builder()
             .single_room(Room::from_ascii(0, 0, ITEM_ROOM))
             .player_pos(player_x, 3.0)
-            .item(ItemType::LargeStone, stone_x, 3.5)
+            .item(kind, item_x, 3.5)
             .random_items(false),
     )
 }
 
 fn stone_x(sim: &Sim) -> f32 {
+    item_x(sim, ItemType::LargeStone)
+}
+
+/// The x of the (only) item of `kind`.
+fn item_x(sim: &Sim, kind: ItemType) -> f32 {
     sim.game
         .items
         .iter()
-        .find(|i| i.item_type() == ItemType::LargeStone)
-        .expect("the stone")
+        .find(|i| i.item_type() == kind)
+        .expect("the item")
         .bb()
         .x
 }
@@ -688,16 +709,21 @@ fn stone_x(sim: &Sim) -> f32 {
 /// Drops the box at the player's feet, faces `face` and swings once (which
 /// also breaks the box). Returns how far the stone moved.
 fn swing_next_to_stone(player_x: f32, stone_x_center: f32, face: Key) -> f32 {
-    let mut sim = player_and_stone(player_x, stone_x_center);
+    swing_next_to(ItemType::LargeStone, player_x, stone_x_center, face)
+}
+
+/// Like `swing_next_to_stone`, with an item of `kind`.
+fn swing_next_to(kind: ItemType, player_x: f32, item_x_center: f32, face: Key) -> f32 {
+    let mut sim = player_and_item(kind, player_x, item_x_center);
     sim.run(30);
     sim.press(Key::Down)
         .tap(Key::Swing)
         .release(Key::Down)
         .run(30);
     sim.tap(face).run(10);
-    let x0 = stone_x(&sim);
+    let x0 = item_x(&sim, kind);
     sim.tap(Key::Swing).run(60);
-    stone_x(&sim) - x0
+    item_x(&sim, kind) - x0
 }
 
 fn swinging_at_a_stone_knocks_it_slightly_away() {
@@ -747,4 +773,254 @@ fn items_lying_together_dont_knock_each_other() {
     let before = xs(&sim);
     sim.run(120);
     assert_eq!(xs(&sim), before);
+}
+
+fn the_swing_knocks_a_small_stone_further_than_a_large_one() {
+    // Measured: small 0.68 tiles, large 0.26.
+    for (face, gap) in [(Key::Right, 0.5625 + 0.75), (Key::Left, -0.75)] {
+        let small = swing_next_to(ItemType::SmallStone, 5.0, 5.0 + gap, face).abs();
+        let large = swing_next_to(ItemType::LargeStone, 5.0, 5.0 + gap, face).abs();
+        let msg = format!("{face:?}: small {small}, large {large}");
+        assert!(large > 0.1 && small > large * 2.0, "{msg}");
+    }
+}
+
+/// A long empty room for throwing: the floor's top is at y = 7.
+const THROW_ROOM: &[&str] = &[
+    "##############################", //
+    "#............................#", //
+    "#............................#", //
+    "#............................#", //
+    "#............................#", //
+    "#............................#", //
+    "#............................#", //
+    "##############################", //
+];
+const THROW_ROOM_WIDTH: f32 = 30.0;
+const PLAYER_W: f32 = 9.0 / 16.0;
+
+/// The player carrying `carried`, standing `PLAYER_W` + 1.4 tiles from a wall
+/// and facing away from it (`face`), with `items` placed at (distance ahead of
+/// the player's center, height above the floor).
+fn throw_sim(carried: ItemType, face: Key, items: &[(ItemType, f32, f32)]) -> Sim {
+    let (player_center, ahead) = match face {
+        Key::Right => (2.0 + PLAYER_W / 2.0, 1.0),
+        _ => (THROW_ROOM_WIDTH - 2.0 - PLAYER_W / 2.0, -1.0),
+    };
+    let mut builder = Game::builder()
+        .single_room(Room::from_ascii(0, 0, THROW_ROOM))
+        .player_pos(player_center - PLAYER_W / 2.0, 6.0)
+        .carried_item(carried)
+        .random_items(false);
+    for &(kind, dist, height) in items {
+        builder = builder.item(kind, player_center + ahead * dist, 7.0 - height);
+    }
+    let mut sim = Sim::from_builder(builder);
+    sim.run(30);
+    sim.tap(face).run(10);
+    sim
+}
+
+/// How far ahead (`face`) of the player's start an item is.
+fn ahead(item_x: f32, face: Key) -> f32 {
+    let center = match face {
+        Key::Right => 2.0 + PLAYER_W / 2.0,
+        _ => THROW_ROOM_WIDTH - 2.0 - PLAYER_W / 2.0,
+    };
+    match face {
+        Key::Right => item_x - center,
+        _ => center - item_x,
+    }
+}
+
+fn count(sim: &Sim, kind: ItemType) -> usize {
+    sim.game
+        .items
+        .iter()
+        .filter(|i| i.item_type() == kind)
+        .count()
+}
+
+/// Throws `kind` (holding Up if `up`) and returns how far ahead it lands.
+fn throw_distance(kind: ItemType, face: Key, up: bool) -> f32 {
+    let mut sim = throw_sim(kind, face, &[]);
+    if up {
+        sim.press(Key::Up);
+    }
+    sim.tap(Key::Swing).release(Key::Up).run(240);
+    let item = &sim.game.items[0];
+    assert_eq!(item.bb().vx, 0.0, "{kind:?} still moving");
+    ahead(item.bb().center().x, face)
+}
+
+fn light_items_are_thrown_further_than_heavy_ones() {
+    // Measured (tiles): 5.2 / 3.7 / 1.9, and holding Up 11.9 / 8.4 / 3.2.
+    for face in [Key::Right, Key::Left] {
+        for up in [false, true] {
+            let small = throw_distance(ItemType::SmallStone, face, up);
+            let crate_ = throw_distance(ItemType::Box, face, up);
+            let large = throw_distance(ItemType::LargeStone, face, up);
+            let msg = format!("{face:?}, up {up}: small {small}, crate {crate_}, large {large}");
+            assert!(small > crate_ * 1.2 && crate_ > large * 1.6, "{msg}");
+        }
+    }
+}
+
+/// Throws `thrown` at an item of `target` lying `dist` tiles ahead. Returns
+/// how far ahead the target and the thrown item end up.
+fn throw_at(thrown: ItemType, target: ItemType, dist: f32, face: Key) -> (f32, f32) {
+    let mut sim = throw_sim(thrown, face, &[(target, dist, 0.3)]);
+    sim.tap(Key::Swing).run(240);
+    let target_x = sim.game.items[0].bb().center().x;
+    let thrown_x = sim.game.items[1].bb().center().x;
+    (ahead(target_x, face), ahead(thrown_x, face))
+}
+
+fn a_heavy_stone_knocks_a_light_one_far_and_keeps_going() {
+    // Measured: the small stone moves 1.6 tiles; the large one lands at 1.6
+    // instead of 1.9.
+    for face in [Key::Right, Key::Left] {
+        let free = throw_distance(ItemType::LargeStone, face, false);
+        let (small, large) = throw_at(ItemType::LargeStone, ItemType::SmallStone, 1.5, face);
+        let msg = format!("{face:?}: free {free}, small at {small}, large at {large}");
+        assert!(small - 1.5 > 1.0, "small stone knocked far; {msg}");
+        assert!(large > free * 0.75, "large stone kept going; {msg}");
+    }
+}
+
+fn a_light_stone_barely_moves_a_heavy_one() {
+    // Measured: the large stone moves 0.66 tiles; the small one lands at 2.6
+    // instead of 5.2.
+    for face in [Key::Right, Key::Left] {
+        let free = throw_distance(ItemType::SmallStone, face, false);
+        let (large, small) = throw_at(ItemType::SmallStone, ItemType::LargeStone, 3.0, face);
+        let msg = format!("{face:?}: free {free}, large at {large}, small at {small}");
+        assert!(
+            (0.1..1.0).contains(&(large - 3.0)),
+            "large stone moved; {msg}"
+        );
+        assert!(small < free * 0.6, "small stone stopped; {msg}");
+    }
+}
+
+/// The coins' average distance ahead.
+fn coins_ahead(sim: &Sim, face: Key) -> f32 {
+    let coins: Vec<f32> = (sim.game.items.iter())
+        .filter(|i| i.item_type() == ItemType::Coin)
+        .map(|i| ahead(i.bb().center().x, face))
+        .collect();
+    coins.iter().sum::<f32>() / coins.len() as f32
+}
+
+fn a_thrown_stone_breaks_a_crate() {
+    for face in [Key::Right, Key::Left] {
+        for stone in [ItemType::SmallStone, ItemType::LargeStone] {
+            let mut sim = throw_sim(stone, face, &[(ItemType::Box, 1.5, 0.3)]);
+            sim.clear_sounds().tap(Key::Swing).run(60);
+            let msg = format!("{face:?}, {stone:?}");
+            assert_eq!(count(&sim, ItemType::Box), 0, "{msg}");
+            assert!(count(&sim, ItemType::Coin) >= 3, "{msg}");
+            assert_eq!(sim.sounds(), vec![Sound::Throw, Sound::Clink], "{msg}");
+            let coins = coins_ahead(&sim, face);
+            assert!(coins > 1.5, "{msg}: coins flew on, to {coins}");
+        }
+    }
+}
+
+fn a_thrown_crate_breaks_a_crate_and_itself() {
+    for face in [Key::Right, Key::Left] {
+        let mut sim = throw_sim(ItemType::Box, face, &[(ItemType::Box, 1.5, 0.3)]);
+        sim.tap(Key::Swing).run(60);
+        assert_eq!(count(&sim, ItemType::Box), 0, "{face:?}");
+        assert!(count(&sim, ItemType::Coin) >= 6, "{face:?}");
+    }
+}
+
+fn a_stone_falling_on_a_crate_breaks_it_only_from_high_up() {
+    // Measured: 1.6 tiles (between their bottoms) doesn't break it, 1.8 does.
+    for stone in [ItemType::SmallStone, ItemType::LargeStone] {
+        for (height, breaks) in [(1.4, false), (2.0, true)] {
+            let items = [(ItemType::Box, 5.0, 0.3), (stone, 5.0, 0.3 + height)];
+            let mut sim = throw_sim(ItemType::Box, Key::Right, &items);
+            sim.run(120);
+            let crates = count(&sim, ItemType::Box);
+            assert_eq!(crates == 0, breaks, "{stone:?} from {height}");
+        }
+    }
+}
+
+fn an_item_dropped_on_a_crate_does_not_break_it() {
+    for stone in [ItemType::SmallStone, ItemType::LargeStone] {
+        let mut sim = throw_sim(stone, Key::Right, &[(ItemType::Box, 0.0, 0.3)]);
+        sim.press(Key::Down)
+            .tap(Key::Swing)
+            .release(Key::Down)
+            .run(60);
+        assert_eq!(count(&sim, ItemType::Box), 1, "{stone:?}");
+    }
+}
+
+/// Throws `kind`, after running right for a while if `run` and jumping if
+/// `jump` (thrown 4 ticks into the jump, still rising), in a room tall
+/// enough for any throw. Holds Up for the throw if `up`. Returns how high it
+/// rose and how far right it landed from where it was thrown.
+fn moving_throw(kind: ItemType, run: bool, jump: bool, up: bool) -> (f32, f32) {
+    let mut rows = vec!["##############################"];
+    rows.extend(std::iter::repeat_n("#............................#", 20));
+    rows.push("##############################");
+    let mut sim = Sim::from_builder(
+        Game::builder()
+            .single_room(Room::from_ascii(0, 0, &rows))
+            .player_pos(2.0, 20.0)
+            .carried_item(kind)
+            .random_items(false),
+    );
+    sim.run(30);
+    if run {
+        sim.press(Key::Right).run(30);
+    }
+    if jump {
+        sim.press(Key::Jump).run(4);
+    }
+    if up {
+        sim.press(Key::Up);
+    }
+    sim.tap(Key::Swing)
+        .release(Key::Up)
+        .release(Key::Jump)
+        .release(Key::Right);
+    let start = *sim.game.items[0].bb();
+    let mut top = start.y;
+    for _ in 0..300 {
+        sim.run(1);
+        top = top.min(sim.game.items[0].bb().y);
+    }
+    (start.y - top, sim.game.items[0].bb().x - start.x)
+}
+
+fn jumping_adds_little_to_a_large_stone_thrown_up() {
+    // Measured rises (tiles), standing / jumping: small stone 3.8 / 9.0,
+    // crate 2.6 / 7.1, large stone 0.9 / 1.5 (3.9 when it took the whole
+    // jump speed).
+    let (crate_jump, _) = moving_throw(ItemType::Box, false, true, true);
+    let (large_stand, _) = moving_throw(ItemType::LargeStone, false, false, true);
+    let (large_jump, _) = moving_throw(ItemType::LargeStone, false, true, true);
+    let msg = format!("large {large_stand} / {large_jump}, crate jumping {crate_jump}");
+    assert!(
+        large_jump > large_stand,
+        "the jump still helps a bit; {msg}"
+    );
+    assert!(large_jump < large_stand + 1.0, "but not much; {msg}");
+    assert!(large_jump < crate_jump * 0.3, "{msg}");
+}
+
+fn running_adds_little_to_a_large_stone_thrown_forward() {
+    // Measured: running adds 1.5 tiles to a crate's throw, 0.4 to a large
+    // stone's (1.3 when it took the whole running speed).
+    let gain =
+        |kind| moving_throw(kind, true, false, false).1 - moving_throw(kind, false, false, false).1;
+    let crate_gain = gain(ItemType::Box);
+    let large_gain = gain(ItemType::LargeStone);
+    let msg = format!("running adds: crate {crate_gain}, large stone {large_gain}");
+    assert!(large_gain > 0.0 && large_gain < crate_gain * 0.4, "{msg}");
 }

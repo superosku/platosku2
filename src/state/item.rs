@@ -40,6 +40,35 @@ impl ItemType {
             ItemType::GreenProjectile => "green_projectile",
         }
     }
+
+    /// How heavy the item is (a crate is 2). Decides what happens when items
+    /// hit each other (see `Item::knock_other`).
+    pub fn mass(self) -> f32 {
+        match self {
+            ItemType::Coin | ItemType::SmallStone | ItemType::GreenProjectile => 1.0,
+            ItemType::Box => 2.0,
+            ItemType::LargeStone => 4.0,
+        }
+    }
+
+    /// How much of the player's own velocity a thrown item gets: a heavy
+    /// item isn't flung much further or higher by running or jumping.
+    pub fn inherit_factor(self) -> f32 {
+        match self {
+            ItemType::LargeStone => 0.3,
+            _ => 1.0,
+        }
+    }
+
+    /// How fast the player throws (or the swing knocks) the item, relative to
+    /// a crate: light items fly faster and further, heavy ones slower.
+    pub fn push_factor(self) -> f32 {
+        match self {
+            ItemType::SmallStone => 1.2,
+            ItemType::LargeStone => 0.6,
+            _ => 1.0,
+        }
+    }
 }
 
 /// The first coin from a broken box can be collected this many ticks after it
@@ -57,14 +86,17 @@ const COIN_POP_VY: std::ops::Range<f32> = -0.085..-0.05;
 /// Speed range of coins from a broken box away from the player (tiles/tick).
 const COIN_POP_FORWARD_VX: std::ops::Range<f32> = 0.005..0.06;
 
-/// A swing knocks a stone this fast (tiles per tick), away from the player.
+/// A swing knocks a stone this fast (tiles per tick), away from the player,
+/// times its `ItemType::push_factor`.
 pub const ITEM_SWING_KNOCK_VX: f32 = 0.04;
 /// The little hop of a knocked item.
 pub const ITEM_KNOCK_VY: f32 = -0.04;
-/// A flying item knocks the items it hits at this fraction of its speed, and
-/// keeps this fraction of its own.
-const ITEM_HIT_KNOCK_SHARE: f32 = 0.5;
-const ITEM_HIT_SLOW_DOWN: f32 = 0.7;
+/// How bouncy items hitting each other are: 0 means the two move on
+/// together, 1 a perfectly elastic collision.
+const ITEM_RESTITUTION: f32 = 0.3;
+/// An item falling at least this fast (tiles/tick, a fall of about 1.6 tiles)
+/// breaks a crate it hits.
+const CRATE_BREAK_MIN_FALL_VY: f32 = 0.15;
 /// An item flying sideways at least this fast knocks other items.
 const ITEM_FLYING_MIN_VX: f32 = 0.05;
 /// After being knocked (or knocking), an item can't be knocked again for this
@@ -78,6 +110,9 @@ pub struct Item {
     pickup_delay: u32,
     /// Ticks until the item can be knocked again (see `ITEM_KNOCK_COOLDOWN_TICKS`).
     knock_cooldown: u32,
+    /// A crate hit hard by another item: it breaks open on its next update,
+    /// with the coins flying this way.
+    broken_towards: Option<Dir>,
 }
 
 pub enum ItemInteractionResult {
@@ -159,6 +194,7 @@ impl Item {
             item_type,
             pickup_delay: 0,
             knock_cooldown: 0,
+            broken_towards: None,
         }
     }
 
@@ -185,13 +221,55 @@ impl Item {
         self.can_hit_enemy() && self.bb.vx.abs() >= ITEM_FLYING_MIN_VX
     }
 
-    /// This item, flying, hit `other`: knock `other` the same way, and lose
-    /// some speed. Returns whether `other` was knocked.
-    pub fn knock_other(&mut self, other: &mut Item) -> bool {
-        if !other.knock(self.bb.vx * ITEM_HIT_KNOCK_SHARE, ITEM_KNOCK_VY) {
+    /// Hard enough to break a crate it hits: flying sideways, or falling fast.
+    pub fn breaks_crates(&self) -> bool {
+        self.is_flying() || (self.can_hit_enemy() && self.bb.vy >= CRATE_BREAK_MIN_FALL_VY)
+    }
+
+    /// This item's speed after hitting an item of `other_mass` moving at
+    /// `other_v`, and the other item's (a 1D collision, see `ITEM_RESTITUTION`).
+    fn collide(&self, v: f32, other_mass: f32, other_v: f32) -> (f32, f32) {
+        let m = self.item_type.mass();
+        let momentum = m * v + other_mass * other_v;
+        let total = m + other_mass;
+        let rel = v - other_v;
+        (
+            (momentum - other_mass * ITEM_RESTITUTION * rel) / total,
+            (momentum + m * ITEM_RESTITUTION * rel) / total,
+        )
+    }
+
+    /// This item, moving, hit `other`. A crate breaks (and a thrown crate
+    /// breaks too); other items are knocked sideways, by weight. Returns
+    /// whether anything happened.
+    pub fn hit_other(&mut self, other: &mut Item) -> bool {
+        if other.item_type == ItemType::Box && other.broken_towards.is_none() {
+            if !self.breaks_crates() {
+                return false;
+            }
+            let dir = if self.bb.vx < 0.0 {
+                Dir::Left
+            } else {
+                Dir::Right
+            };
+            other.broken_towards = Some(dir);
+            if self.item_type == ItemType::Box {
+                self.broken_towards = Some(dir);
+            }
+            // Breaking the crate takes as much speed as hitting it would.
+            let mass = other.item_type.mass();
+            self.bb.vx = self.collide(self.bb.vx, mass, 0.0).0;
+            self.bb.vy = self.collide(self.bb.vy, mass, 0.0).0;
+            return true;
+        }
+        if !self.is_flying() {
             return false;
         }
-        self.bb.vx *= ITEM_HIT_SLOW_DOWN;
+        let (vx, other_vx) = self.collide(self.bb.vx, other.item_type.mass(), other.bb.vx);
+        if !other.knock(other_vx, ITEM_KNOCK_VY) {
+            return false;
+        }
+        self.bb.vx = vx;
         self.knock_cooldown = ITEM_KNOCK_COOLDOWN_TICKS;
         true
     }
@@ -249,6 +327,14 @@ impl Item {
         let random_type = item_types.choose(rng).unwrap();
 
         Item::new(center_x, center_y, *random_type)
+    }
+
+    /// Breaks the crate if another item hit it hard (see `hit_other`).
+    pub fn break_if_hit(&mut self, ctx: &mut UpdateCtx) -> Vec<ItemInteractionResult> {
+        match self.broken_towards {
+            Some(dir) => self.break_open(dir, ctx),
+            None => vec![],
+        }
     }
 
     pub fn update(&mut self, map: &dyn MapLike) -> Vec<ItemInteractionResult> {
@@ -312,35 +398,38 @@ impl Item {
         ctx: &mut UpdateCtx,
     ) -> Vec<ItemInteractionResult> {
         match self.item_type {
-            ItemType::Box => {
-                let mut results = vec![
-                    ItemInteractionResult::RemoveItem,
-                    ItemInteractionResult::Effect(Effect::WoodChips {
-                        x: self.bb.x + self.bb.w * 0.5,
-                        y: self.bb.y + self.bb.h * 0.5,
-                    }),
-                ];
-                let forward = if dir.goes_right() { 1.0 } else { -1.0 };
-                for i in 0..ctx.rng.random_range(3..=5) {
-                    // The coins fly away from the player, mostly sideways, with
-                    // a small hop of varying height.
-                    let vy = ctx.rng.random_range(COIN_POP_VY.clone());
-                    let vx = forward * ctx.rng.random_range(COIN_POP_FORWARD_VX.clone());
-                    let mut coin = Item::new_with_velocity(
-                        self.bb.x + self.bb.w * 0.5,
-                        self.bb.y + self.bb.h * 0.5,
-                        vx,
-                        vy,
-                        ItemType::Coin,
-                    );
-                    coin.pickup_delay = SPAWNED_COIN_PICKUP_DELAY + i * SPAWNED_COIN_PICKUP_STAGGER;
-                    results.push(ItemInteractionResult::SpawnItem { item: coin })
-                }
-                ctx.sound.play(Sound::Clink);
-                results
-            }
+            ItemType::Box => self.break_open(dir, ctx),
             _ => vec![],
         }
+    }
+
+    /// Breaks a crate into coins that fly towards `dir`.
+    fn break_open(&mut self, dir: Dir, ctx: &mut UpdateCtx) -> Vec<ItemInteractionResult> {
+        let mut results = vec![
+            ItemInteractionResult::RemoveItem,
+            ItemInteractionResult::Effect(Effect::WoodChips {
+                x: self.bb.x + self.bb.w * 0.5,
+                y: self.bb.y + self.bb.h * 0.5,
+            }),
+        ];
+        let forward = if dir.goes_right() { 1.0 } else { -1.0 };
+        for i in 0..ctx.rng.random_range(3..=5) {
+            // The coins fly away from the player, mostly sideways, with
+            // a small hop of varying height.
+            let vy = ctx.rng.random_range(COIN_POP_VY.clone());
+            let vx = forward * ctx.rng.random_range(COIN_POP_FORWARD_VX.clone());
+            let mut coin = Item::new_with_velocity(
+                self.bb.x + self.bb.w * 0.5,
+                self.bb.y + self.bb.h * 0.5,
+                vx,
+                vy,
+                ItemType::Coin,
+            );
+            coin.pickup_delay = SPAWNED_COIN_PICKUP_DELAY + i * SPAWNED_COIN_PICKUP_STAGGER;
+            results.push(ItemInteractionResult::SpawnItem { item: coin })
+        }
+        ctx.sound.play(Sound::Clink);
+        results
     }
 }
 

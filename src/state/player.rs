@@ -349,30 +349,35 @@ impl Player {
                     } else {
                         // Throw item downwards
                         ctx.sound.play(Sound::Throw);
+                        let push = item.item_type().push_factor();
+                        let inherit = item.item_type().inherit_factor();
                         item.set_xyv(
                             self.bb.x,
                             self.bb.y,
-                            self.bb.vx
+                            self.bb.vx * inherit
                                 + match self.dir {
                                     Dir::Left => -0.1,
                                     Dir::Right => 0.1,
-                                },
-                            self.bb.vy + 0.05,
+                                } * push,
+                            self.bb.vy * inherit + 0.05 * push,
                         )
                     }
                 } else {
-                    // Throw item
+                    // Throw item (light items faster, heavy ones slower)
                     ctx.sound.play(Sound::Throw);
+                    let push = item.item_type().push_factor();
+                    let inherit = item.item_type().inherit_factor();
+                    let (throw_vx, throw_vy) = if input.up { (0.1, -0.2) } else { (0.15, -0.05) };
+                    let forward = match self.dir {
+                        Dir::Left => -1.0,
+                        Dir::Right => 1.0,
+                    };
                     item.set_xyv(
                         // TODO: Should set the projectiles center and not the corner here?
                         self.bb.x + 5.0 / TILE_SIZE - item.bb().w / 2.0,
                         self.bb.y + 5.0 / TILE_SIZE - item.bb().h / 2.0,
-                        self.bb.vx
-                            + match self.dir {
-                                Dir::Left => -1.0,
-                                Dir::Right => 1.0,
-                            } * if input.up { 0.1 } else { 0.15 },
-                        self.bb.vy + if input.up { -0.2 } else { -0.05 },
+                        self.bb.vx * inherit + forward * throw_vx * push,
+                        self.bb.vy * inherit + throw_vy * push,
                     );
                 }
                 update_results.push(PlayerUpdateResult::AddItem { item });
