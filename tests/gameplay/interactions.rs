@@ -450,6 +450,181 @@ fn enemies_in_other_rooms_are_frozen() {
     assert_ne!((bat_start.x, bat_start.y), (bat_later.x, bat_later.y));
 }
 
+/// A room with a ladder up to a door in its ceiling, and a room above it
+/// (the door is at x = 3, y = 0, in the upper room's floor). The player starts
+/// in the lower room, which is room 0; the upper one is room 1.
+const ROOM_BELOW: &[&str] = &[
+    "###^###", //
+    "#..H..#", //
+    "#..H..#", //
+    "#S.H..#", //
+    "#######", //
+];
+const ROOM_ABOVE: &[&str] = &[
+    "#######", //
+    "#.....#", //
+    "#.....#", //
+    "###v###", //
+];
+
+fn stacked_rooms(first: &[&str], second: &[&str]) -> Sim {
+    let a = Room::from_ascii(0, 0, first);
+    let b = Room::from_ascii(0, 0, second);
+    let sim = Sim::from_builder(
+        Game::builder()
+            .map(MapSetup::Random(vec![a, b]))
+            .random_items(false),
+    );
+    assert_eq!(sim.game.map.rooms.len(), 2, "the two rooms should connect");
+    assert_eq!(sim.game.map.doors.len(), 1);
+    assert!(sim.game.map.doors[0].goes_up_down);
+    sim
+}
+
+fn door_is_open(sim: &Sim) -> bool {
+    sim.game.map.doors[0].is_open()
+}
+
+/// Walks to the ladder at x = 3, climbs to its top (the ladder's top tile is
+/// at `ladder_top`; the player stops with y just above it) and jumps off it.
+/// Returns the player's y at the top of the ladder.
+fn climb_the_ladder_and_jump(sim: &mut Sim, ladder_top: f32) -> f32 {
+    sim.press(Key::Right)
+        .run_until(120, |g| g.player.bb.x >= 2.9)
+        .expect("never reached the ladder");
+    sim.release(Key::Right).press(Key::Up);
+    sim.run_until(120, |g| g.player.bb.y < ladder_top)
+        .expect("never reached the top of the ladder");
+    let top = sim.player().bb.y;
+    sim.release(Key::Up).tap(Key::Jump);
+    top
+}
+
+/// The highest point (smallest y) of the player during `ticks`.
+fn peak_y(sim: &mut Sim, ticks: u32) -> f32 {
+    let mut peak = f32::MAX;
+    sim.run_observing(ticks, |g| peak = peak.min(g.player.bb.y));
+    peak
+}
+
+fn jumping_up_through_a_door_boosts_the_player_into_the_room_above() {
+    // Without a door, a jump off the top of the ladder rises about one tile:
+    // not enough to get the feet above the floor of the room above.
+    let mut no_door = sim_in(&[
+        "#######", //
+        "#.....#", //
+        "#.....#", //
+        "###.###", // a plain gap instead of the door, at y = 3
+        "#..H..#", //
+        "#..H..#", //
+        "#S.H..#", //
+        "#######", //
+    ]);
+    let top = climb_the_ladder_and_jump(&mut no_door, 4.0);
+    let peak = peak_y(&mut no_door, 60);
+    let plain_rise = top - peak;
+    assert!(
+        (0.9..1.1).contains(&plain_rise),
+        "a plain ladder jump rose {plain_rise}"
+    );
+    let h = no_door.player().bb.h;
+    assert!(peak + h > 3.0, "the feet got above the upper floor");
+
+    // Through a door, entering the room above pushes the player up, so the
+    // jump rises more than twice as high and they land in the room above.
+    let mut sim = stacked_rooms(ROOM_BELOW, ROOM_ABOVE);
+    let top = climb_the_ladder_and_jump(&mut sim, 1.0);
+    assert_eq!(sim.game.current_room_index(), Some(0));
+    let peak = peak_y(&mut sim, 60);
+    let boosted_rise = top - peak;
+    assert!(
+        (2.1..2.5).contains(&boosted_rise),
+        "the boosted jump rose {boosted_rise}"
+    );
+    assert!(
+        peak + h < -0.4,
+        "the feet should get about half a tile above the floor (y = 0): {}",
+        peak + h
+    );
+
+    sim.run_until(60, |g| g.player.is_on_ground())
+        .expect("never landed");
+    assert_eq!(sim.game.current_room_index(), Some(1));
+    assert!(
+        feet(&sim) <= 0.2,
+        "landed below the upper floor: feet = {}",
+        feet(&sim)
+    );
+}
+
+fn the_door_below_closes_for_a_while_after_going_up() {
+    let mut sim = stacked_rooms(ROOM_BELOW, ROOM_ABOVE);
+    climb_the_ladder_and_jump(&mut sim, 1.0);
+    assert!(door_is_open(&sim));
+
+    // The door is open until the tick the player enters the room above...
+    while sim.game.current_room_index() == Some(0) {
+        assert!(door_is_open(&sim), "closed before entering the room above");
+        sim.run(1);
+        assert!(sim.tick() < 1000, "never entered the room above");
+    }
+    assert_eq!(sim.game.current_room_index(), Some(1));
+    assert!(
+        !door_is_open(&sim),
+        "should close on entering the room above"
+    );
+
+    // ...then it stays closed for 119 more ticks (`set_closed_for_frames(120)`,
+    // counted down once on the same tick). It is solid meanwhile: the player
+    // lands on it and stays in the room above.
+    let mut closed_ticks = 0;
+    while !door_is_open(&sim) && closed_ticks < 300 {
+        sim.run(1);
+        closed_ticks += 1;
+        if !door_is_open(&sim) {
+            assert_eq!(sim.game.current_room_index(), Some(1));
+        }
+    }
+    assert_eq!(closed_ticks, 119);
+    assert!(
+        sim.player().is_on_ground(),
+        "should stand on the closed door"
+    );
+}
+
+fn falling_down_through_a_door_leaves_it_open() {
+    // The same rooms the other way round: start above, fall through the door.
+    let mut sim = stacked_rooms(
+        &[
+            "#######", //
+            "#.....#", //
+            "#S....#", //
+            "###v###", //
+        ],
+        &[
+            "###^###", //
+            "#.....#", //
+            "#.....#", //
+            "#######", //
+        ],
+    );
+    // Walk to the door (x = 3) and let go, so the player falls straight down
+    // instead of grabbing the ledge.
+    sim.press(Key::Right)
+        .run_until(120, |g| g.player.bb.x >= 3.2)
+        .expect("never reached the door");
+    sim.release(Key::Right);
+    sim.run_until(60, |g| g.current_room_index() == Some(1))
+        .expect("never fell into the room below");
+    sim.run_until(60, |g| g.player.is_on_ground())
+        .expect("never landed");
+    assert!(sim.player().bb.y > 4.0, "y = {}", sim.player().bb.y);
+    assert!(
+        door_is_open(&sim),
+        "falling through should not close the door"
+    );
+}
+
 /// The tests in this file, registered with the harness in main.rs.
 pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
@@ -473,6 +648,9 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         the_coin_streak_starts_over_after_a_pause,
         walking_through_a_door_changes_the_room,
         enemies_in_other_rooms_are_frozen,
+        jumping_up_through_a_door_boosts_the_player_into_the_room_above,
+        the_door_below_closes_for_a_while_after_going_up,
+        falling_down_through_a_door_leaves_it_open,
     ]
 }
 
