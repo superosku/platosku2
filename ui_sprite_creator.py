@@ -62,3 +62,7 @@ if __name__ == "__main__":
     process_atlas("platform", "tiles", 2)
     process_atlas("start_door", "tiles", 7)
     process_atlas("exit_door", "tiles", 8)
+    process_atlas("door_up", "tiles", 3)
+    process_atlas("door_right", "tiles", 4)
+    process_atlas("door_down", "tiles", 5)
+    process_atlas("door_left", "tiles", 6)

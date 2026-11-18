@@ -90,7 +90,7 @@ pub trait MapLike {
     fn is_door_at_i(&self, x: i32, y: i32) -> bool;
 }
 
-#[derive(Serialize, Deserialize, Clone, Eq, PartialEq, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, Eq, PartialEq, Debug)]
 pub enum DoorDir {
     Left,
     Right,

@@ -507,6 +507,11 @@ impl Room {
             .any(|t| t.object_type() == object_type)
     }
 
+    /// Whether the room has a door to another room on this side.
+    pub fn has_door(&self, dir: DoorDir) -> bool {
+        self.doors.iter().any(|door| door.dir == dir)
+    }
+
     pub fn has_start_door(&self) -> bool {
         self.all_overlays
             .iter()

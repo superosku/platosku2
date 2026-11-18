@@ -1,11 +1,13 @@
 use super::common::{
-    DebugMenu, DoorSelection, EditorSelection, EnemySelection, GameStateDebugMenu, TileSelection,
+    DebugMenu, DoorSelection, EditorSelection, EnemySelection, GameStateDebugMenu, LevelColumn,
+    TileSelection,
 };
 use crate::physics::EPS;
 use crate::state::game_state::{Editor, GameState};
 use crate::state::map_like::{DoorDir, MapLike, ObjectTemplate, ObjectTemplateType, Room};
 use crate::state::{BaseTile, OverlayTile};
-use egui::Ui;
+use egui::{Sense, Ui, Vec2};
+use egui_extras::{Column, TableBuilder};
 use std::fs;
 use std::path::Path;
 
@@ -73,15 +75,7 @@ impl GameStateDebugMenu for Editor {
 
     fn mouse_button_event(&mut self, coords: MouseCoords, stage: &mut DebugMenu) {
         match &stage.editor_selection {
-            EditorSelection::PlayerPos => {
-                self.player_mut().bb.x = coords.x;
-                self.player_mut().bb.y = coords.y;
-            }
-            EditorSelection::Enemies {
-                snap_top,
-                snap_bottom,
-                selection,
-            } => {
+            EditorSelection::Enemies { selection } => {
                 let template_type = match selection {
                     EnemySelection::Remove => {
                         self.room.object_templates.retain(|template| {
@@ -93,17 +87,13 @@ impl GameStateDebugMenu for Editor {
                         });
                         return;
                     }
-                    EnemySelection::Bat => ObjectTemplateType::Bat,
-                    EnemySelection::Slime => ObjectTemplateType::Slime,
-                    EnemySelection::Worm => ObjectTemplateType::Worm,
-                    EnemySelection::Burrower => ObjectTemplateType::Burrower,
-                    EnemySelection::CeilingBat => ObjectTemplateType::CeilingBat,
+                    EnemySelection::Place(template_type) => *template_type,
                 };
 
                 let template = ObjectTemplate::new(coords.x, coords.y, template_type);
                 let bb = template.get_bb();
 
-                match (snap_top, snap_bottom) {
+                match (stage.snap_top, stage.snap_bottom) {
                     (false, false) => {
                         self.room.add_object_template(template);
                     }
@@ -146,18 +136,9 @@ impl GameStateDebugMenu for Editor {
             }
             EditorSelection::Doors { selection } => {
                 let coords = coords.as_i();
-                for (sel, direction) in [
-                    (DoorSelection::Up, DoorDir::Up),
-                    (DoorSelection::Down, DoorDir::Down),
-                    (DoorSelection::Right, DoorDir::Right),
-                    (DoorSelection::Left, DoorDir::Left),
-                ] {
-                    if *selection == sel {
-                        self.room.set_door(coords.0, coords.1, direction);
-                    }
-                }
-                if *selection == DoorSelection::Remove {
-                    self.room.remove_door(coords.0, coords.1);
+                match selection {
+                    DoorSelection::Place(dir) => self.room.set_door(coords.0, coords.1, *dir),
+                    DoorSelection::Remove => self.room.remove_door(coords.0, coords.1),
                 }
             }
             EditorSelection::Tiles { .. } => {} // This one is handled in the drawing function
@@ -165,325 +146,127 @@ impl GameStateDebugMenu for Editor {
     }
 
     fn render_ui(&mut self, ui: &mut Ui, stage: &mut DebugMenu) {
-        ui.add(egui::Label::new("Tool:"));
+        tool_palette(ui, stage);
+        ui.separator();
+        self.level_table(ui, stage);
+        ui.separator();
+        self.room_controls(ui, stage);
+    }
+}
 
-        if ui
-            .add(egui::RadioButton::new(
-                matches!(stage.editor_selection, EditorSelection::Tiles { .. }),
-                "Tiles",
-            ))
-            .clicked()
-        {
-            stage.editor_selection = EditorSelection::Tiles {
-                selection: TileSelection::Clear,
-            };
+impl Editor {
+    /// Opens the room at `index` of the level list.
+    fn open_room(&mut self, stage: &mut DebugMenu, index: usize) {
+        let (file_name, room) = &stage.all_rooms[index];
+        self.room = room.clone();
+        stage.current_room_file = file_name.clone();
+        self.player_mut().bb.x = self.room.get_center().0;
+        self.player_mut().bb.y = self.room.get_center().1;
+    }
+
+    /// The level list as a table: one column per thing a room can have, so
+    /// similar rooms line up. Clicking a column header sorts by it.
+    fn level_table(&mut self, ui: &mut Ui, stage: &mut DebugMenu) {
+        let mut columns = vec![
+            (
+                LevelColumn::Enabled,
+                Header::Text("On"),
+                "Enabled (used by the map generator)".to_string(),
+            ),
+            (LevelColumn::Name, Header::Text("Name"), "Name".to_string()),
+            (
+                LevelColumn::StartDoor,
+                Header::Icon(start_door_icon()),
+                "Start door".to_string(),
+            ),
+            (
+                LevelColumn::ExitDoor,
+                Header::Icon(exit_door_icon()),
+                "Exit door".to_string(),
+            ),
+        ];
+        for (dir, icon) in door_icons() {
+            columns.push((
+                LevelColumn::Door(dir),
+                Header::Icon(icon),
+                format!("Door {dir:?}"),
+            ));
         }
-        if ui
-            .add(egui::RadioButton::new(
-                matches!(stage.editor_selection, EditorSelection::Enemies { .. }),
-                "Enemies",
-            ))
-            .clicked()
-        {
-            stage.editor_selection = EditorSelection::Enemies {
-                snap_bottom: false,
-                snap_top: false,
-                selection: EnemySelection::Bat,
-            };
-        }
-        if ui
-            .add(egui::RadioButton::new(
-                matches!(stage.editor_selection, EditorSelection::PlayerPos),
-                "Player position",
-            ))
-            .clicked()
-        {
-            stage.editor_selection = EditorSelection::PlayerPos;
-        }
-        if ui
-            .add(egui::RadioButton::new(
-                matches!(stage.editor_selection, EditorSelection::Doors { .. }),
-                "Doors",
-            ))
-            .clicked()
-        {
-            stage.editor_selection = EditorSelection::Doors {
-                selection: DoorSelection::Left,
-            };
-        }
-
-        let mut new_selection: Option<EditorSelection> = None;
-
-        match &mut stage.editor_selection {
-            EditorSelection::Tiles { selection } => {
-                ui.add(egui::Label::new("Tile:"));
-
-                ui.horizontal_wrapped(|ui| {
-                    for (candidate, image_source) in [
-                        (
-                            TileSelection::NotPartOf,
-                            egui::include_image!("../../assets/ui_sprites/not_part_of.png"),
-                        ),
-                        (
-                            TileSelection::Clear,
-                            egui::include_image!("../../assets/ui_sprites/clear.png"),
-                        ),
-                        (
-                            TileSelection::Stone,
-                            egui::include_image!("../../assets/ui_sprites/stone.png"),
-                        ),
-                        (
-                            TileSelection::Wood,
-                            egui::include_image!("../../assets/ui_sprites/wood.png"),
-                        ),
-                        (
-                            TileSelection::Ladder,
-                            egui::include_image!("../../assets/ui_sprites/ladder.png"),
-                        ),
-                        (
-                            TileSelection::Platform,
-                            egui::include_image!("../../assets/ui_sprites/platform.png"),
-                        ),
-                        (
-                            TileSelection::StartDoor,
-                            egui::include_image!("../../assets/ui_sprites/start_door.png"),
-                        ),
-                        (
-                            TileSelection::ExitDoor,
-                            egui::include_image!("../../assets/ui_sprites/exit_door.png"),
-                        ),
-                    ] {
-                        let image = egui::Image::new(image_source)
-                            .fit_to_exact_size(egui::Vec2::new(20.0, 20.0));
-                        if ui
-                            .add(egui::Button::image(image).selected(*selection == candidate))
-                            .clicked()
-                        {
-                            new_selection = Some(EditorSelection::Tiles {
-                                selection: candidate,
-                            });
-                        }
-                    }
-                });
-            }
-            EditorSelection::Enemies {
-                snap_top,
-                snap_bottom,
-                selection,
-            } => {
-                ui.add(egui::Label::new("Enemy:"));
-
-                ui.horizontal_wrapped(|ui| {
-                    for (candidate, image_source) in [
-                        (
-                            EnemySelection::Remove,
-                            egui::include_image!("../../assets/ui_sprites/remove.png"),
-                        ),
-                        (
-                            EnemySelection::Bat,
-                            egui::include_image!("../../assets/ui_sprites/bat.png"),
-                        ),
-                        (
-                            EnemySelection::Slime,
-                            egui::include_image!("../../assets/ui_sprites/slime.png"),
-                        ),
-                        (
-                            EnemySelection::Worm,
-                            egui::include_image!("../../assets/ui_sprites/worm.png"),
-                        ),
-                        (
-                            EnemySelection::Burrower,
-                            egui::include_image!("../../assets/ui_sprites/burrower.png"),
-                        ),
-                        (
-                            EnemySelection::CeilingBat,
-                            egui::include_image!("../../assets/ui_sprites/ceiling_bat.png"),
-                        ),
-                    ] {
-                        let image = egui::Image::new(image_source)
-                            .fit_to_exact_size(egui::Vec2::new(20.0, 20.0));
-                        if ui
-                            .add(egui::Button::image(image).selected(*selection == candidate))
-                            .clicked()
-                        {
-                            new_selection = Some(EditorSelection::Enemies {
-                                selection: candidate,
-                                snap_bottom: *snap_bottom,
-                                snap_top: *snap_top,
-                            });
-                        }
-                    }
-                });
-
-                ui.add(egui::Checkbox::new(snap_bottom, "Snap bottom"));
-                ui.add(egui::Checkbox::new(snap_top, "Snap top"));
-            }
-            EditorSelection::PlayerPos => {
-                ui.add(egui::Label::new("Click to set player pos"));
-            }
-            EditorSelection::Doors { selection } => {
-                ui.add(egui::Label::new("Door:"));
-
-                for door_type in [
-                    DoorSelection::Right,
-                    DoorSelection::Left,
-                    DoorSelection::Up,
-                    DoorSelection::Down,
-                    DoorSelection::LevelStart,
-                    DoorSelection::LevelEnd,
-                    DoorSelection::Remove,
-                ] {
-                    if ui
-                        .add(egui::RadioButton::new(
-                            *selection == door_type,
-                            format!("{:?}", door_type),
-                        ))
-                        .clicked()
-                    {
-                        new_selection = Some(EditorSelection::Doors {
-                            selection: door_type,
-                        });
-                    }
-                }
-            }
+        for (object_type, icon) in enemy_icons() {
+            columns.push((
+                LevelColumn::Enemy(object_type),
+                Header::Icon(icon),
+                format!("{object_type:?}"),
+            ));
         }
 
-        if let Some(selection) = new_selection {
-            stage.editor_selection = selection;
-        }
-
-        ui.add(egui::Label::new("Sort levels by:"));
-        ui.horizontal(|ui| {
-            if ui.add(egui::Button::new("Name")).clicked() {
-                stage.all_rooms.sort_by(|a, b| a.0.cmp(&b.0));
-            }
-            if ui.add(egui::Button::new("Enemies")).clicked() {
-                stage.all_rooms.sort_by_key(|a| a.1.has_enemies());
-            }
-            if ui.add(egui::Button::new("InDoor")).clicked() {
-                stage.all_rooms.sort_by_key(|a| a.1.has_start_door());
-            }
-            if ui.add(egui::Button::new("Active")).clicked() {
-                stage.all_rooms.sort_by_key(|a| a.1.disabled);
-            }
-        });
-
-        ui.add(egui::Label::new("Levels:"));
-
-        let mut remove_current = false;
-        let mut reload_rooms = false;
+        let mut sort_by: Option<LevelColumn> = None;
+        let mut open: Option<usize> = None;
         let mut toggle_enabled: Option<usize> = None;
 
-        // TODO: Set the min size of checkboxes and others (decreases padding)
-        // TODO: Find a better way to do this
-        // Maybe like this?
-        // ui.scope(|ui| {
-        //     ui.spacing_mut().interact_size = egui::vec2(16.0, 16.0);
-        // OR
-        //     let spacing = &mut ui.style_mut().spacing;
-        //     spacing.button_padding = egui::vec2(0.0, 0.0);
-        ui.spacing_mut().interact_size.x = 16.0;
-        ui.spacing_mut().interact_size.y = 16.0;
-
-        egui::Grid::new("some_unique_id").show(ui, |ui| {
-            for (room_index, (file_name, room)) in stage.all_rooms.iter().enumerate() {
-                let is_current_room = room_index as u32 == stage.current_editor_room_index;
-
-                // Enabled/Disabled checkbox (disabled rooms are left out of map generation)
-                let mut is_checked = !room.disabled;
-                ui.add_sized([16.0, 16.0], egui::Checkbox::without_text(&mut is_checked));
-                if is_checked == room.disabled {
-                    toggle_enabled = Some(room_index);
-                }
-
-                // Change room link
-                ui.horizontal(|ui| {
-                    if ui.add(egui::Link::new(file_name.clone())).clicked() {
-                        println!("Clicked a link");
-                        self.room = Room::clone(room);
-                        stage.current_editor_room_index = room_index as u32;
-                        self.player_mut().bb.x = self.room.get_center().0;
-                        self.player_mut().bb.y = self.room.get_center().1;
-                    }
-                });
-
-                // Room information: doors and one icon per enemy type
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    let icon = |ui: &mut Ui, source: egui::ImageSource| {
-                        ui.add(
-                            egui::Image::new(source).fit_to_exact_size(egui::Vec2::new(16.0, 16.0)),
-                        );
-                    };
-                    if room.has_start_door() {
-                        icon(
-                            ui,
-                            egui::include_image!("../../assets/ui_sprites/start_door.png"),
-                        );
-                    }
-                    if room.get_exit_pos().is_some() {
-                        icon(
-                            ui,
-                            egui::include_image!("../../assets/ui_sprites/exit_door.png"),
-                        );
-                    }
-                    for (object_type, source) in [
-                        (
-                            ObjectTemplateType::Bat,
-                            egui::include_image!("../../assets/ui_sprites/bat.png"),
-                        ),
-                        (
-                            ObjectTemplateType::Slime,
-                            egui::include_image!("../../assets/ui_sprites/slime.png"),
-                        ),
-                        (
-                            ObjectTemplateType::Worm,
-                            egui::include_image!("../../assets/ui_sprites/worm.png"),
-                        ),
-                        (
-                            ObjectTemplateType::Burrower,
-                            egui::include_image!("../../assets/ui_sprites/burrower.png"),
-                        ),
-                        (
-                            ObjectTemplateType::CeilingBat,
-                            egui::include_image!("../../assets/ui_sprites/ceiling_bat.png"),
-                        ),
-                    ] {
-                        if room.has_enemy(object_type) {
-                            icon(ui, source);
-                        }
-                    }
-                });
-
-                if is_current_room {
-                    // Save / Delete buttons
-                    ui.horizontal(|ui| {
-                        if ui.add(egui::Button::new("Save")).clicked() {
-                            println!("Button clicked!");
-
-                            self.room.resize_shrink();
-
-                            let path = Path::new("rooms").join(file_name);
-                            self.room.save_json(path);
-                            reload_rooms = true;
-                        }
-                        if ui.add(egui::Button::new("Del")).clicked() && stage.all_rooms.len() > 2 {
-                            remove_current = true;
+        let mut table = TableBuilder::new(ui)
+            .id_salt("level_table")
+            .striped(true)
+            .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+            .max_scroll_height(LEVEL_TABLE_MAX_HEIGHT);
+        for (column, _, _) in &columns {
+            table = table.column(match column {
+                LevelColumn::Name => Column::auto().at_least(100.0),
+                _ => Column::auto(),
+            });
+        }
+        table
+            .header(20.0, |mut header| {
+                for (column, head, hover) in &columns {
+                    header.col(|ui| {
+                        let sort = (stage.level_sort.0 == *column).then_some(stage.level_sort.1);
+                        if sort_header(ui, head, sort, hover) {
+                            sort_by = Some(*column);
                         }
                     });
-
-                    // Room information
-                    ui.end_row();
-                    ui.add(egui::Label::new(""));
-                    ui.add(egui::Label::new(format!(
-                        "Size: ({} {})",
-                        room.get_pos().0 - room.w as i32,
-                        room.get_pos().1 - room.h as i32
-                    )));
                 }
-                ui.end_row();
-            }
-        });
+            })
+            .body(|mut body| {
+                for (index, (file_name, room)) in stage.all_rooms.iter().enumerate() {
+                    let is_current = *file_name == stage.current_room_file;
+                    body.row(18.0, |mut row| {
+                        row.set_selected(is_current);
+                        for (column, head, _) in &columns {
+                            row.col(|ui| match (column, head) {
+                                (LevelColumn::Enabled, _) => {
+                                    // Disabled rooms are left out of map generation
+                                    let mut enabled = !room.disabled;
+                                    if ui.add(egui::Checkbox::without_text(&mut enabled)).changed()
+                                    {
+                                        toggle_enabled = Some(index);
+                                    }
+                                }
+                                (LevelColumn::Name, _) => {
+                                    if ui
+                                        .selectable_label(is_current, file_name.as_str())
+                                        .clicked()
+                                    {
+                                        open = Some(index);
+                                    }
+                                }
+                                (_, Header::Icon(icon)) => {
+                                    if column.has(room) {
+                                        ui.add(
+                                            egui::Image::new(icon.clone())
+                                                .fit_to_exact_size(Vec2::splat(TABLE_ICON_SIZE)),
+                                        );
+                                    }
+                                }
+                                (_, Header::Text(_)) => {}
+                            });
+                        }
+                    });
+                }
+            });
+
+        if let Some(column) = sort_by {
+            stage.click_sort_column(column);
+        }
         if let Some(index) = toggle_enabled {
             // Save only the flag: the file's own room with `disabled` flipped. The
             // edited room keeps its unsaved changes but gets the new flag, so a
@@ -491,44 +274,300 @@ impl GameStateDebugMenu for Editor {
             let (file_name, room) = &mut stage.all_rooms[index];
             room.disabled = !room.disabled;
             room.save_json(Path::new("rooms").join(&*file_name));
-            if index as u32 == stage.current_editor_room_index {
+            if *file_name == stage.current_room_file {
                 self.room.disabled = room.disabled;
             }
         }
+        if let Some(index) = open {
+            self.open_room(stage, index);
+        }
+    }
 
-        if remove_current {
-            let file_name_to_remove = stage.all_rooms[stage.current_editor_room_index as usize]
-                .0
-                .clone();
+    /// The open room's name and size, Save, Del and New room.
+    fn room_controls(&mut self, ui: &mut Ui, stage: &mut DebugMenu) {
+        let mut reload_rooms = false;
 
-            stage
-                .all_rooms
-                .remove(stage.current_editor_room_index as usize);
-            self.room = stage.all_rooms[0].1.clone();
-            stage.current_editor_room_index = 0;
+        ui.horizontal(|ui| {
+            if !stage.current_room_file.is_empty() {
+                ui.label(&stage.current_room_file);
+                ui.label(format!("{} x {}", self.room.w, self.room.h));
 
-            let path = Path::new("rooms").join(&file_name_to_remove);
+                if ui.button("Save").clicked() {
+                    self.room.resize_shrink();
+                    self.room
+                        .save_json(Path::new("rooms").join(&stage.current_room_file));
+                    reload_rooms = true;
+                }
+                if ui.button("Del").clicked() && stage.all_rooms.len() > 2 {
+                    let file_name = stage.current_room_file.clone();
+                    stage.all_rooms.retain(|(name, _)| *name != file_name);
+                    self.open_room(stage, 0);
 
-            if let Err(err) = fs::remove_file(&path) {
-                eprintln!("Failed to remove room file '{}': {}", path.display(), err);
+                    let path = Path::new("rooms").join(&file_name);
+                    if let Err(err) = fs::remove_file(&path) {
+                        eprintln!("Failed to remove room file '{}': {}", path.display(), err);
+                    }
+                }
             }
-        }
 
-        if ui.add(egui::Button::new("New room")).clicked() {
-            let new_room = Room::new_boxed(0, 0, 5, 5);
-            new_room.save_json(Room::next_available_file_name());
+            if ui.button("New room").clicked() {
+                let path = Room::next_available_file_name();
+                let new_room = Room::new_boxed(0, 0, 5, 5);
+                new_room.save_json(&path);
 
-            stage.current_editor_room_index = stage.all_rooms.len() as u32;
-            self.room = new_room.clone();
+                stage.current_room_file = Path::new(&path)
+                    .file_name()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                self.room = new_room;
+                self.player_mut().bb.x = self.room.get_center().0;
+                self.player_mut().bb.y = self.room.get_center().1;
 
-            self.player_mut().bb.x = self.room.get_center().0;
-            self.player_mut().bb.y = self.room.get_center().1;
-
-            reload_rooms = true;
-        }
+                reload_rooms = true;
+            }
+        });
 
         if reload_rooms {
-            stage.all_rooms = Room::load_rooms_from_folder();
+            stage.reload_rooms();
+        }
+    }
+}
+
+type Icon = egui::ImageSource<'static>;
+
+/// Size of the tool buttons' icons.
+const TOOL_ICON_SIZE: f32 = 20.0;
+/// Size of the icons in the level table.
+const TABLE_ICON_SIZE: f32 = 16.0;
+/// The level table scrolls when it gets taller than this.
+const LEVEL_TABLE_MAX_HEIGHT: f32 = 300.0;
+
+fn start_door_icon() -> Icon {
+    egui::include_image!("../../assets/ui_sprites/start_door.png")
+}
+
+fn exit_door_icon() -> Icon {
+    egui::include_image!("../../assets/ui_sprites/exit_door.png")
+}
+
+fn remove_icon() -> Icon {
+    egui::include_image!("../../assets/ui_sprites/remove.png")
+}
+
+fn tile_icons() -> [(TileSelection, Icon); 8] {
+    [
+        (
+            TileSelection::NotPartOf,
+            egui::include_image!("../../assets/ui_sprites/not_part_of.png"),
+        ),
+        (
+            TileSelection::Clear,
+            egui::include_image!("../../assets/ui_sprites/clear.png"),
+        ),
+        (
+            TileSelection::Stone,
+            egui::include_image!("../../assets/ui_sprites/stone.png"),
+        ),
+        (
+            TileSelection::Wood,
+            egui::include_image!("../../assets/ui_sprites/wood.png"),
+        ),
+        (
+            TileSelection::Ladder,
+            egui::include_image!("../../assets/ui_sprites/ladder.png"),
+        ),
+        (
+            TileSelection::Platform,
+            egui::include_image!("../../assets/ui_sprites/platform.png"),
+        ),
+        (TileSelection::StartDoor, start_door_icon()),
+        (TileSelection::ExitDoor, exit_door_icon()),
+    ]
+}
+
+/// Every enemy type with its icon: the Enemies tool and the level table's columns.
+fn enemy_icons() -> [(ObjectTemplateType, Icon); 5] {
+    [
+        (
+            ObjectTemplateType::Bat,
+            egui::include_image!("../../assets/ui_sprites/bat.png"),
+        ),
+        (
+            ObjectTemplateType::Slime,
+            egui::include_image!("../../assets/ui_sprites/slime.png"),
+        ),
+        (
+            ObjectTemplateType::Worm,
+            egui::include_image!("../../assets/ui_sprites/worm.png"),
+        ),
+        (
+            ObjectTemplateType::Burrower,
+            egui::include_image!("../../assets/ui_sprites/burrower.png"),
+        ),
+        (
+            ObjectTemplateType::CeilingBat,
+            egui::include_image!("../../assets/ui_sprites/ceiling_bat.png"),
+        ),
+    ]
+}
+
+/// Room-to-room doors (the arrows drawn in the editor): the Doors tool and the level table.
+fn door_icons() -> [(DoorDir, Icon); 4] {
+    [
+        (
+            DoorDir::Left,
+            egui::include_image!("../../assets/ui_sprites/door_left.png"),
+        ),
+        (
+            DoorDir::Right,
+            egui::include_image!("../../assets/ui_sprites/door_right.png"),
+        ),
+        (
+            DoorDir::Up,
+            egui::include_image!("../../assets/ui_sprites/door_up.png"),
+        ),
+        (
+            DoorDir::Down,
+            egui::include_image!("../../assets/ui_sprites/door_down.png"),
+        ),
+    ]
+}
+
+/// The tools, in three labelled rows of icon buttons. Clicking one picks it.
+fn tool_palette(ui: &mut Ui, stage: &mut DebugMenu) {
+    let current = stage.editor_selection;
+    let mut new_selection: Option<EditorSelection> = None;
+    let mut button = |ui: &mut Ui, selection: EditorSelection, icon: Icon, hover: String| {
+        let image = egui::Image::new(icon).fit_to_exact_size(Vec2::splat(TOOL_ICON_SIZE));
+        if ui
+            .add(egui::Button::image(image).selected(current == selection))
+            .on_hover_text(hover)
+            .clicked()
+        {
+            new_selection = Some(selection);
+        }
+    };
+
+    ui.strong("Tiles");
+    ui.horizontal_wrapped(|ui| {
+        for (tile, icon) in tile_icons() {
+            button(
+                ui,
+                EditorSelection::Tiles { selection: tile },
+                icon,
+                format!("{tile:?}"),
+            );
+        }
+    });
+
+    ui.strong("Enemies");
+    ui.horizontal_wrapped(|ui| {
+        let remove = EnemySelection::Remove;
+        button(
+            ui,
+            EditorSelection::Enemies { selection: remove },
+            remove_icon(),
+            "Remove".to_string(),
+        );
+        for (object_type, icon) in enemy_icons() {
+            let selection = EnemySelection::Place(object_type);
+            button(
+                ui,
+                EditorSelection::Enemies { selection },
+                icon,
+                format!("{object_type:?}"),
+            );
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.checkbox(&mut stage.snap_bottom, "Snap bottom");
+        ui.checkbox(&mut stage.snap_top, "Snap top");
+    });
+
+    ui.strong("Doors");
+    ui.horizontal_wrapped(|ui| {
+        let remove = DoorSelection::Remove;
+        button(
+            ui,
+            EditorSelection::Doors { selection: remove },
+            remove_icon(),
+            "Remove".to_string(),
+        );
+        for (dir, icon) in door_icons() {
+            let selection = DoorSelection::Place(dir);
+            button(
+                ui,
+                EditorSelection::Doors { selection },
+                icon,
+                format!("{dir:?}"),
+            );
+        }
+    });
+
+    if let Some(selection) = new_selection {
+        stage.editor_selection = selection;
+    }
+}
+
+/// A level table column header: a text or an icon.
+enum Header {
+    Text(&'static str),
+    Icon(Icon),
+}
+
+/// A clickable column header with a sort arrow: `sort` is `Some(reversed)` on
+/// the column the table is sorted by. Returns true when clicked.
+fn sort_header(ui: &mut Ui, head: &Header, sort: Option<bool>, hover: &str) -> bool {
+    ui.spacing_mut().item_spacing.x = 1.0;
+    let content = match head {
+        Header::Text(text) => ui.add(
+            egui::Label::new(egui::RichText::new(*text).strong())
+                .selectable(false)
+                .sense(Sense::click()),
+        ),
+        Header::Icon(icon) => ui.add(
+            egui::Image::new(icon.clone())
+                .fit_to_exact_size(Vec2::splat(TABLE_ICON_SIZE))
+                .sense(Sense::click()),
+        ),
+    };
+    let (rect, arrow) = ui.allocate_exact_size(egui::vec2(7.0, TABLE_ICON_SIZE), Sense::click());
+    paint_sort_arrow(ui, rect, sort);
+
+    let clicked = content.clicked() || arrow.clicked();
+    content
+        .union(arrow)
+        .on_hover_text(hover)
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    clicked
+}
+
+/// The sort column gets one arrow (up: normal order, down: reversed); the
+/// others get a faint up-and-down pair, to show they can be sorted by.
+fn paint_sort_arrow(ui: &Ui, rect: egui::Rect, sort: Option<bool>) {
+    let visuals = ui.visuals();
+    let triangle = |center: egui::Pos2, up: bool, color: egui::Color32| {
+        let (tip, base) = if up { (-2.0, 2.0) } else { (2.0, -2.0) };
+        egui::Shape::convex_polygon(
+            vec![
+                center + egui::vec2(0.0, tip),
+                center + egui::vec2(3.0, base),
+                center + egui::vec2(-3.0, base),
+            ],
+            color,
+            egui::Stroke::NONE,
+        )
+    };
+    let center = rect.center();
+    let painter = ui.painter();
+    match sort {
+        Some(reversed) => {
+            painter.add(triangle(center, !reversed, visuals.strong_text_color()));
+        }
+        None => {
+            let color = visuals.weak_text_color();
+            painter.add(triangle(center - egui::vec2(0.0, 3.0), true, color));
+            painter.add(triangle(center + egui::vec2(0.0, 3.0), false, color));
         }
     }
 }

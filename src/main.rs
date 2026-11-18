@@ -162,9 +162,10 @@ impl EventHandler for Stage {
                                 self.state = Box::new(Game::new());
                             } else {
                                 let mut editor = Editor::new();
-                                editor.room = self.debug_menu.all_rooms[0].1.clone();
+                                let (file_name, room) = &self.debug_menu.all_rooms[0];
+                                editor.room = room.clone();
+                                self.debug_menu.current_room_file = file_name.clone();
                                 self.state = Box::new(editor);
-                                self.debug_menu.current_editor_room_index = 0;
                                 self.debug_menu.editor_selection = EditorSelection::Tiles {
                                     selection: TileSelection::Stone,
                                 }
