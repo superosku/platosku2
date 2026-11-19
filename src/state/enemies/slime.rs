@@ -147,6 +147,10 @@ impl Enemy for Slime {
         vec![]
     }
 
+    fn kill(&mut self) {
+        self.health.current = 0;
+    }
+
     fn should_remove(&self) -> bool {
         self.health.current == 0
     }

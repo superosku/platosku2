@@ -36,6 +36,7 @@ impl GameStateDebugMenu for Editor {
 
                     let tile_to_set = match self.map().get_at(coords.0, coords.1) {
                         (_, OverlayTile::Platform) => OverlayTile::LadderPlatform,
+                        (_, OverlayTile::Spikes) => OverlayTile::LadderSpikes,
                         _ => OverlayTile::Ladder,
                     };
 
@@ -70,6 +71,17 @@ impl GameStateDebugMenu for Editor {
                     self.map_mut().set_base(coords.0, coords.1, BaseTile::Empty);
                     self.map_mut()
                         .set_overlay(coords.0, coords.1, OverlayTile::ExitDoor);
+                }
+                TileSelection::Spikes => {
+                    self.map_mut().set_base(coords.0, coords.1, BaseTile::Empty);
+
+                    // On a ladder: both (a ladder down into a spike pit).
+                    let tile_to_set = match self.map().get_at(coords.0, coords.1) {
+                        (_, OverlayTile::Ladder) => OverlayTile::LadderSpikes,
+                        _ => OverlayTile::Spikes,
+                    };
+
+                    self.map_mut().set_overlay(coords.0, coords.1, tile_to_set);
                 }
             }
         }
@@ -395,7 +407,7 @@ fn remove_icon() -> Icon {
     egui::include_image!("../../assets/ui_sprites/remove.png")
 }
 
-fn tile_icons() -> [(TileSelection, Icon); 8] {
+fn tile_icons() -> [(TileSelection, Icon); 9] {
     [
         (
             TileSelection::NotPartOf,
@@ -423,6 +435,10 @@ fn tile_icons() -> [(TileSelection, Icon); 8] {
         ),
         (TileSelection::StartDoor, start_door_icon()),
         (TileSelection::ExitDoor, exit_door_icon()),
+        (
+            TileSelection::Spikes,
+            egui::include_image!("../../assets/ui_sprites/spikes.png"),
+        ),
     ]
 }
 

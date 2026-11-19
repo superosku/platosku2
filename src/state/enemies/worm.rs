@@ -102,6 +102,10 @@ impl Enemy for Worm {
         vec![]
     }
 
+    fn kill(&mut self) {
+        self.is_dead = true;
+    }
+
     fn should_remove(&self) -> bool {
         self.is_dead
     }

@@ -83,6 +83,8 @@ impl Room {
     /// | `+` | Ladder + platform |
     /// | `S` | Start door (player start position) |
     /// | `E` | Exit door (to the next floor) |
+    /// | `A` | Spikes (in the lower half of an empty tile) |
+    /// | `L` | Ladder + spikes |
     /// | `<` `>` `^` `v` | Door (left/right/up/down) on a stone tile, like the editor makes them |
     /// | `b` `s` `w` `u` `c` | Empty tile with a bat / slime / worm / burrower / ceiling bat spawning at its top-left corner |
     pub fn from_ascii(x: i32, y: i32, rows: &[&str]) -> Room {
@@ -108,6 +110,8 @@ impl Room {
                     '+' => (BaseTile::Empty, OverlayTile::LadderPlatform),
                     'S' => (BaseTile::Empty, OverlayTile::StartDoor),
                     'E' => (BaseTile::Empty, OverlayTile::ExitDoor),
+                    'A' => (BaseTile::Empty, OverlayTile::Spikes),
+                    'L' => (BaseTile::Empty, OverlayTile::LadderSpikes),
                     '<' | '>' | '^' | 'v' => {
                         let dir = match c {
                             '<' => DoorDir::Left,

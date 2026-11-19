@@ -32,6 +32,11 @@ pub enum OverlayTile {
     StartDoor = 4,
     /// Leads to the next floor (press up in front of it).
     ExitDoor = 5,
+    /// Spikes in the lower half of the tile (not solid). Landing on them
+    /// kills; see `state::spikes`.
+    Spikes = 6,
+    /// A ladder and spikes on the same tile.
+    LadderSpikes = 7,
 }
 
 #[derive(Serialize, Deserialize, Clone, Copy, Debug)]
@@ -56,7 +61,15 @@ pub trait MapLike {
     fn is_ladder_at(&self, tx: i32, ty: i32) -> bool {
         matches!(
             self.get_at(tx, ty),
-            (_, OverlayTile::Ladder) | (_, OverlayTile::LadderPlatform)
+            (_, OverlayTile::Ladder)
+                | (_, OverlayTile::LadderPlatform)
+                | (_, OverlayTile::LadderSpikes)
+        )
+    }
+    fn is_spikes_at(&self, tx: i32, ty: i32) -> bool {
+        matches!(
+            self.get_at(tx, ty),
+            (_, OverlayTile::Spikes) | (_, OverlayTile::LadderSpikes)
         )
     }
     fn is_platform_at(&self, tx: i32, ty: i32) -> bool {

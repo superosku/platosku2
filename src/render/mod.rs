@@ -38,20 +38,25 @@ use tiles::{CACHE_MARGIN, CellRange, TileCacheKey, TileLayer, TileMesh};
 
 pub use crate::state::common::TILE_SIZE;
 
-/// Ladders, platforms and start and exit doors are atlas sprites drawn over the tiles.
+/// Ladders, platforms, spikes and start and exit doors are atlas sprites
+/// drawn over the tiles.
 fn overlay_tile_sprites(map: &dyn MapLike, out: &mut DrawList) {
     for item in map.get_overlays() {
-        let frames: &[u32] = match item.tile {
+        // (sprite, frame), drawn in order.
+        let sprites: &[(&str, u32)] = match item.tile {
             OverlayTile::None => &[],
-            OverlayTile::Ladder => &[0],
-            OverlayTile::Platform => &[2],
-            OverlayTile::LadderPlatform => &[0, 2],
-            OverlayTile::StartDoor => &[7],
-            OverlayTile::ExitDoor => &[7],
+            OverlayTile::Ladder => &[("tiles", 0)],
+            OverlayTile::Platform => &[("tiles", 2)],
+            OverlayTile::LadderPlatform => &[("tiles", 0), ("tiles", 2)],
+            OverlayTile::StartDoor => &[("tiles", 7)],
+            OverlayTile::ExitDoor => &[("tiles", 7)],
+            OverlayTile::Spikes => &[("spikes", 0)],
+            // The ladder in front of the spikes.
+            OverlayTile::LadderSpikes => &[("spikes", 0), ("tiles", 0)],
         };
-        for &frame in frames {
+        for &(name, frame) in sprites {
             let (x, y) = (item.x as f32, item.y as f32);
-            out.sprite(Sprite::new("tiles", frame, x, y, 1.0, 1.0));
+            out.sprite(Sprite::new(name, frame, x, y, 1.0, 1.0));
         }
         if let OverlayTile::ExitDoor = item.tile {
             // An "OUT" sign above the exit door.

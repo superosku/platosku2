@@ -285,6 +285,20 @@ impl Player {
         }
     }
 
+    /// Dies at once, through immunity (e.g. on spikes). Like a hit that takes
+    /// all the health: the same death, shake and heart pop.
+    pub fn kill(&mut self) {
+        if !matches!(self.state, PlayerState::Dead) {
+            self.got_hit(self.health.current);
+        }
+    }
+
+    /// Whether the player can land on spikes this tick: not while climbing
+    /// (going down a ladder isn't falling), nor when already dead.
+    pub fn can_fall_onto_spikes(&self) -> bool {
+        !matches!(self.state, PlayerState::OnLadder | PlayerState::Dead)
+    }
+
     pub fn check_if_could_stomp(&mut self, other_bb: &BoundingBox) -> bool {
         self.bb.vy > 0.0 && (self.bb.y + self.bb.h) - other_bb.y < self.bb.vy * 2.0
     }

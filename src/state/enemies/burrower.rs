@@ -95,9 +95,12 @@ fn find_random_close_floor_pos_at_room_here(
             continue;
         }
 
+        // Not in spikes: it never falls, so they wouldn't hurt it, but it
+        // would look wrong.
         if map.is_solid_at_tile(new_x, new_y)
             || map.is_solid_at_tile(new_x, new_y - 1)
             || !map.is_solid_at_tile(new_x, new_y + 1)
+            || map.is_spikes_at(new_x, new_y)
         {
             continue;
         }
@@ -217,6 +220,10 @@ impl Enemy for Burrower {
         self.animation_handler.increment_frame();
 
         update_results
+    }
+
+    fn kill(&mut self) {
+        self.health.current = 0;
     }
 
     fn should_remove(&self) -> bool {

@@ -15,6 +15,7 @@ use crate::state::item::{
     ITEM_KNOCK_VY, ITEM_SWING_KNOCK_VX, Item, ItemInteractionResult, ItemType,
 };
 use crate::state::particles::{Effect, Particles};
+use crate::state::spikes::lands_on_spikes;
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use rand::{Rng, SeedableRng};
 use std::collections::HashSet;
@@ -492,6 +493,10 @@ impl GameState for Game {
             sound,
             rng: &mut self.rng,
         };
+        // For the spike rule: where the player was and how fast it fell.
+        let player_before = self.player.bb;
+        let player_can_fall_onto_spikes = self.player.can_fall_onto_spikes();
+
         let door_bbs: Vec<BoundingBox> = self
             .map
             .doors
@@ -581,6 +586,14 @@ impl GameState for Game {
                     }
                 }
             }
+        }
+
+        // Landing on spikes kills, even through immunity.
+        if player_can_fall_onto_spikes
+            && lands_on_spikes(&self.map, &player_before, &self.player.bb)
+        {
+            sound.play(Sound::PlayerHit);
+            self.player.kill();
         }
 
         // Flying (e.g. thrown) items knock the items they hit, and fast ones
@@ -741,6 +754,7 @@ impl GameState for Game {
                 // Dead; removed (with a burst) at the end of this update.
                 continue;
             }
+            let enemy_before = *enemy.bb();
             let feedback = enemy.feedback_mut();
             let results = if feedback.hitstop_ticks > 0 {
                 feedback.hitstop_ticks -= 1;
@@ -769,6 +783,14 @@ impl GameState for Game {
                     }
                     EnemyUpdateResult::Effect(effect) => self.particles.emit(&effect),
                 }
+            }
+
+            // Enemies die on spikes by the same rule as the player.
+            if lands_on_spikes(&self.map, &enemy_before, enemy.bb()) {
+                sound.play(Sound::EnemyHit);
+                enemy.kill();
+                // Removed (with a burst) at the end of this update.
+                continue;
             }
 
             if enemy.bb().overlaps(&self.player.bb) {
