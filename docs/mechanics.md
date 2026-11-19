@@ -341,6 +341,14 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   and pulse on the big map (`marker_pulse`, timed by the presentation-only `Game::ticks`). The
   big map snaps to a whole number of screen pixels per minimap pixel and the corner view is 1:1,
   so the pixel art stays crisp.
+- **Room icons** (big map only): `room_icons` lists, for each visited room, one icon per kind of
+  thing in it: the exit door, coins and crates lying there (an item belongs to the room its
+  center is in; the carried item doesn't count). They are rebuilt every frame from the game's
+  items, so they follow thrown crates and new coins. `draw_room_icons` draws them as HUD sprites
+  (`minimap_icons`, 7x7 px, about 1.75 tiles) over the map, in a row centered on the room's
+  bounding box, one minimap pixel per icon pixel at the big map's final size. They stay hidden
+  while the map grows, appear once it reaches `ROOM_ICONS_SHOW_AT_SIZE` of its final size and
+  fade in over `ROOM_ICONS_FADE_TICKS`; they vanish at once when the map closes.
 - **HUD:** `Renderer::draw_hud_text` uses the `font` sprite (3x5 glyphs with a 1 px outline in
   5x7 frames: frames 0-9 are digits, 10-35 are A-Z; other characters are spaces).
   `draw_hud_sprite` draws any atlas frame. `Renderer::draw_counter` draws a 5x5 icon (`heart`,
