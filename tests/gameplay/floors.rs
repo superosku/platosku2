@@ -29,11 +29,7 @@ fn exit_game() -> Sim {
             "#######", //
         ],
     );
-    let sim = Sim::from_builder(
-        Game::builder()
-            .map(MapSetup::Random(vec![start, exit]))
-            .random_items(false),
-    );
+    let sim = Sim::from_builder(Game::builder().map(MapSetup::Random(vec![start, exit])));
     assert_eq!(sim.game.map.rooms.len(), 2, "the exit room should connect");
     sim
 }
@@ -180,12 +176,7 @@ fn the_exit_of_a_room_without_a_start_door_starts_at_the_player_pos() {
             "#######", //
         ],
     );
-    let mut sim = Sim::from_builder(
-        Game::builder()
-            .single_room(room)
-            .player_pos(1.0, 2.0)
-            .random_items(false),
-    );
+    let mut sim = Sim::from_builder(Game::builder().single_room(room).player_pos(1.0, 2.0));
     sim.run(30);
     let start = sim.player().bb;
     walk_to_exit(&mut sim, Key::Right);

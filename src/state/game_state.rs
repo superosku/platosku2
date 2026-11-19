@@ -53,6 +53,19 @@ pub struct Editor {
     player: Player,
     pub room: Room,
     rng: GameRng,
+    /// The object whose right-click menu is open (it blinks).
+    pub object_menu: Option<ObjectMenu>,
+    /// Ticks since the editor opened, for the blinking.
+    ticks: u32,
+}
+
+/// The editor's right-click menu of a placed object.
+#[derive(Clone, Copy)]
+pub struct ObjectMenu {
+    /// Index in the room's `object_templates`.
+    pub index: usize,
+    /// Where the menu opens, in screen pixels.
+    pub screen_pos: (f32, f32),
 }
 
 impl Editor {
@@ -64,7 +77,15 @@ impl Editor {
             player,
             room,
             rng: GameRng::seed_from_u64(0),
+            object_menu: None,
+            ticks: 0,
         }
+    }
+
+    /// The object with an open menu, on the ticks it's drawn highlighted.
+    pub fn blinking_object(&self) -> Option<usize> {
+        let menu = self.object_menu?;
+        (self.ticks / 10).is_multiple_of(2).then_some(menu.index)
     }
 }
 
@@ -75,6 +96,7 @@ impl GameState for Editor {
             rng: &mut self.rng,
         };
         self.player.update(input, &self.room, &mut ctx);
+        self.ticks = self.ticks.wrapping_add(1);
     }
 
     fn update_camera(&mut self, camera: &mut Camera, _zoom_show_all: bool) {
@@ -134,7 +156,6 @@ pub struct Game {
     /// Where the player started on the first floor. A later floor without a
     /// start door (a single room played from the editor) starts here too.
     start_pos: (f32, f32),
-    random_items: bool,
     /// Ticks since the player died (0 while alive).
     death_ticks: u32,
     /// Jump and swing presses during the player's hitstop, applied when it
@@ -212,7 +233,6 @@ pub struct GameBuilder {
     seed: u64,
     map: MapSetup,
     player_pos: Option<(f32, f32)>,
-    random_items: bool,
     /// Items placed on the first floor: (type, center x, center y).
     items: Vec<(ItemType, f32, f32)>,
     /// What the player starts carrying (a crate, unless set).
@@ -239,13 +259,6 @@ impl GameBuilder {
     /// start door of the first room.
     pub fn player_pos(mut self, x: f32, y: f32) -> Self {
         self.player_pos = Some((x, y));
-        self
-    }
-
-    /// Whether to scatter ~50 random items (coins, stones, boxes) on the map.
-    /// Defaults to true.
-    pub fn random_items(mut self, random_items: bool) -> Self {
-        self.random_items = random_items;
         self
     }
 
@@ -287,7 +300,6 @@ impl Game {
             seed: 0,
             map: MapSetup::RandomFromFolder,
             player_pos: None,
-            random_items: true,
             items: Vec::new(),
             carried_item: None,
         }
@@ -312,7 +324,7 @@ impl Game {
         if let Some(item_type) = builder.carried_item {
             player.set_item(Item::new(0.0, 0.0, item_type));
         }
-        let (enemies, mut items) = Self::populate(&map, builder.random_items, &mut rng);
+        let (enemies, mut items) = map.spawn_objects(&mut rng);
         for &(item_type, x, y) in &builder.items {
             items.push(Item::new(x, y, item_type));
         }
@@ -334,7 +346,6 @@ impl Game {
             floor,
             map_setup,
             start_pos: pos,
-            random_items: builder.random_items,
             death_ticks: 0,
             buffered_jump: false,
             buffered_swing: false,
@@ -355,37 +366,12 @@ impl Game {
         }
     }
 
-    /// The enemies of the map's rooms, and optionally ~50 random items.
-    fn populate(
-        map: &GameMap,
-        random_items: bool,
-        rng: &mut GameRng,
-    ) -> (Vec<Box<dyn Enemy>>, Vec<Item>) {
-        let enemies = map.get_enemies_from_templates(rng);
-
-        let mut items = vec![];
-        let item_attempts = if random_items { 10000 } else { 0 };
-        for _ in 0..item_attempts {
-            let (min_x, min_y, width, height) = map.get_bounds();
-            let x = rng.random_range(min_x..min_x + width);
-            let y = rng.random_range(min_y..min_y + height);
-
-            if !map.is_solid_at_tile(x, y) {
-                items.push(Item::new_random(x as f32 + 0.5, y as f32 + 0.5, rng));
-            }
-            if items.len() > 50 {
-                break;
-            }
-        }
-        (enemies, items)
-    }
-
     /// Moves on to the next floor: a new map, enemies and items. The player
     /// keeps their health, coins and carried item.
     fn next_floor(&mut self) {
         self.floor += 1;
         self.map = Self::make_map(&self.map_setup, self.floor, &mut self.rng);
-        let (enemies, items) = Self::populate(&self.map, self.random_items, &mut self.rng);
+        let (enemies, items) = self.map.spawn_objects(&mut self.rng);
         self.enemies = enemies;
         self.items = items;
         let (x, y) = self.map.start_door_pos().unwrap_or(self.start_pos);
@@ -1021,10 +1007,7 @@ mod tests {
                 "#####", //
             ],
         );
-        let mut game = Game::builder()
-            .single_room(room)
-            .random_items(false)
-            .build();
+        let mut game = Game::builder().single_room(room).build();
         assert_eq!(game.map.rooms.len(), 1);
         assert!(game.items.is_empty());
         assert_eq!(game.player.bb.y, 1.0);
@@ -1046,10 +1029,7 @@ mod tests {
     #[test]
     fn entering_the_first_room_has_no_transition() {
         let room = Room::from_ascii(0, 0, &["#####", "#.S.#", "#####"]);
-        let mut game = Game::builder()
-            .single_room(room)
-            .random_items(false)
-            .build();
+        let mut game = Game::builder().single_room(room).build();
         game.update(&InputState::default(), &NullSound);
         let (cur, prev, ratio, _) = game.get_rooms_for_display();
         assert!(cur.is_some());

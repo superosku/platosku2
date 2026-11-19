@@ -24,6 +24,20 @@ fn all_rooms_load_and_have_doors() {
 }
 
 #[test]
+fn object_chances_are_between_0_and_1() {
+    for (name, room) in all_rooms() {
+        for template in &room.object_templates {
+            assert!(
+                (0.0..=1.0).contains(&template.chance),
+                "{name}: {:?} has chance {}",
+                template.object_type(),
+                template.chance
+            );
+        }
+    }
+}
+
+#[test]
 fn some_enabled_room_has_a_start_door() {
     let start_rooms: Vec<String> = all_rooms()
         .into_iter()

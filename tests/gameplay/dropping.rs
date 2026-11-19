@@ -44,7 +44,6 @@ fn sim_facing(room: Room, x: f32, y: f32, item: ItemType, dir: Key) -> Sim {
     let mut sim = Sim::from_builder(
         Game::builder()
             .single_room(room)
-            .random_items(false)
             .player_pos(x, y - 0.1)
             .carried_item(item),
     );

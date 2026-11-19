@@ -45,7 +45,6 @@ fn sim_with_item_above(item_type: ItemType, gap_px: f32) -> Sim {
     Sim::from_builder(
         Game::builder()
             .single_room(Room::from_ascii(0, 0, TALL_ROOM))
-            .random_items(false)
             .item(item_type, center_x, center_y),
     )
 }
@@ -144,7 +143,6 @@ fn a_stone_lying_still_does_not_hurt() {
         let mut sim = Sim::from_builder(
             Game::builder()
                 .single_room(Room::from_ascii(0, 0, TALL_ROOM))
-                .random_items(false)
                 .item(item_type, 7.0, 9.5),
         );
         let full = health(&sim);
@@ -171,7 +169,6 @@ fn throw_at_wall_and_ceiling(toward: Key, walk_there: bool) -> (Sim, u32) {
     let mut sim = Sim::from_builder(
         Game::builder()
             .single_room(Room::from_ascii(0, 0, rows))
-            .random_items(false)
             .carried_item(ItemType::SmallStone),
     );
     sim.run(20);
@@ -236,7 +233,6 @@ fn the_thrower_is_not_hurt_by_the_throw() {
                     let mut sim = Sim::from_builder(
                         Game::builder()
                             .single_room(Room::from_ascii(0, 0, WIDE_ROOM))
-                            .random_items(false)
                             .carried_item(item_type),
                     );
                     sim.run(20).tap(dir).run(5);
@@ -275,7 +271,6 @@ fn sim_over_large_stone(carried: ItemType, offset_px: f32, dir: Key) -> Sim {
     let mut sim = Sim::from_builder(
         Game::builder()
             .single_room(Room::from_ascii(0, 0, WIDE_ROOM))
-            .random_items(false)
             .player_pos(17.0, WIDE_FLOOR_Y - PLAYER_H)
             .carried_item(carried)
             .item(ItemType::LargeStone, center_x, WIDE_FLOOR_Y - h / 2.0),

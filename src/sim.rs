@@ -13,7 +13,7 @@
 //!     "#S....#",
 //!     "#######",
 //! ]);
-//! let mut sim = Sim::new(Game::builder().single_room(room).random_items(false).build());
+//! let mut sim = Sim::new(Game::builder().single_room(room).build());
 //! sim.press(Key::Right).run(30);
 //! assert!(sim.player().bb.x > 1.5);
 //! ```

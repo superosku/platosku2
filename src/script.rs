@@ -8,7 +8,6 @@
 //! ```text
 //! // Comments start with //. Blank lines are ignored.
 //! seed 42                          // RNG seed (default 0)
-//! items off                        // random items on the map: on (default) | off
 //! map random                       // random map from rooms/ (default)
 //! map room rooms/r_008.json    // a single room loaded from a file
 //! map ascii                        // a single room as ASCII art (see Room::from_ascii)
@@ -47,7 +46,6 @@ pub enum ScriptMap {
 #[derive(Debug, Clone)]
 pub struct Script {
     pub seed: u64,
-    pub random_items: bool,
     pub map: ScriptMap,
     pub player_pos: Option<(f32, f32)>,
     pub steps: Vec<Step>,
@@ -57,7 +55,6 @@ impl Script {
     pub fn parse(text: &str) -> Result<Script, String> {
         let mut script = Script {
             seed: 0,
-            random_items: true,
             map: ScriptMap::Random,
             player_pos: None,
             steps: Vec::new(),
@@ -89,13 +86,6 @@ impl Script {
                     script.seed = seed
                         .parse()
                         .map_err(|_| err(format!("bad seed {seed:?}")))?;
-                }
-                "items" => {
-                    script.random_items = match args[..] {
-                        ["on"] => true,
-                        ["off"] => false,
-                        _ => return Err(err("usage: items on|off".into())),
-                    };
                 }
                 "player" => {
                     let [x, y] = args[..] else {
@@ -165,10 +155,7 @@ impl Script {
                 MapSetup::SingleRoom(Box::new(Room::from_ascii(0, 0, &rows)))
             }
         };
-        let mut builder = Game::builder()
-            .seed(self.seed)
-            .map(map)
-            .random_items(self.random_items);
+        let mut builder = Game::builder().seed(self.seed).map(map);
         if let Some((x, y)) = self.player_pos {
             builder = builder.player_pos(x, y);
         }
@@ -298,7 +285,6 @@ mod tests {
         let script = Script::parse(
             "// a comment\n\
              seed 7\n\
-             items off\n\
              player 2 1.5\n\
              map ascii\n\
              #####\n\
@@ -313,7 +299,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(script.seed, 7);
-        assert!(!script.random_items);
         assert_eq!(script.player_pos, Some((2.0, 1.5)));
         assert!(
             matches!(&script.map, ScriptMap::Ascii(rows) if rows.len() == 3 && rows[1] == "#S..#")
@@ -358,7 +343,7 @@ mod tests {
     #[test]
     fn held_jump_registers_one_press() {
         let script = Script::parse(
-            "items off\nmap ascii\n#######\n#.....#\n#.....#\n#S....#\n#######\nend\n\
+            "map ascii\n#######\n#.....#\n#.....#\n#S....#\n#######\nend\n\
              30\n20 jump\n60 jump\n",
         )
         .unwrap();

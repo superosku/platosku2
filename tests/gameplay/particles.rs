@@ -38,8 +38,7 @@ fn fall_from(height: f32) -> Sim {
     Sim::from_builder(
         Game::builder()
             .single_room(Room::from_ascii(0, 0, &rows))
-            .player_pos(2.0, feet_y - 13.0 / 16.0)
-            .random_items(false),
+            .player_pos(2.0, feet_y - 13.0 / 16.0),
     )
 }
 

@@ -3,6 +3,7 @@ use super::room::Room;
 use crate::state::animation_handler::{AnimationConfig, AnimationConfigResult, AnimationHandler};
 use crate::state::common::BoundingBox;
 use crate::state::enemies::Enemy;
+use crate::state::item::Item;
 use crate::state::update_ctx::GameRng;
 use rand::Rng;
 use rand::seq::IndexedRandom;
@@ -232,15 +233,16 @@ impl GameMap {
         None
     }
 
-    pub fn get_enemies_from_templates(&self, rng: &mut GameRng) -> Vec<Box<dyn Enemy>> {
-        let mut enemies = Vec::new();
-
+    /// The enemies and items placed in the map's rooms (rolled in room order,
+    /// see [`Room::spawn_objects`]).
+    pub fn spawn_objects(&self, rng: &mut GameRng) -> (Vec<Box<dyn Enemy>>, Vec<Item>) {
+        let (mut enemies, mut items) = (Vec::new(), Vec::new());
         for room in &self.rooms {
-            let mut room_enemies = room.get_enemies_from_template(rng);
-            enemies.append(&mut room_enemies)
+            let (mut room_enemies, mut room_items) = room.spawn_objects(rng);
+            enemies.append(&mut room_enemies);
+            items.append(&mut room_items);
         }
-
-        enemies
+        (enemies, items)
     }
 
     /// A map that consists of just one room (no doors to other rooms).

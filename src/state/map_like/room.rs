@@ -1,8 +1,9 @@
 use super::common::{
     BaseTile, DoorDir, MapLike, ObjectTemplate, ObjectTemplateType, OverlayInfo, OverlayTile,
-    RoomDoor, new_tile_revision,
+    RoomDoor, Spawn, new_tile_revision,
 };
 use crate::state::enemies::Enemy;
+use crate::state::item::Item;
 use crate::state::update_ctx::GameRng;
 use serde::{Deserialize, Serialize};
 use std::fs::DirEntry;
@@ -87,6 +88,7 @@ impl Room {
     /// | `L` | Ladder + spikes |
     /// | `<` `>` `^` `v` | Door (left/right/up/down) on a stone tile, like the editor makes them |
     /// | `b` `s` `w` `u` `c` | Empty tile with a bat / slime / worm / burrower / ceiling bat spawning at its top-left corner |
+    /// | `x` `o` `O` `$` | Empty tile with a crate / small stone / large stone / coin standing on its bottom, centered |
     pub fn from_ascii(x: i32, y: i32, rows: &[&str]) -> Room {
         let h = rows.len() as u32;
         let w = rows.first().map_or(0, |r| r.chars().count()) as u32;
@@ -137,6 +139,22 @@ impl Room {
                         ));
                         (BaseTile::Empty, OverlayTile::None)
                     }
+                    'x' | 'o' | 'O' | '$' => {
+                        let object_type = match c {
+                            'x' => ObjectTemplateType::Crate,
+                            'o' => ObjectTemplateType::SmallStone,
+                            'O' => ObjectTemplateType::LargeStone,
+                            _ => ObjectTemplateType::Coin,
+                        };
+                        let item_type = object_type.item_type().expect("an item");
+                        let (w, h) = item_type.size();
+                        room.object_templates.push(ObjectTemplate::new(
+                            (x + rx as i32) as f32 + (1.0 - w) / 2.0,
+                            (y + ry as i32) as f32 + 1.0 - h,
+                            object_type,
+                        ));
+                        (BaseTile::Empty, OverlayTile::None)
+                    }
                     other => panic!("unknown room character {other:?}"),
                 };
                 room.set_base_absolute(rx, ry, base);
@@ -148,11 +166,20 @@ impl Room {
         room
     }
 
-    pub fn get_enemies_from_template(&self, rng: &mut GameRng) -> Vec<Box<dyn Enemy>> {
-        self.object_templates
-            .iter()
-            .map(|t| t.as_object(rng))
-            .collect()
+    /// The room's enemies and items for a game: each template is rolled
+    /// (see [`ObjectTemplate::roll`]) in the room's order.
+    pub fn spawn_objects(&self, rng: &mut GameRng) -> (Vec<Box<dyn Enemy>>, Vec<Item>) {
+        let (mut enemies, mut items) = (Vec::new(), Vec::new());
+        for template in &self.object_templates {
+            if !template.roll(rng) {
+                continue;
+            }
+            match template.spawn(rng) {
+                Spawn::Enemy(enemy) => enemies.push(enemy),
+                Spawn::Item(item) => items.push(item),
+            }
+        }
+        (enemies, items)
     }
 
     pub fn add_object_template(&mut self, template: ObjectTemplate) {
@@ -472,11 +499,7 @@ impl Room {
         self.all_overlays = all_overlays;
     }
 
-    pub fn has_enemies(&self) -> bool {
-        !self.object_templates.is_empty()
-    }
-
-    /// Whether any enemy of this type spawns in the room.
+    /// Whether an object of this type (enemy or item) is placed in the room.
     pub fn has_enemy(&self, object_type: ObjectTemplateType) -> bool {
         self.object_templates
             .iter()

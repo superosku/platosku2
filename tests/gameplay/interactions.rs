@@ -5,7 +5,7 @@ use platosku2::sim::{Key, Sim};
 use platosku2::sound_handler::Sound;
 use platosku2::state::game_state::{COIN_STREAK_TICKS, Game, MapSetup};
 use platosku2::state::item::{ItemType, SPAWNED_COIN_PICKUP_DELAY};
-use platosku2::state::map_like::Room;
+use platosku2::state::map_like::{ObjectTemplate, ObjectTemplateType, Room};
 
 fn slime_health(sim: &Sim) -> u32 {
     assert_eq!(sim.game.enemies.len(), 1);
@@ -386,11 +386,7 @@ fn two_room_game(room_b: &[&str]) -> Sim {
         ],
     );
     let b = Room::from_ascii(0, 0, room_b);
-    let sim = Sim::from_builder(
-        Game::builder()
-            .map(MapSetup::Random(vec![a, b]))
-            .random_items(false),
-    );
+    let sim = Sim::from_builder(Game::builder().map(MapSetup::Random(vec![a, b])));
     assert_eq!(sim.game.map.rooms.len(), 2, "the two rooms should connect");
     sim
 }
@@ -456,11 +452,7 @@ const ROOM_ABOVE: &[&str] = &[
 fn stacked_rooms(first: &[&str], second: &[&str]) -> Sim {
     let a = Room::from_ascii(0, 0, first);
     let b = Room::from_ascii(0, 0, second);
-    let sim = Sim::from_builder(
-        Game::builder()
-            .map(MapSetup::Random(vec![a, b]))
-            .random_items(false),
-    );
+    let sim = Sim::from_builder(Game::builder().map(MapSetup::Random(vec![a, b])));
     assert_eq!(sim.game.map.rooms.len(), 2, "the two rooms should connect");
     assert_eq!(sim.game.map.doors.len(), 1);
     assert!(sim.game.map.doors[0].goes_up_down);
@@ -647,7 +639,57 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         an_item_dropped_on_a_crate_does_not_break_it,
         jumping_adds_little_to_a_large_stone_thrown_up,
         running_adds_little_to_a_large_stone_thrown_forward,
+        items_placed_in_the_room_appear_in_the_game,
     ]
+}
+
+fn items_placed_in_the_room_appear_in_the_game() {
+    let mut room = Room::from_ascii(
+        0,
+        0,
+        &[
+            "##########", //
+            "#........#", //
+            "#S.x.o.O$#", //
+            "##########", //
+        ],
+    );
+    // A crate at 0 % never appears
+    room.add_object_template(
+        ObjectTemplate::new(2.0, 1.0, ObjectTemplateType::Crate).with_chance(0.0),
+    );
+    let mut sim = Sim::from_builder(Game::builder().single_room(room));
+    sim.run(30);
+
+    // (type, center x, bottom) of every item on the map
+    let items: Vec<(ItemType, f32, f32)> = sim
+        .game
+        .items
+        .iter()
+        .map(|item| {
+            let bb = item.bb();
+            (item.item_type(), bb.x + bb.w / 2.0, bb.y + bb.h)
+        })
+        .collect();
+    let expected = [
+        (ItemType::Box, 3.5),
+        (ItemType::SmallStone, 5.5),
+        (ItemType::LargeStone, 7.5),
+        (ItemType::Coin, 8.5),
+    ];
+    assert_eq!(
+        items.len(),
+        expected.len(),
+        "only the placed items: {items:?}"
+    );
+    for ((kind, x, bottom), (expected_kind, expected_x)) in items.iter().zip(expected) {
+        assert_eq!(*kind, expected_kind, "{items:?}");
+        assert!((x - expected_x).abs() < 0.01, "{kind:?} at x {x}");
+        assert!(
+            (bottom - 3.0).abs() < 0.01,
+            "{kind:?} should stand on the floor, bottom {bottom}"
+        );
+    }
 }
 
 /// An empty room for item tests: the floor's top is at y = 4.
@@ -672,8 +714,7 @@ fn player_and_item(kind: ItemType, player_x: f32, item_x: f32) -> Sim {
         Game::builder()
             .single_room(Room::from_ascii(0, 0, ITEM_ROOM))
             .player_pos(player_x, 3.0)
-            .item(kind, item_x, 3.5)
-            .random_items(false),
+            .item(kind, item_x, 3.5),
     )
 }
 
@@ -752,8 +793,7 @@ fn items_lying_together_dont_knock_each_other() {
             .single_room(Room::from_ascii(0, 0, ITEM_ROOM))
             .player_pos(1.0, 3.0)
             .item(ItemType::LargeStone, 6.0, 3.5)
-            .item(ItemType::SmallStone, 6.3, 3.5)
-            .random_items(false),
+            .item(ItemType::SmallStone, 6.3, 3.5),
     );
     let xs = |sim: &Sim| -> Vec<f32> { sim.game.items.iter().map(|i| i.bb().x).collect() };
     let before = xs(&sim);
@@ -796,8 +836,7 @@ fn throw_sim(carried: ItemType, face: Key, items: &[(ItemType, f32, f32)]) -> Si
     let mut builder = Game::builder()
         .single_room(Room::from_ascii(0, 0, THROW_ROOM))
         .player_pos(player_center - PLAYER_W / 2.0, 6.0)
-        .carried_item(carried)
-        .random_items(false);
+        .carried_item(carried);
     for &(kind, dist, height) in items {
         builder = builder.item(kind, player_center + ahead * dist, 7.0 - height);
     }
@@ -958,8 +997,7 @@ fn moving_throw(kind: ItemType, run: bool, jump: bool, up: bool) -> (f32, f32) {
         Game::builder()
             .single_room(Room::from_ascii(0, 0, &rows))
             .player_pos(2.0, 20.0)
-            .carried_item(kind)
-            .random_items(false),
+            .carried_item(kind),
     );
     sim.run(30);
     if run {

@@ -6,7 +6,6 @@ use crate::state::particles::Effect;
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use crate::state::{BoundingBox, Dir, Pos};
 use rand::Rng;
-use rand::seq::IndexedRandom;
 
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 pub enum ItemType {
@@ -39,6 +38,18 @@ impl ItemType {
             ItemType::Box => "box",
             ItemType::GreenProjectile => "green_projectile",
         }
+    }
+
+    /// Width and height of the item's box, in tiles.
+    pub fn size(self) -> (f32, f32) {
+        let (width_px, height_px) = match self {
+            ItemType::Coin => (5, 5),
+            ItemType::SmallStone => (5, 5),
+            ItemType::LargeStone => (8, 8),
+            ItemType::Box => (8, 10),
+            ItemType::GreenProjectile => (6, 6),
+        };
+        (width_px as f32 / 16.0, height_px as f32 / 16.0)
     }
 
     /// How heavy the item is (a crate is 2). Decides what happens when items
@@ -179,17 +190,7 @@ impl Item {
         vy: f32,
         item_type: ItemType,
     ) -> Self {
-        let (width_px, height_px) = match item_type {
-            ItemType::Coin => (5, 5),
-            ItemType::SmallStone => (5, 5),
-            ItemType::LargeStone => (8, 8),
-            ItemType::Box => (8, 10),
-            ItemType::GreenProjectile => (6, 6),
-        };
-
-        let width = width_px as f32 / 16.0;
-        let height = height_px as f32 / 16.0;
-
+        let (width, height) = item_type.size();
         Item {
             bb: BoundingBox {
                 x: center_x - width / 2.0,
@@ -381,19 +382,6 @@ impl Item {
 
     pub fn draw(&self, out: &mut DrawList) {
         self.draw_at(out, self.bb.x, self.bb.y);
-    }
-
-    pub fn new_random(center_x: f32, center_y: f32, rng: &mut GameRng) -> Self {
-        let item_types = [
-            ItemType::Coin,
-            ItemType::SmallStone,
-            ItemType::LargeStone,
-            ItemType::Box,
-        ];
-
-        let random_type = item_types.choose(rng).unwrap();
-
-        Item::new(center_x, center_y, *random_type)
     }
 
     /// Breaks the crate if another item hit it hard (see `hit_other`).
