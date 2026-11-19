@@ -111,13 +111,11 @@ fn the_player_starts_with_a_box_and_can_throw_it() {
 fn dropping_and_picking_up_the_box() {
     let mut sim = sim_in(BOX_ROOM);
     sim.run(30);
-    sim.press(Key::Down)
-        .tap(Key::Swing)
-        .release(Key::Down)
-        .run(30);
+    drop_and_step_onto_it(&mut sim);
     assert!(sim.player().item().is_none());
     assert_eq!(sim.game.items.len(), 1);
     assert_eq!(sim.game.items[0].bb().vx, 0.0, "dropped, not thrown");
+    assert!(!sim.sounds().contains(&Sound::Throw), "a drop is silent");
 
     sim.press(Key::Down).tap(Key::Swing).release(Key::Down);
     assert_eq!(
@@ -130,11 +128,8 @@ fn dropping_and_picking_up_the_box() {
 fn swinging_at_a_box_breaks_it_into_coins_that_can_be_collected() {
     let mut sim = sim_in(BOX_ROOM);
     sim.run(30);
-    // Drop the box at our feet, then swing at it.
-    sim.press(Key::Down)
-        .tap(Key::Swing)
-        .release(Key::Down)
-        .run(30);
+    // Drop the box, step onto it, then swing at it.
+    drop_and_step_onto_it(&mut sim);
     sim.clear_sounds().tap(Key::Swing).run(30);
 
     assert!(
@@ -204,10 +199,7 @@ fn the_coin_counter_starts_at_zero() {
 /// coins collected as (ticks after the break, note of the coin sound).
 fn break_box_and_record_collections(sim: &mut Sim, ticks: u32) -> Vec<(u32, u32)> {
     sim.run(30);
-    sim.press(Key::Down)
-        .tap(Key::Swing)
-        .release(Key::Down)
-        .run(30);
+    drop_and_step_onto_it(sim);
     sim.clear_sounds().tap(Key::Swing);
     assert_eq!(sim.sounds(), vec![Sound::Swing, Sound::Clink], "box broke");
     sim.clear_sounds();
@@ -297,10 +289,7 @@ fn coins_from_a_broken_box_pop_up_about_half_a_tile() {
     for seed in 0..8 {
         let mut sim = sim_in_seeded(BOX_ROOM_TALL, seed);
         sim.run(30);
-        sim.press(Key::Down)
-            .tap(Key::Swing)
-            .release(Key::Down)
-            .run(30);
+        drop_and_step_onto_it(&mut sim);
         let floor = sim.game.items[0].bb().y + sim.game.items[0].bb().h;
         sim.tap(Key::Swing);
 
@@ -328,15 +317,12 @@ const WIDE_BOX_ROOM: &[&str] = &[
     "####################", //
 ];
 
-/// Faces `dir` (a tap turns the player), drops the box at the player's feet
+/// Faces `dir` (a tap turns the player), drops the box, steps onto it
 /// and breaks it with a swing. Returns the player's center x when swinging.
 fn face_and_break_the_box(sim: &mut Sim, dir: Key) -> f32 {
     sim.run(30);
     sim.tap(dir).run(30);
-    sim.press(Key::Down)
-        .tap(Key::Swing)
-        .release(Key::Down)
-        .run(30);
+    drop_and_step_onto_it(sim);
     let p = sim.player().bb;
     sim.clear_sounds().tap(Key::Swing);
     assert!(sim.sounds().contains(&Sound::Clink), "box broke");
@@ -706,8 +692,8 @@ fn item_x(sim: &Sim, kind: ItemType) -> f32 {
         .x
 }
 
-/// Drops the box at the player's feet, faces `face` and swings once (which
-/// also breaks the box). Returns how far the stone moved.
+/// Drops the box (just in front of the player), faces `face` and swings
+/// once (which also breaks the box). Returns how far the stone moved.
 fn swing_next_to_stone(player_x: f32, stone_x_center: f32, face: Key) -> f32 {
     swing_next_to(ItemType::LargeStone, player_x, stone_x_center, face)
 }

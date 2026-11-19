@@ -131,7 +131,7 @@ const WIDE_SLIME_ROOM: &[&str] = &[
 ];
 
 /// Puts the player one tile to the left or right of the slime, facing it with
-/// the box dropped, and swings until the slime is hit. Returns the sim right
+/// the box dropped behind them, and swings until the slime is hit. Returns the sim right
 /// after the hit tick.
 fn swing_at_slime(from_left: bool) -> Sim {
     let mut probe = sim_with_player_at(WIDE_SLIME_ROOM, 1.0, 3.0);
@@ -143,10 +143,14 @@ fn swing_at_slime(from_left: bool) -> Sim {
         slime_x + SLIME_W + 1.0 - PLAYER_W
     };
     let mut sim = sim_with_player_at(WIDE_SLIME_ROOM, x, 3.0);
-    drop_the_box(&mut sim);
-    if !from_left {
-        sim.tap(Key::Left).run(10); // turn around
+    // Drop the box facing away from the slime (a dropped item lands in front
+    // of the player, where the swing would break it), then turn around.
+    if from_left {
+        sim.tap(Key::Left).run(10);
     }
+    drop_the_box(&mut sim);
+    sim.tap(if from_left { Key::Right } else { Key::Left })
+        .run(10);
     sim.tap(Key::Swing);
     sim.run_until(30, |g| g.enemies[0].feedback().hitstop_ticks > 0)
         .expect("the swing should hit the slime");
