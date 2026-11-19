@@ -176,3 +176,65 @@ fn generated_maps_have_no_stacked_duplicate_rooms() {
         }
     }
 }
+
+/// Rooms on a generated map are copies; this tells which room file one came
+/// from, by size and door count.
+fn room_signature(room: &Room) -> (u32, u32, usize) {
+    (room.w, room.h, room.get_doors().len())
+}
+
+#[test]
+fn every_room_is_used_about_equally_often() {
+    let candidates = room_candidates();
+    let normal: Vec<(u32, u32, usize)> = candidates
+        .iter()
+        .filter(|r| !r.disabled && r.get_start_pos().is_none() && r.get_exit_pos().is_none())
+        .map(room_signature)
+        .collect();
+    let mut used = vec![0usize; normal.len()];
+    for seed in 0..SEEDS {
+        let mut rng = GameRng::seed_from_u64(seed);
+        let room_count = 5 + (seed % 6) as usize;
+        let map = GameMap::new_random(&candidates, &mut rng, room_count);
+        // The first room is the start room and the last one the exit room.
+        for room in &map.rooms[1..map.rooms.len() - 1] {
+            let sig = room_signature(room);
+            // Rooms with the same signature share their count.
+            for (i, s) in normal.iter().enumerate() {
+                if *s == sig {
+                    used[i] += 1;
+                }
+            }
+        }
+    }
+    let total = used.iter().sum::<usize>() as f32;
+    for (i, sig) in normal.iter().enumerate() {
+        let same = normal.iter().filter(|s| *s == sig).count() as f32;
+        let fair = total * same / normal.len() as f32;
+        let share = used[i] as f32 / fair;
+        // Measured: 0.95-1.05 (the generator before compact maps: 0.78-1.58).
+        assert!(
+            (0.85..=1.15).contains(&share),
+            "room {sig:?} is used {share:.2}x its fair share ({used:?})"
+        );
+    }
+}
+
+#[test]
+fn generated_maps_are_roughly_square() {
+    let candidates = room_candidates();
+    let mut ratios = Vec::new();
+    for seed in 0..SEEDS {
+        let mut rng = GameRng::seed_from_u64(seed);
+        let room_count = 5 + (seed % 6) as usize;
+        let map = GameMap::new_random(&candidates, &mut rng, room_count);
+        let (_, _, w, h) = MapLike::get_bounds(&map);
+        ratios.push(w.max(h) as f32 / w.min(h) as f32);
+    }
+    let average = ratios.iter().sum::<f32>() / ratios.len() as f32;
+    let beyond_2_1 = ratios.iter().filter(|&&r| r > 2.0).count();
+    // Measured: average 1.54, 8 of 200 beyond 2:1 (the generator before
+    // compact maps: average 2.04, 84 beyond 2:1).
+    assert!(average < 1.7, "average aspect ratio {average:.2}");
+    assert!(beyond_2_1 <= 15, "{beyond_2_1} maps are wider than 2:1");
+}

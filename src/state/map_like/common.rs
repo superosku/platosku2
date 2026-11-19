@@ -98,6 +98,18 @@ pub enum DoorDir {
     Down,
 }
 
+impl DoorDir {
+    /// The direction a door must face to connect to this one.
+    pub fn opposite(self) -> DoorDir {
+        match self {
+            DoorDir::Left => DoorDir::Right,
+            DoorDir::Right => DoorDir::Left,
+            DoorDir::Up => DoorDir::Down,
+            DoorDir::Down => DoorDir::Up,
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, Eq, PartialEq)]
 pub struct RoomDoor {
     pub x: u32,
