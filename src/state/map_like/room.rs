@@ -285,11 +285,6 @@ impl Room {
         let cols_to_add_right = (x - (self.x + self.w as i32) + 1).max(0);
         let rows_to_add_bottom = (y - (self.y + self.h as i32) + 1).max(0);
 
-        println!(
-            "{} {} {} {}",
-            cols_to_add_left, cols_to_add_right, rows_to_add_bottom, rows_to_add_top
-        );
-
         let new_h = self.h + rows_to_add_bottom as u32 + rows_to_add_top as u32;
         let new_w = self.w + cols_to_add_left as u32 + cols_to_add_right as u32;
         let new_size = new_h * new_w;
@@ -419,9 +414,7 @@ impl Room {
     }
 
     pub fn set_door(&mut self, x: i32, y: i32, dir: DoorDir) {
-        println!("Set door");
         if let Some(rel_pos) = self.abs_to_rel((x, y)) {
-            println!("Set doorrrr");
             self.remove_door(x, y);
             self.doors.push(RoomDoor {
                 x: rel_pos.0,
@@ -432,9 +425,7 @@ impl Room {
     }
 
     pub fn remove_door(&mut self, x: i32, y: i32) {
-        println!("Remove door");
         if let Some(rel_pos) = self.abs_to_rel((x, y)) {
-            println!("Remove doorrrr");
             self.doors
                 .retain(|door| !(door.x == rel_pos.0 && door.y == rel_pos.1))
         }

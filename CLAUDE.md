@@ -13,7 +13,7 @@ cargo clippy --all-targets -- -D warnings   # CI fails on ANY clippy warning
 
 CI (`.github/workflows/`) runs check, fmt, clippy (with `-D warnings`) and test on Ubuntu. Before you finish a change, run fmt, clippy and test the same way CI does.
 
-The game prints `Game seed: N` at startup, FPS and UPS every second, and a lot of map generator output (`Iterating for adding a room ...`). That output is normal. Use `Game::new_with_seed(N)` to reproduce a run.
+The game prints `Game seed: N` at startup and FPS and UPS every second. That output is normal. Use `Game::new_with_seed(N)` to reproduce a run.
 
 Put temporary files (logs, screenshots, scripts) in `target/claude/`, which is gitignored.
 
@@ -123,7 +123,7 @@ Four kinds of tests, all headless and run in CI by `cargo test --all-targets`:
   - `#[ignore]` doesn't apply here. For a known, not-yet-fixed gameplay bug, leave the test out of `tests()` with a `// known bug: ...` comment and `#[allow(dead_code)]`.
   - Filter by name: `cargo test --test gameplay -- ledge`.
   - **Watch them:** `cargo test --test gameplay -- --watch [filter] [--speed N]` runs the tests, then replays them in a window (default 4x; Space pause, `.` step, `+`/`-` speed, R restart, N/P next/previous, Esc quit). Failed tests stop at the failure and show the message. This is for the user; it needs a display.
-  - Test output isn't captured by this harness, so map-generation `println!`s show up in the output.
+  - Test output isn't captured by this harness, so any `println!` in game code shows up in the output.
 - **Content tests** (`tests/content.rs`): every room in `rooms/` is valid, and map generation works for 200 seeds. Run them after editing rooms.
 - **Script tests** (`tests/scripts.rs`): every script in `scripts/` parses and runs.
 
