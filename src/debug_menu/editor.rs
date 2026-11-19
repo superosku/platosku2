@@ -1,3 +1,4 @@
+use super::RoomPlay;
 use super::common::{
     DebugMenu, DoorSelection, EditorSelection, EnemySelection, GameStateDebugMenu, LevelColumn,
     TileSelection, door_sides,
@@ -8,6 +9,7 @@ use crate::state::map_like::{DoorDir, MapLike, ObjectTemplate, ObjectTemplateTyp
 use crate::state::{BaseTile, OverlayTile};
 use egui::{Sense, Ui, Vec2};
 use egui_extras::{Column, TableBuilder};
+use rand::Rng;
 use std::fs;
 use std::path::Path;
 
@@ -155,6 +157,19 @@ impl GameStateDebugMenu for Editor {
 }
 
 impl Editor {
+    /// Playing the room as it is now (unsaved edits included), from the test
+    /// player's position, with a new random seed.
+    fn room_play(&self) -> RoomPlay {
+        let seed: u64 = rand::rng().random();
+        println!("Playing the room, seed: {}", seed);
+        let bb = self.player().bb;
+        RoomPlay {
+            room: self.room.clone(),
+            player_pos: (bb.x, bb.y),
+            seed,
+        }
+    }
+
     /// Opens the room at `index` of the level list.
     fn open_room(&mut self, stage: &mut DebugMenu, index: usize) {
         let (file_name, room) = &stage.all_rooms[index];
@@ -335,6 +350,14 @@ impl Editor {
                 self.player_mut().bb.y = self.room.get_center().1;
 
                 reload_rooms = true;
+            }
+
+            if ui
+                .button("Play")
+                .on_hover_text("Play this room as a game, from the test player's position")
+                .clicked()
+            {
+                stage.play_request = Some(self.room_play());
             }
         });
 

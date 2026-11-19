@@ -130,6 +130,9 @@ pub struct Game {
     pub floor: u32,
     /// How the maps of the next floors are made.
     map_setup: MapSetup,
+    /// Where the player started on the first floor. A later floor without a
+    /// start door (a single room played from the editor) starts here too.
+    start_pos: (f32, f32),
     random_items: bool,
     /// Ticks since the player died (0 while alive).
     death_ticks: u32,
@@ -329,6 +332,7 @@ impl Game {
             coins: 0,
             floor,
             map_setup,
+            start_pos: pos,
             random_items: builder.random_items,
             death_ticks: 0,
             buffered_jump: false,
@@ -383,7 +387,7 @@ impl Game {
         let (enemies, items) = Self::populate(&self.map, self.random_items, &mut self.rng);
         self.enemies = enemies;
         self.items = items;
-        let (x, y) = self.map.player_start_pos();
+        let (x, y) = self.map.start_door_pos().unwrap_or(self.start_pos);
         self.player.enter_floor_at(x, y);
         self.cur_room_index = None;
         self.prev_room_index = None;

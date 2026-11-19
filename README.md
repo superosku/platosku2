@@ -36,6 +36,8 @@ This is my platformer game (prototype) written in rust.
  * Map
    * [x] Map editor
      * [x] Tool palette (tiles, enemies, doors) and a sortable level table (start/exit door, door sides and enemy type columns)
+     * [x] Play the edited room as a real game (Play; R restarts, Edit goes back to the editor)
+     * [ ] Place items in the editor (played rooms have no random items)
    * [x] Door between rooms
    * [x] Floors: an exit room (added last, a dead end) with an exit door; Up in front of it goes to the next floor
    * [ ] Walking-into-the-door animation for the exit

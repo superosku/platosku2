@@ -1,3 +1,4 @@
+use super::play::RoomPlay;
 use crate::state::GameState;
 use crate::state::map_like::{DoorDir, ObjectTemplateType, Room};
 use egui::Ui;
@@ -87,6 +88,9 @@ pub struct DebugMenu {
     pub is_game: bool,
     pub zoom_show_full: bool,
     pub show_dark: bool,
+    /// Set by the editor's Play button; `Stage` takes it and starts playing
+    /// the room.
+    pub play_request: Option<RoomPlay>,
 }
 
 impl DebugMenu {
@@ -109,6 +113,7 @@ impl DebugMenu {
             is_game: true,
             zoom_show_full: true,
             show_dark: true,
+            play_request: None,
         }
     }
 
