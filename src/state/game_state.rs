@@ -91,6 +91,16 @@ impl Editor {
         }
     }
 
+    /// Opens `room` for editing: the base selected, the test player in the
+    /// room's center.
+    pub fn load_room(&mut self, room: Room) {
+        self.room = room;
+        self.select_variant(None);
+        let (x, y) = self.room.get_center();
+        self.player.bb.x = x;
+        self.player.bb.y = y;
+    }
+
     /// The object with an open menu, on the ticks it's drawn highlighted.
     pub fn blinking_object(&self) -> Option<ObjectMenu> {
         let menu = self.object_menu?;
@@ -278,8 +288,9 @@ pub struct GameBuilder {
     player_pos: Option<(f32, f32)>,
     /// Items placed on the first floor: (type, center x, center y).
     items: Vec<(ItemType, f32, f32)>,
-    /// What the player starts carrying (a crate, unless set).
-    carried_item: Option<ItemType>,
+    /// What the player starts carrying: `None` (unset) a crate,
+    /// `Some(None)` nothing.
+    carried_item: Option<Option<ItemType>>,
 }
 
 impl GameBuilder {
@@ -314,7 +325,13 @@ impl GameBuilder {
     /// The item the player starts with (normally a crate), e.g. a stone to
     /// throw in a test.
     pub fn carried_item(mut self, item_type: ItemType) -> Self {
-        self.carried_item = Some(item_type);
+        self.carried_item = Some(Some(item_type));
+        self
+    }
+
+    /// The player starts carrying nothing.
+    pub fn empty_handed(mut self) -> Self {
+        self.carried_item = Some(None);
         self
     }
 
@@ -364,8 +381,10 @@ impl Game {
         let map = Self::make_map(&map_setup, floor, &mut rng);
         let pos = builder.player_pos.unwrap_or_else(|| map.player_start_pos());
         let mut player = Player::new(pos.0, pos.1);
-        if let Some(item_type) = builder.carried_item {
-            player.set_item(Item::new(0.0, 0.0, item_type));
+        match builder.carried_item {
+            Some(Some(item_type)) => player.set_item(Item::new(0.0, 0.0, item_type)),
+            Some(None) => player.clear_item(),
+            None => {}
         }
         let (enemies, mut items) = map.spawn_objects(&mut rng);
         for &(item_type, x, y) in &builder.items {

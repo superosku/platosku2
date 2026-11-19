@@ -114,7 +114,9 @@ const ITEM_FLYING_MIN_VX: f32 = 0.05;
 /// long, so one swing or one collision knocks only once.
 const ITEM_KNOCK_COOLDOWN_TICKS: u32 = 12;
 /// A hard item (stone, crate) falling at least this fast (tiles/tick) hurts
-/// the player it lands on. Flying sideways it hurts at `ITEM_FLYING_MIN_VX`.
+/// the player it lands on: a drop of about 1-1.2 tiles onto the head (its
+/// center must still be above the hurtbox's middle). Flying sideways it hurts
+/// at `ITEM_FLYING_MIN_VX`.
 pub const ITEM_HURT_MIN_FALL_VY: f32 = 0.15;
 
 pub struct Item {

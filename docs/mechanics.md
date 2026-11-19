@@ -1,0 +1,331 @@
+# Game mechanics in detail
+
+`CLAUDE.md` says where things are; this file says how they behave and why. Read the section for
+the system you're changing.
+
+**Numbers:** the constants in the code (and their doc comments) are the source of truth. This
+file names constants instead of copying their values. Measured outcomes ("flies about 5 tiles")
+are what was measured when a feature was written; re-measure before relying on them.
+
+## Run structure
+
+- **Floors:** a run is a series of floors in one `Game` (`Game::floor`, from 1, endless for now).
+  Holding **Up** while standing in front of the exit door (`OverlayTile::ExitDoor`, on the
+  ground, `PlayerState::Normal`) calls `Game::next_floor()` at the start of the tick: a new map,
+  enemies and items from the same `GameRng` (so runs stay deterministic). The player keeps
+  health, coins and the carried item (`Player::enter_floor_at`); room tracking and the minimap
+  reset. `FloorConfig::for_floor(n)` (`state/floor.rs`) sets the room count (it grows per floor
+  up to a cap). With `SingleRoom`, the next floor is the same room again. A floor without a
+  start door starts the player where the first floor did (`Game::start_pos`, e.g. the
+  `player_pos` of a room played from the editor).
+- **Game over:** `GAME_OVER_DELAY_TICKS` after the player dies, `GameState::is_game_over()` turns
+  true and the HUD fades in the game over screen (floor, coins and the run's seed, `Game::seed`,
+  in small grey text, so a run can be replayed with `Game::new_with_seed`). `Stage` (`main.rs`)
+  then starts a new run with `Game::new()` when jump (Z) is pressed (when playing a room from the
+  editor: that room again). The restart is outside the game logic, so `Sim` never sees it.
+- **Objects:** there are no random items. Every enemy and item comes from the rooms' object
+  templates (see Rooms).
+
+## Player
+
+- `PlayerState` (`player.rs`): `Normal`, `Swinging`, `Hanging`, `OnLadder`, `Dead`. Coyote time
+  (`safe_edge_frames`), variable jump hold (`max_jump_frames`), ledge hang, ladders and
+  drop-through platforms (down+jump). A swing lasts `SWING_TICKS` and sweeps half a circle from
+  behind the player, over the head, to forward.
+- **Damage boxes (forgiving):** contact damage needs `Enemy::damage_box()` (the bb minus
+  `ENEMY_DAMAGE_INSET` per side) to overlap `Player::hurtbox()` (minus `PLAYER_HURTBOX_INSET`),
+  so a few pixels of real overlap; projectiles also use the hurtbox. Stomps, the swing and item
+  pickups use the full boxes, so they stay generous.
+- **Getting hurt:** `Player::got_hit` sets `ticks_since_hurt` (advanced by `Game` each tick).
+  `Game::camera_shake()` gives a fading, alternating offset for `SHAKE_TICKS`, which
+  `update_camera` puts in `Camera::shake` (world pixels added to the view only). The HUD heart
+  pops on the hurt tick. The player is **not** knocked back (tried in f685c4e, removed after
+  play-testing: it felt bad).
+- **Held item and dropping:** the carried item is drawn in front of the player
+  (`Player::held_item_pos`, mirrored when they turn): its back edge (nearest the player)
+  `HELD_ITEM_BACK_PX` behind the player's front edge, the same for every item, so wider items
+  stick out further; its bottom `HELD_ITEM_BOTTOM_PX` below the player's top, the same line for
+  every item, a little lower while crouching. Facing a wall it overlaps the wall a few pixels
+  (drawing only). A drop (Down + X on the ground, `Player::drop_position`) starts exactly there,
+  so it doesn't jump (at a wall it steps back out of the wall `DROP_STEP` at a time; no ceiling
+  check is needed, since standing on a tile edge leaves room above the player), with a little
+  push forward, `DROP_FORWARD_VX` (no air friction, and landing zeroes it, so it only moves while
+  falling to the floor; no sound). Measured: crouched first, every item lands about 2 px ahead
+  of where it was held; at a ledge every item goes over once the player's front edge is 1 px out
+  over it, the same both ways. Throws still start from their own spot (centered near the
+  player's top left, whichever way they face), so a thrown item jumps a few pixels. Tests that
+  need the crate behind the player's middle use `drop_and_step_onto_it`
+  (`tests/gameplay/common.rs`); `swing_at_slime` (`combat.rs`) drops it facing away.
+
+## Combat feedback
+
+- **Hit feedback** (`enemies/common.rs`): every enemy carries a `HitFeedback` (tick counters;
+  `Enemy::feedback/feedback_mut/bb_mut`), started by `react_to_hit`. On a swing hit, the player
+  and the enemy freeze for `HITSTOP_TICKS` (**per entity**, so it would work in multiplayer);
+  the player's jump and swing presses meanwhile are buffered in `Game` and applied when it ends,
+  and the player can't be hurt while frozen. The enemy flashes white for `HIT_FLASH_TICKS` and is
+  knocked away from the player (`KNOCKBACK_*`: physics only, its AI is skipped; not burrowers,
+  `can_be_knocked_back`). Stomps give hitstop and flash, thrown items all three. A dead enemy is
+  removed on the tick it dies, bursting into particles (no flash delay).
+- **Sprite flash:** `Sprite::flash` (0..1) makes a sprite white; `DrawList::flash_since(start,
+  f)` flashes everything an entity drew. The renderer passes it as vertex RGB above 1, which the
+  sprite shader mixes towards white (values up to 1 multiply as before).
+- **Particles** (`state/particles.rs`): single-pixel squares with gravity that bounce off tiles
+  and disappear all at once (no alpha fade: pixel art). Kept few and low (play-testing said more
+  looked like fireworks). `Game::particles` updates them every tick and `draw_world` draws them
+  after the enemies. They have **their own RNG** (game seed ^ `PARTICLE_SEED_SALT`), so cosmetic
+  particles never change the game's random numbers. Entities return an `Effect` (`WoodChips`,
+  `LandingDust`, `Dirt`, `Burst`) in their result enum and `Game` emits it. Uses: a broken
+  crate, landing faster than `LANDING_DUST_MIN_VY` (a fall of 3+ tiles; a full jump stays below
+  it), a burrower digging underground or coming up (every `DIRT_EVERY_TICKS`; not going back
+  down its hole), and a burst in `Enemy::particle_colors()` when an enemy dies. Colors come from
+  the sprites.
+
+## Items (`state/item.rs`)
+
+- `Item` + `ItemType` (Coin, SmallStone, LargeStone, Box (the crate), GreenProjectile, the
+  burrower's attack).
+- **Weights:** `ItemType::mass()` and `push_factor()` (light items fly further, heavy ones knock
+  harder). The push factor scales the throw speed and the swing knock; `inherit_factor()` is how
+  much of the player's own velocity a thrown item gets (all throws, also down), so running or
+  jumping adds little to a large stone. Measured: a small stone flies about 5 tiles, a crate 3.7
+  and a large stone 1.9 (holding Up: 12 / 8.4 / 3.2).
+- **Knockback:** the swing knocks stones (`Item::knocked_by_swing`; boxes break, coins are left
+  alone) away from the player at `ITEM_SWING_KNOCK_VX` times the push factor, with a small hop.
+  An item flying sideways (`is_flying`, e.g. thrown) knocks the items it overlaps (`hit_other`):
+  a 1D collision with the two masses and `ITEM_RESTITUTION`, so a large stone sends a small one
+  off and keeps going, and a small stone barely moves a large one and nearly stops.
+  `knock_cooldown` makes one swing or collision knock only once.
+- **Crates broken by items:** an item flying sideways or falling faster than
+  `CRATE_BREAK_MIN_FALL_VY` (a fall of about 1.7 tiles) breaks a crate it overlaps
+  (`breaks_crates`, `hit_other`); a thrown crate breaks too. The crate is marked
+  (`broken_towards`) and breaks at the start of its update in `Game::update` (`break_if_hit`, the
+  same `break_open` as a swing: coins fly the way the item was going). The hitting item loses the
+  speed a collision with the crate would take.
+- **Crate coins:** a crate breaks into a few coins that fly away from the player (the way they
+  face, `handle_being_swung(dir, ..)`), mostly sideways, with a small hop (`COIN_POP_VY`,
+  `COIN_POP_FORWARD_VX`); the first can be collected after `SPAWNED_COIN_PICKUP_DELAY` ticks and
+  each further one `SPAWNED_COIN_PICKUP_STAGGER` ticks later, so they're collected one by one.
+- **Items hurting the player** (`Item::hurts`, `bounce_off_player`): a stone or crate hurts the
+  player (1 damage, through the hurtbox) when it falls onto them faster than
+  `ITEM_HURT_MIN_FALL_VY` (its center still above the hurtbox's middle; about a 1-tile drop onto
+  the head) or flies sideways towards them faster than `ITEM_FLYING_MIN_VX`. Coins never do (the
+  burrower's projectile hurts through `handle_player_touch`). An item that starts moving while
+  touching the player can't hurt them until it has stopped touching them once
+  (`clear_of_player`): a thrown or dropped item (`leave_thrower`) and an item knocked by a swing
+  or another item (`Item::knock`; `Game` then calls `update_clear_of` at once, so an item knocked
+  while not touching the player can hurt right away). So throws never hit the thrower right
+  away, but one that comes back down (e.g. off a wall and ceiling) does. A thrown item also
+  doesn't hit other items until it has left the thrower: otherwise a stone thrown up while
+  standing on a large stone hit it at once, lost its sideways speed and fell straight back on
+  the thrower's head. The item bounces off the player; a crate also breaks open.
+
+## Enemies
+
+- **Ceiling bat** (`enemies/ceiling_bat.rs`, ASCII `c`): first flies straight up to the ceiling,
+  which becomes its home, and hangs there asleep. When the player's center is below it, within
+  `WAKE_RANGE_X` sideways and `WAKE_RANGE_Y` down, with a clear line of sight (no solid tiles in
+  between), it shivers for `SHIVER_TICKS` (the tell: eyes open and a 1 px jitter), then swoops in
+  a parabola: lowest at the player's position when it **started shivering** (at least
+  `SWOOP_MIN_DX` sideways), after `SWOOP_HALF_TICKS`, back up at the same height on the other
+  side. Any collision ends the swoop. It then flies home at `RETURN_SPEED` and rests for
+  `REST_TICKS` before it can wake again. A player who keeps walking gets away; one who stands
+  still gets hit. A swing or stomp sends it home; a **thrown item** makes it swoop at the player
+  at once (`Provoked`: after the hit's knockback, no tell, no range or sight check; long swoops
+  are slowed to `SWOOP_MAX_VX`). Contact damage also while hanging.
+- The other enemies and their ideas for the rework: `docs/handoff/enemy-rework.md`.
+
+## Spikes (`state/spikes.rs`)
+
+`OverlayTile::Spikes` on an Empty tile, usually a one-tile pit in the floor (`rooms/r_015.json`
+is a test room with 1-, 2- and 3-wide pits, a ladder into a pit and two slimes; it is disabled
+for map generation because its width made a quarter of the maps wider than 2:1, so try it with
+Play in the editor). Not solid; items just rest in the pit. The deadly part is the tile's lower
+half (`spike_box`, tips `SPIKE_TOP` below the tile top, art in `assets/sprites/spikes.aseprite`).
+
+**The rule is one function, `lands_on_spikes(map, before, after)`:** the creature was falling
+going into the tick (`before.vy > 0`, the speed before this tick's physics, which zeroes `vy` on
+landing), its feet went down into a spike box during the tick (from above the box's bottom to
+below the tips, so a terminal-velocity fall can't skip them), and its box overlaps the spike tile
+sideways by more than `SPIKE_SIDE_MARGIN`. So standing, walking, crouching in spikes and jumping
+up are safe; landing from a jump or fall kills (also a straight-up jump in a pit that comes back
+down).
+
+`Game::update` checks the player after its update (not while `OnLadder` or dead:
+`Player::can_fall_onto_spikes`, so climbing down a ladder into spikes is safe, jumping or falling
+off one isn't) and kills it with `Player::kill` (through immunity; the usual death and game
+over). Each updated enemy is checked the same way (its bb before and after its update or
+knockback) and dies with `Enemy::kill`; walking enemies (worm) on spikes live, jumping slimes,
+diving bats and anything knocked or crawling into a pit die. Burrowers never move with a
+velocity (they teleport), so spikes can't kill them; they don't surface on spike tiles.
+
+## Rooms (`state/map_like/`)
+
+- **Object templates** (`map_like/common.rs`) are the enemies and items placed in a room
+  (`ObjectTemplateType`: Bat .. CeilingBat, then Crate, SmallStone, LargeStone, Coin; new
+  variants go at the end), with `(x, y)` the top-left of the bounding box and a `chance` (0..=1;
+  missing in JSON means 1, and 1 isn't written). When a map is made, `GameMap::spawn_objects`
+  goes through the rooms and their templates in order: `ObjectTemplate::roll` rolls the chance
+  with the game RNG, **except at 100 %, which takes no roll** (so rooms without chances give the
+  same games as before chances existed), and `spawn` gives a `Spawn::Enemy` or `Spawn::Item`.
+- **Disabled rooms** are skipped by the map generator; the checkbox in the editor's level list
+  toggles the flag (it saves only the flag to that room's file, never the edited room).
+- **Variants** (`map_like/variant.rs`): `Room::variants: Vec<RoomVariant>` (JSON `"variants"`,
+  left out when empty). A variant is a tile grid with its own `x, y, w, h` (in the room file's
+  coordinates, like the room's `x, y` and its objects; it can reach outside the room) of
+  `Option<BaseTile>` / `Option<OverlayTile>` (`null` = no change), plus added
+  `doors: Vec<VariantDoor>` (world tile coordinates) and added `object_templates`.
+  `Room::resolve(Some(i))` makes the plain room of variant `i` (`None`: the base without
+  variants):
+  - a painted base tile replaces the base tile **and its overlay** (with the variant's overlay
+    there, or none), so Stone over a ladder clears the ladder; an overlay alone replaces just the
+    overlay (`"None"` removes it); `Empty` clears, `NotPartOfRoom` cuts out (no overlay).
+  - The bounds are the base and variant grids together, shrunk to the room's tiles
+    (`resize_shrink`), so a variant can grow or shrink a room.
+  - Doors: the base's, except where the variant paints a base tile or has its own door, plus the
+    variant's; doors outside the resolved room are dropped.
+  - Objects: the base's, then the variant's (a variant can't remove any).
+  - `Room::set_pos` moves the variants too. Example: `r_005.json` has one variant (a platform
+    with a wood block and a 50 % crate on it).
+
+  The format (`doors` and `object_templates` may be left out):
+  ```json
+  "variants": [{ "x": 0, "y": 2, "w": 5, "h": 1,
+    "base": [null, null, "Wood", null, null],
+    "overlay": ["Platform", "Platform", null, "Platform", "Platform"],
+    "doors": [{ "x": 2, "y": 4, "dir": "Down" }],
+    "object_templates": [{ "x": 2.25, "y": 1.375, "object_type": "Crate", "chance": 0.5 }] }]
+  ```
+
+## Map generation (`state/map_like/game_map.rs`)
+
+`GameMap::new_random(&rooms, rng, room_count)` ignores disabled rooms, starts from the **first**
+room that has a StartDoor, then attaches rooms without a start or exit door, door to door, until
+there are `room_count - 1`. Then it attaches one **exit room** (a room with an ExitDoor, e.g.
+`r_011.json`) **last**, and not to the start room, so it is a dead end with nothing behind it
+(the future boss room).
+
+- **Uniform choice:** each attempt (`try_attach_room`) picks the room to add **uniformly at
+  random** (so no room or kind of room is favoured). Whenever a room is picked (the start room
+  too), `Room::choose_version` picks one of its versions (base or a variant) **uniformly** and
+  resolves it, so a room with many variants isn't picked more often; a room without variants
+  takes no random number. Rooms are classified (start, exit, normal) **by their base**; the
+  content test `variants_keep_the_start_and_exit_doors_of_their_room` makes every variant keep
+  them. Rooms on a `GameMap` have no variants.
+- **Compact placement:** all valid placements of the chosen version are listed
+  (`placements_for`: a not yet used door of a placed room, an opposite door of the new room, no
+  overlap; rooms may share identical wall tiles) and scored with
+  `placement_cost(old_size, new_size)` on the map's bounding box: the relative area growth (a
+  room inside the bounding box costs 0) plus `ASPECT_PENALTY` per unit of aspect ratio beyond
+  `ASPECT_LIMIT` (inside 1:2..2:1 only the area counts). It picks randomly among the placements
+  within `PLACEMENT_COST_TOLERANCE` of the cheapest, for variety. The exit room is placed the
+  same way.
+- **Stopping:** a room with no valid placement is a failed attempt; when every candidate has
+  failed since the last added room, the generator stops early (else `MAX_ATTACH_ATTEMPTS`). A
+  candidate counts as failed when the version drawn for it didn't fit, even if another version
+  would have.
+- **Measuring:** `cargo run --example map_stats` prints size, aspect, fill and room usage over
+  many seeds (`-- --show N` draws game seed N's map as ASCII); `tests/content.rs` checks that
+  rooms are used about equally and maps stay roughly square. Long rooms with doors only on
+  their short sides make maps wide (why r_015 is disabled).
+- Unused doors of a room stay walls. `GameMap::exit_pos()` finds the exit. The rooms are then
+  flattened into one tile grid (`rebuild_tile_cache`). `MapDoor` is a door between rooms, with
+  animation and temporary closing. Doors are currently **always open** (the `TODO: TEMP` in
+  `Game::update`).
+
+## Editor and room play (`src/debug_menu/`)
+
+- **Editor UI** (`debug_menu/editor.rs`): four tool rows (Tiles, Enemies, Items, Doors; clicking
+  an icon picks the tool; the Enemies row's Remove removes items too), the level table, then the
+  open room's Save / Del / New room / Play. The editor's own test player only moves around the
+  room (no enemies, items or damage); Play runs the room as a real game.
+- **Autosave** (`GameStateDebugMenu::autosave`): opening another room from the level table, New
+  room, Play, switching to Game and closing the window (`Stage::quit_requested_event`, also while
+  playing a room) save the open room to its file, shrunk like Save, but only if it changed
+  (`Room::save_json_if_changed` compares the rooms, not the text, so files in an older format
+  aren't rewritten; it prints `Autosaved r_NNN`). The editor keeps its own unshrunk copy. Del
+  doesn't save the deleted room. There is no way to throw edits away yet (a Revert is a README
+  TODO).
+- **Combined tiles** (`tile_paint`): the Ladder tool over a platform or spikes (or Platform /
+  Spikes over a ladder) paints a `LadderPlatform` / `LadderSpikes`; painting repeats on every
+  mouse move while the button is held, so painting a combined tile with either of its tools
+  keeps it (to undo one, Clear it first).
+- **Level table** (`egui_extras::TableBuilder`): one column each for the start and exit door and
+  every enemy type, plus a "Doors" column (a 16 px square with a small arrow on each side that
+  has a room-to-room door; sorts by how many sides), so similar rooms line up; clicking a column
+  header sorts by it (again: reversed); only the sorted column shows an arrow, drawn over the
+  header so column widths never change. `DebugMenu` tracks the open room by file name
+  (`current_room_file`), so sorting doesn't change it. Rooms with variants show "(+N)".
+- **Right-clicking** a placed enemy or item opens its menu (`Editor::object_menu`, an egui window
+  at the click: a Chance slider 0-100 % and Delete; the object blinks white meanwhile). A left
+  click in the room or the window's X closes it; the right button never paints tiles
+  (`main.rs`). Objects below 100 % are drawn half transparent.
+- **Variants:** the room controls have a version selector (Base, V1, V2 ...;
+  `Editor::select_variant`) with New variant, Duplicate and Delete variant. With a variant
+  selected, `Editor::map()` is the resolved room (`Editor::view`, rebuilt by `edit_variant`), so
+  the tile mesh and the test player use it; `draw_world` dims every tile the variant doesn't
+  paint with a translucent black rect (over the base's overlay sprites, under the objects), draws
+  the base's doors and objects faded (base doors the variant removes are hidden) and the
+  variant's on top. Tile tools paint into the variant (both the base tile and the overlay, so
+  painting replaces the tile completely), the Erase tool (first in the Tiles row, variants only)
+  sets a cell back to "no change", and placing or removing objects and doors works on the
+  variant's (base doors are removed by painting a tile over them). The right-click menu finds
+  the variant's objects first, then the base's (`ObjectMenu::in_variant`).
+- **Playing a room:** Play puts a `RoomPlay` (`debug_menu/play.rs`: the selected version as it
+  is now, unsaved edits included, the test player's position and a new random seed, printed as
+  `Playing the room, seed: N`; `RoomPlay::with_seed` replays a run) in
+  `DebugMenu::play_request`. `Stage` takes it, builds the game (`RoomPlay::build_game`: a
+  `SingleRoom` game with all the rules) and keeps the `Editor` in `Stage::playing` meanwhile.
+  The Debug window then shows only **Edit** (back to the same editor, room and
+  `current_room_file` unchanged) and **Restart (R)**. R and Z after game over restart with a
+  **new seed** (`RoomPlay::rerolled`), so every start rolls the objects' chances again.
+
+## Rendering details
+
+- **Tile cache:** all tile layers (`TileLayer`: background, not-part-of-room, stone, wood) go into
+  one dual-grid mesh (`render/tiles.rs`: `TileMesh::push_layer`, `DUAL_GRID_UV_TABLE`), which
+  covers the visible area plus `CACHE_MARGIN` cells and is rebuilt only when the camera leaves
+  that area or `MapLike::tile_revision()` changes.
+- **Shaders** (`render/shaders.rs`): **sprite** (texture times vertex color; also rectangles and
+  the HUD) and **tile** (magenta pixels in `tilemap16.png` show a repeating 64x64 region of
+  `tile_backgrounds.png`, anchored to the world). The atlas has no magenta pixels.
+- **Batching:** `QuadBatch` (`render/batch.rs`) collects quads with per-vertex color and splits
+  them into texture segments (one draw call per texture change). Colored rectangles use a 1x1
+  white texture. `GpuMesh` grows (and frees) its buffers as needed; each buffer is uploaded at
+  most once per frame.
+- The "dark" overlay hides rooms other than the current one and animates during room
+  transitions (`DrawableGameState::dark_tiles`). It is rebuilt every frame.
+- **Minimap** (`minimap.rs`): built as a CPU pixel image and uploaded only when the room changes
+  (`Renderer::set_minimap_image`). `minimap_cell` classifies each tile of a visited room (stone or
+  wood wall, or open space with a door, ladder, platform, start door or spikes; current room or
+  not), and `paint_cells` draws a `CELL`-sized cell per tile from `assets/minimap_tiles.png`.
+  Walls get an edge (grass on top) on each side facing open space. **Unexplored doors**
+  (`unexplored_doors`: a visited room on one side, an unvisited one on the other) get a red arrow
+  on a separate marker layer (`paint_markers`) in the hidden tile just behind the door, pointing
+  into the unvisited room (one tileset cell; `Tileset::paint_turned` mirrors or rotates it). The
+  big map leaves a `BIG_MAP_MARGIN` so the arrows fit. The markers are static on the corner map
+  and pulse on the big map (`marker_pulse`, timed by the presentation-only `Game::ticks`). The
+  big map snaps to a whole number of screen pixels per minimap pixel and the corner view is 1:1,
+  so the pixel art stays crisp.
+- **HUD:** `Renderer::draw_hud_text` uses the `font` sprite (3x5 glyphs with a 1 px outline in
+  5x7 frames: frames 0-9 are digits, 10-35 are A-Z; other characters are spaces).
+  `draw_hud_sprite` draws any atlas frame. `Renderer::draw_counter` draws a 5x5 icon (`heart`,
+  `coin`) plus a number in a row of the top left corner. HUD art is drawn at `HUD_SCALE` screen
+  pixels per art pixel. The coin counter pops on the tick a coin is collected
+  (`COUNTER_POP_TICKS`, `Game::ticks_since_coin()`).
+
+## Sound details (`sound_handler.rs`)
+
+- `SoundPlayer`: `play(sound)` and `play_note(sound, note)` (the `note`-th note of a rising major
+  scale, up to one octave; for streaks). `RecordingSound` (tests): `played()` returns the
+  requested sounds in order, `requests()` includes the notes, `Sim::notes(sound)` lists them.
+- The `define_sounds!` macro maps the `Sound` enum to `assets/sounds/src/<name>.wav`. At startup,
+  `SoundHandler` decodes them (`hound`) and **resamples** each into pitch variants in memory (a
+  higher pitch is also shorter, like tape speed). `play()` picks a random variant at a random
+  volume; per-sound ranges and which sounds get scale notes are in `Sound::variation`. A file
+  that fails to load prints `Sound not loaded: ...` and that sound is silent.
+- **Same-tick stagger:** the same sound requested again in a tick is delayed a few ticks per
+  repeat (`Stagger`). `Stage` calls `SoundHandler::end_tick()` after every tick.
+- **Coin streak:** coins don't play their own sound; `Game` counts a `CoinStreak` and calls
+  `play_note(CollectCoin, n)`. A coin within `COIN_STREAK_TICKS` of the previous one plays the
+  next note; otherwise it starts again at 0.
