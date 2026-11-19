@@ -167,4 +167,7 @@ pub trait GameStateDebugMenu: GameState {
     fn close_object_menu(&mut self) -> bool {
         false
     }
+    /// The editor saves the open room if it has changed (before leaving it,
+    /// on Play and on quit). Nothing for the game.
+    fn autosave(&mut self, _stage: &mut DebugMenu) {}
 }

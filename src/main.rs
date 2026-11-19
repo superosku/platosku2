@@ -199,6 +199,7 @@ impl EventHandler for Stage {
                             });
                         if previous_selection != self.debug_menu.is_game {
                             if self.debug_menu.is_game {
+                                self.state.autosave(&mut self.debug_menu);
                                 self.state = Box::new(Game::new());
                             } else {
                                 let mut editor = Editor::new();
@@ -231,6 +232,15 @@ impl EventHandler for Stage {
         self.egui_mq.draw(&mut *self.renderer.ctx);
 
         self.renderer.ctx.commit_frame();
+    }
+
+    /// Closing the window saves the room open in the editor (also while
+    /// playing it).
+    fn quit_requested_event(&mut self) {
+        match &mut self.playing {
+            Some(playing) => playing.editor.autosave(&mut self.debug_menu),
+            None => self.state.autosave(&mut self.debug_menu),
+        }
     }
 
     fn resize_event(&mut self, width: f32, height: f32) {

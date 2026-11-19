@@ -222,6 +222,24 @@ impl Room {
         fs::write(path, s).unwrap();
     }
 
+    /// Saves the room like `save_json`, but only if the file doesn't already
+    /// hold this room (so unchanged rooms are never rewritten). The rooms are
+    /// compared, not the text, so a file in an older format (other field
+    /// order, missing defaults) counts as unchanged. Returns whether it wrote
+    /// the file.
+    pub fn save_json_if_changed(&self, path: impl AsRef<Path>) -> io::Result<bool> {
+        let s = serde_json::to_string_pretty(self).map_err(io::Error::other)?;
+        let unchanged = Room::load_json(&path)
+            .ok()
+            .and_then(|old| serde_json::to_string_pretty(&old).ok())
+            .is_some_and(|old| old == s);
+        if unchanged {
+            return Ok(false);
+        }
+        fs::write(path, s)?;
+        Ok(true)
+    }
+
     pub fn load_json(path: impl AsRef<Path>) -> io::Result<Self> {
         let s = fs::read_to_string(path)?;
         let room =
@@ -619,6 +637,40 @@ fn next_room_file_name<'a>(names: impl Iterator<Item = &'a str>) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn save_json_if_changed_writes_only_changes() {
+        use super::{BaseTile, Room};
+        let dir = std::env::temp_dir().join(format!("platosku_room_save_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("r_001.json");
+        let _ = std::fs::remove_file(&path);
+
+        let mut room = Room::new_boxed(0, 0, 5, 5);
+        // A missing file is written
+        assert!(room.save_json_if_changed(&path).unwrap());
+        // The same room again: nothing to write
+        assert!(!room.save_json_if_changed(&path).unwrap());
+        // A changed room is written, and loads back as it was saved
+        room.set_base_absolute(2, 2, BaseTile::Stone);
+        assert!(room.save_json_if_changed(&path).unwrap());
+        assert!(!room.save_json_if_changed(&path).unwrap());
+        let loaded = Room::load_json(&path).unwrap();
+        assert!(!loaded.save_json_if_changed(&path).unwrap());
+        // An older format of the same room (other field order, no `disabled`)
+        // counts as unchanged and isn't rewritten
+        let json: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        let mut fields = json.as_object().unwrap().clone();
+        fields.remove("disabled");
+        let reordered: serde_json::Map<_, _> = fields.into_iter().rev().collect();
+        let older = serde_json::to_string(&reordered).unwrap();
+        std::fs::write(&path, &older).unwrap();
+        assert!(!loaded.save_json_if_changed(&path).unwrap());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), older);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn next_room_file_name_follows_the_highest_number() {
         use super::next_room_file_name;
