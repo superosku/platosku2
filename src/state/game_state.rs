@@ -593,7 +593,11 @@ impl GameState for Game {
                         let (left, right) = self.items.split_at_mut(i);
                         (&mut right[0], &mut left[j])
                     };
-                    a.hit_other(b);
+                    if a.hit_other(b) {
+                        // A knocked item can't hurt the player if it started
+                        // moving inside them (see `Item::knock`).
+                        b.update_clear_of(&self.player.bb);
+                    }
                 }
             }
         }
@@ -672,7 +676,9 @@ impl GameState for Game {
                     let dx = item.bb().center().x - self.player.bb.get_center().x;
                     let dir = if dx < 0.0 { -1.0 } else { 1.0 };
                     let vx = dir * ITEM_SWING_KNOCK_VX * item.item_type().push_factor();
-                    item.knock(vx, ITEM_KNOCK_VY);
+                    if item.knock(vx, ITEM_KNOCK_VY) {
+                        item.update_clear_of(&self.player.bb);
+                    }
                 }
             }
 

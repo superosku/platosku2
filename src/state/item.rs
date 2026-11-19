@@ -116,8 +116,10 @@ pub struct Item {
     /// A crate hit hard by another item: it breaks open on its next update,
     /// with the coins flying this way.
     broken_towards: Option<Dir>,
-    /// False for an item the player just threw or dropped, until it has
-    /// stopped touching the player: it can't hurt the player before that.
+    /// False for an item the player just threw or dropped, or that was
+    /// knocked while touching the player, until it has stopped touching the
+    /// player: it can't hurt the player (or hit other items, if thrown)
+    /// before that.
     clear_of_player: bool,
 }
 
@@ -207,6 +209,10 @@ impl Item {
 
     /// Knocks the item to velocity `(vx, vy)`, unless it was knocked just
     /// before or can't be knocked (projectiles). Returns whether it was.
+    ///
+    /// A knocked item can't hurt the player until it has stopped touching
+    /// them, like a thrown one: the caller follows a knock with
+    /// `update_clear_of`, which clears it again at once if it isn't touching.
     pub fn knock(&mut self, vx: f32, vy: f32) -> bool {
         if self.knock_cooldown > 0 || self.item_type == ItemType::GreenProjectile {
             return false;
@@ -214,6 +220,7 @@ impl Item {
         self.bb.vx = vx;
         self.bb.vy = vy;
         self.knock_cooldown = ITEM_KNOCK_COOLDOWN_TICKS;
+        self.clear_of_player = false;
         true
     }
 
@@ -296,8 +303,13 @@ impl Item {
 
     /// This item, moving, hit `other`. A crate breaks (and a thrown crate
     /// breaks too); other items are knocked sideways, by weight. Returns
-    /// whether anything happened.
+    /// whether anything happened. An item that hasn't left its thrower yet
+    /// hits nothing: a collision inside the player (e.g. with a stone they
+    /// stand on) could stop a throw there and drop it back on their head.
     pub fn hit_other(&mut self, other: &mut Item) -> bool {
+        if !self.clear_of_player {
+            return false;
+        }
         if other.item_type == ItemType::Box && other.broken_towards.is_none() {
             if !self.breaks_crates() {
                 return false;
@@ -586,6 +598,53 @@ mod tests {
         };
         stone.update_clear_of(&far);
         assert!(stone.hurts(&target()), "has left the thrower once");
+    }
+
+    #[test]
+    fn an_item_knocked_while_touching_the_player_hurts_only_after_leaving_them() {
+        let far = BoundingBox {
+            x: 20.0,
+            ..target()
+        };
+        // Knocked inside the player, towards their center.
+        let mut stone = item(ItemType::LargeStone, 9.8, 10.0, 0.0, 0.0);
+        assert!(stone.knock(0.2, 0.0));
+        stone.update_clear_of(&target());
+        assert!(!stone.hurts(&target()), "started moving inside the player");
+        stone.update_clear_of(&far);
+        assert!(stone.hurts(&target()), "has left the player once");
+
+        // Knocked while not touching the player: it can hurt at once.
+        let mut stone = item(ItemType::LargeStone, 9.0, 10.0, 0.0, 0.0);
+        assert!(stone.knock(0.2, 0.0));
+        stone.update_clear_of(&target());
+        assert!(
+            stone.hurts(&target()),
+            "started moving away from the player"
+        );
+    }
+
+    #[test]
+    fn a_thrown_item_hits_other_items_only_after_leaving_the_thrower() {
+        for other_type in [ItemType::LargeStone, ItemType::Box] {
+            let mut stone = item(ItemType::SmallStone, 10.0, 10.0, 0.2, -0.2);
+            let mut other = item(other_type, 10.0, 10.0, 0.0, 0.0);
+            stone.leave_thrower();
+            assert!(!stone.hit_other(&mut other), "{other_type:?}: just thrown");
+            assert_eq!(
+                (stone.bb().vx, stone.bb().vy),
+                (0.2, -0.2),
+                "{other_type:?}"
+            );
+            assert_eq!(other.bb().vx, 0.0, "{other_type:?}");
+            assert!(other.broken_towards.is_none(), "{other_type:?}");
+            let far = BoundingBox {
+                x: 20.0,
+                ..target()
+            };
+            stone.update_clear_of(&far);
+            assert!(stone.hit_other(&mut other), "{other_type:?}: has left");
+        }
     }
 
     #[test]
