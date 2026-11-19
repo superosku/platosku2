@@ -47,7 +47,6 @@ fn builder(rows: &[String], x: f32, y: f32) -> GameBuilder {
     let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
     Game::builder()
         .single_room(Room::from_ascii(0, 0, &rows))
-        .random_items(false)
         .player_pos(x, y)
 }
 

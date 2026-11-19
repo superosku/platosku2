@@ -31,8 +31,7 @@ fn sim_with_player_at(rows: &[&str], x: f32, y: f32) -> Sim {
     Sim::from_builder(
         Game::builder()
             .single_room(Room::from_ascii(0, 0, rows))
-            .player_pos(x, y)
-            .random_items(false),
+            .player_pos(x, y),
     )
 }
 

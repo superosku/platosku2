@@ -1,6 +1,5 @@
 // Walk right, do a short and a long jump, then drop the box.
 seed 1
-items off
 map ascii
 ####################
 #..................#

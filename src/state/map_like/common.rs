@@ -1,8 +1,10 @@
 use crate::state::common::BoundingBox;
+use crate::state::draw::Sprite;
 use crate::state::enemies::{Bat, Burrower, CeilingBat, Enemy, Slime, Worm};
+use crate::state::item::{Item, ItemType};
 use crate::state::map_like::Room;
 use crate::state::update_ctx::GameRng;
-use rand::SeedableRng;
+use rand::{Rng, SeedableRng};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -130,6 +132,8 @@ pub struct RoomDoor {
     pub dir: DoorDir,
 }
 
+/// What a room's object template spawns: an enemy or an item. New
+/// variants go at the end (room files store the names, but keep the order).
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ObjectTemplateType {
     Bat = 0,
@@ -137,18 +141,64 @@ pub enum ObjectTemplateType {
     Worm = 2,
     Burrower = 3,
     CeilingBat = 4,
+    Crate = 5,
+    SmallStone = 6,
+    LargeStone = 7,
+    Coin = 8,
 }
 
+impl ObjectTemplateType {
+    /// The item this template places, or `None` for an enemy.
+    pub fn item_type(self) -> Option<ItemType> {
+        match self {
+            ObjectTemplateType::Crate => Some(ItemType::Box),
+            ObjectTemplateType::SmallStone => Some(ItemType::SmallStone),
+            ObjectTemplateType::LargeStone => Some(ItemType::LargeStone),
+            ObjectTemplateType::Coin => Some(ItemType::Coin),
+            _ => None,
+        }
+    }
+}
+
+/// What an object template spawns (see [`ObjectTemplate::spawn`]).
+pub enum Spawn {
+    Enemy(Box<dyn Enemy>),
+    Item(Item),
+}
+
+fn full_chance() -> f32 {
+    1.0
+}
+
+fn is_full_chance(chance: &f32) -> bool {
+    *chance >= 1.0
+}
+
+/// An enemy or item placed in a room (in the editor). `(x, y)` is the top-left
+/// of its bounding box, in world tiles.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ObjectTemplate {
     x: f32,
     y: f32,
     object_type: ObjectTemplateType,
+    /// How likely it is to appear in a game, 0..=1 (rolled once when the map
+    /// is made). Missing in room files means 1, and 1 isn't saved.
+    #[serde(default = "full_chance", skip_serializing_if = "is_full_chance")]
+    pub chance: f32,
 }
 
 impl ObjectTemplate {
     pub fn new(x: f32, y: f32, object_type: ObjectTemplateType) -> ObjectTemplate {
-        ObjectTemplate { x, y, object_type }
+        ObjectTemplate {
+            x,
+            y,
+            object_type,
+            chance: 1.0,
+        }
+    }
+
+    pub fn with_chance(self, chance: f32) -> ObjectTemplate {
+        ObjectTemplate { chance, ..self }
     }
 
     pub fn object_type(&self) -> ObjectTemplateType {
@@ -161,8 +211,20 @@ impl ObjectTemplate {
     }
 
     pub fn get_bb(&self) -> BoundingBox {
-        // Only used for drawing templates in the editor, so a throwaway RNG is fine.
-        *self.as_object(&mut GameRng::seed_from_u64(0)).bb()
+        // Only used in the editor, so a throwaway RNG is fine.
+        match self.spawn(&mut GameRng::seed_from_u64(0)) {
+            Spawn::Enemy(enemy) => *enemy.bb(),
+            Spawn::Item(item) => *item.bb(),
+        }
+    }
+
+    /// The template as the editor draws it.
+    pub fn sprite(&self) -> Sprite {
+        let bb = self.get_bb();
+        match self.object_type.item_type() {
+            Some(item_type) => Sprite::new(item_type.sprite_name(), 0, bb.x, bb.y, bb.w, bb.h),
+            None => Sprite::around(self.get_texture_index(), 0, &bb),
+        }
     }
 
     pub fn get_texture_index(&self) -> &'static str {
@@ -172,16 +234,107 @@ impl ObjectTemplate {
             ObjectTemplateType::Worm => "worm",
             ObjectTemplateType::Burrower => "burrower",
             ObjectTemplateType::CeilingBat => "ceiling_bat",
+            ObjectTemplateType::Crate => "box",
+            ObjectTemplateType::SmallStone => "small_stone",
+            ObjectTemplateType::LargeStone => "large_stone",
+            ObjectTemplateType::Coin => "coin",
         }
     }
 
-    pub fn as_object(&self, rng: &mut GameRng) -> Box<dyn Enemy> {
-        match self.object_type {
-            ObjectTemplateType::Bat => Box::new(Bat::new(self.x, self.y, rng)),
-            ObjectTemplateType::Slime => Box::new(Slime::new(self.x, self.y)),
-            ObjectTemplateType::Worm => Box::new(Worm::new(self.x, self.y)),
-            ObjectTemplateType::Burrower => Box::new(Burrower::new(self.x, self.y)),
-            ObjectTemplateType::CeilingBat => Box::new(CeilingBat::new(self.x, self.y)),
-        }
+    /// Rolls the template's chance: whether it appears in this game. A
+    /// template at 100 % doesn't use the random generator, so rooms without
+    /// chances make the same games as before chances existed.
+    pub fn roll(&self, rng: &mut GameRng) -> bool {
+        self.chance >= 1.0 || rng.random::<f32>() < self.chance
+    }
+
+    pub fn spawn(&self, rng: &mut GameRng) -> Spawn {
+        let (x, y) = (self.x, self.y);
+        let enemy: Box<dyn Enemy> = match self.object_type {
+            ObjectTemplateType::Bat => Box::new(Bat::new(x, y, rng)),
+            ObjectTemplateType::Slime => Box::new(Slime::new(x, y)),
+            ObjectTemplateType::Worm => Box::new(Worm::new(x, y)),
+            ObjectTemplateType::Burrower => Box::new(Burrower::new(x, y)),
+            ObjectTemplateType::CeilingBat => Box::new(CeilingBat::new(x, y)),
+            ObjectTemplateType::Crate
+            | ObjectTemplateType::SmallStone
+            | ObjectTemplateType::LargeStone
+            | ObjectTemplateType::Coin => {
+                let item_type = self.object_type.item_type().expect("an item template");
+                let (w, h) = item_type.size();
+                return Spawn::Item(Item::new(x + w / 2.0, y + h / 2.0, item_type));
+            }
+        };
+        Spawn::Enemy(enemy)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// How many of `runs` games (seeds 0..runs) spawn the template.
+    fn spawned_in(template: &ObjectTemplate, runs: u64) -> u64 {
+        (0..runs)
+            .filter(|&seed| template.roll(&mut GameRng::seed_from_u64(seed)))
+            .count() as u64
+    }
+
+    #[test]
+    fn the_chance_decides_how_often_an_object_spawns() {
+        let crate_at =
+            |chance| ObjectTemplate::new(1.0, 1.0, ObjectTemplateType::Crate).with_chance(chance);
+        assert_eq!(spawned_in(&crate_at(0.0), 1000), 0);
+        assert_eq!(spawned_in(&crate_at(1.0), 1000), 1000);
+        let half = spawned_in(&crate_at(0.5), 1000);
+        assert!((450..=550).contains(&half), "{half} of 1000 at 50 %");
+        let tenth = spawned_in(&crate_at(0.1), 1000);
+        assert!((70..=130).contains(&tenth), "{tenth} of 1000 at 10 %");
+    }
+
+    #[test]
+    fn a_full_chance_uses_no_random_numbers() {
+        // So rooms without chances make the same games as before.
+        let template = ObjectTemplate::new(1.0, 1.0, ObjectTemplateType::Slime);
+        let mut rng = GameRng::seed_from_u64(5);
+        assert!(template.roll(&mut rng));
+        assert_eq!(
+            rng.random::<u64>(),
+            GameRng::seed_from_u64(5).random::<u64>()
+        );
+    }
+
+    #[test]
+    fn a_template_without_a_chance_loads_at_100_percent() {
+        let json = r#"{"x": 2.0, "y": 3.0, "object_type": "Bat"}"#;
+        let template: ObjectTemplate = serde_json::from_str(json).unwrap();
+        assert_eq!(template.chance, 1.0);
+        // ... and a full chance isn't written, so saved rooms stay as they were
+        let saved = serde_json::to_string(&template).unwrap();
+        assert!(!saved.contains("chance"), "{saved}");
+    }
+
+    #[test]
+    fn the_chance_is_saved() {
+        let template = ObjectTemplate::new(2.0, 3.0, ObjectTemplateType::Coin).with_chance(0.25);
+        let saved = serde_json::to_string(&template).unwrap();
+        let loaded: ObjectTemplate = serde_json::from_str(&saved).unwrap();
+        assert_eq!(loaded.chance, 0.25);
+        assert_eq!(loaded.object_type(), ObjectTemplateType::Coin);
+    }
+
+    #[test]
+    fn an_item_template_spawns_an_item_with_its_top_left_at_the_template() {
+        let template = ObjectTemplate::new(2.0, 3.0, ObjectTemplateType::LargeStone);
+        let Spawn::Item(item) = template.spawn(&mut GameRng::seed_from_u64(0)) else {
+            panic!("a large stone should be an item");
+        };
+        assert_eq!(item.item_type(), ItemType::LargeStone);
+        assert_eq!((item.bb().x, item.bb().y), (2.0, 3.0));
+        let enemy = ObjectTemplate::new(2.0, 3.0, ObjectTemplateType::Worm);
+        assert!(matches!(
+            enemy.spawn(&mut GameRng::seed_from_u64(0)),
+            Spawn::Enemy(_)
+        ));
     }
 }

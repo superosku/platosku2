@@ -1,4 +1,4 @@
-// Walk around the start room (r_008) with the normal random items.
+// Walk around the start room (r_008).
 seed 3
 map room rooms/r_008.json
 

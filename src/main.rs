@@ -77,9 +77,11 @@ impl Stage {
         }
     }
 
-    /// Starts the played room again from the beginning.
+    /// Starts the played room again from the beginning, with a new seed (the
+    /// chances are rolled again).
     fn restart_room(&mut self) {
-        if let Some(playing) = &self.playing {
+        if let Some(playing) = &mut self.playing {
+            playing.play = playing.play.rerolled();
             self.state = Box::new(playing.play.build_game());
         }
     }
@@ -294,7 +296,8 @@ impl EventHandler for Stage {
     }
 
     fn mouse_button_down_event(&mut self, mb: MouseButton, x: f32, y: f32) {
-        self.mouse_pressed = true;
+        // The right button opens the editor's object menu instead of painting
+        self.mouse_pressed = mb != MouseButton::Right;
 
         self.egui_mq.mouse_button_down_event(mb, x, y);
 
@@ -303,6 +306,16 @@ impl EventHandler for Stage {
         }
 
         let coords = self.camera.screen_to_tile(x, y);
+
+        if mb == MouseButton::Right {
+            self.state.mouse_right_click(coords, (x, y));
+            return;
+        }
+        // A click in the room only closes the editor's object menu
+        if self.state.close_object_menu() {
+            self.mouse_pressed = false;
+            return;
+        }
 
         self.handle_editor_tile_drawing(x, y);
 

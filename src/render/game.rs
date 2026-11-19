@@ -155,10 +155,18 @@ impl DrawableGameState for Editor {
             out.sprite(Sprite::new("tiles", frame, x as f32, y as f32, 1.0, 1.0));
         }
 
-        // Enemy spawn points
-        for template in &self.room.object_templates {
-            let bb = template.get_bb();
-            out.sprite(Sprite::around(template.get_texture_index(), 0, &bb));
+        // Placed enemies and items: see-through if they may not appear, white
+        // while blinking (the one with an open menu)
+        let blinking = self.blinking_object();
+        for (index, template) in self.room.object_templates.iter().enumerate() {
+            let mut sprite = template.sprite();
+            if template.chance < 1.0 {
+                sprite.alpha = 0.5;
+            }
+            if blinking == Some(index) {
+                sprite.flash = 1.0;
+            }
+            out.sprite(sprite);
         }
     }
 

@@ -2,6 +2,8 @@ pub mod common;
 pub mod game_map;
 pub mod room;
 
-pub use common::{BaseTile, DoorDir, MapLike, ObjectTemplate, ObjectTemplateType, OverlayTile};
+pub use common::{
+    BaseTile, DoorDir, MapLike, ObjectTemplate, ObjectTemplateType, OverlayTile, Spawn,
+};
 pub use game_map::GameMap;
 pub use room::Room;

@@ -1,15 +1,14 @@
 use super::RoomPlay;
 use super::common::{
-    DebugMenu, DoorSelection, EditorSelection, EnemySelection, GameStateDebugMenu, LevelColumn,
+    DebugMenu, DoorSelection, EditorSelection, GameStateDebugMenu, LevelColumn, ObjectSelection,
     TileSelection, door_sides,
 };
 use crate::physics::EPS;
-use crate::state::game_state::{Editor, GameState};
+use crate::state::game_state::{Editor, GameState, ObjectMenu};
 use crate::state::map_like::{DoorDir, MapLike, ObjectTemplate, ObjectTemplateType, Room};
 use crate::state::{BaseTile, OverlayTile};
 use egui::{Sense, Ui, Vec2};
 use egui_extras::{Column, TableBuilder};
-use rand::Rng;
 use std::fs;
 use std::path::Path;
 
@@ -89,9 +88,9 @@ impl GameStateDebugMenu for Editor {
 
     fn mouse_button_event(&mut self, coords: MouseCoords, stage: &mut DebugMenu) {
         match &stage.editor_selection {
-            EditorSelection::Enemies { selection } => {
+            EditorSelection::Objects { selection } => {
                 let template_type = match selection {
-                    EnemySelection::Remove => {
+                    ObjectSelection::Remove => {
                         self.room.object_templates.retain(|template| {
                             let bb = template.get_bb();
                             !(coords.x > bb.x
@@ -101,7 +100,7 @@ impl GameStateDebugMenu for Editor {
                         });
                         return;
                     }
-                    EnemySelection::Place(template_type) => *template_type,
+                    ObjectSelection::Place(template_type) => *template_type,
                 };
 
                 let template = ObjectTemplate::new(coords.x, coords.y, template_type);
@@ -159,7 +158,24 @@ impl GameStateDebugMenu for Editor {
         }
     }
 
+    fn mouse_right_click(&mut self, coords: MouseCoords, screen: (f32, f32)) {
+        // The topmost (last drawn) object under the mouse, if any
+        let index = self.room.object_templates.iter().rposition(|template| {
+            let bb = template.get_bb();
+            coords.x > bb.x && coords.x < bb.x + bb.w && coords.y > bb.y && coords.y < bb.y + bb.h
+        });
+        self.object_menu = index.map(|index| ObjectMenu {
+            index,
+            screen_pos: screen,
+        });
+    }
+
+    fn close_object_menu(&mut self) -> bool {
+        self.object_menu.take().is_some()
+    }
+
     fn render_ui(&mut self, ui: &mut Ui, stage: &mut DebugMenu) {
+        self.object_menu_window(ui.ctx());
         tool_palette(ui, stage);
         ui.separator();
         self.level_table(ui, stage);
@@ -169,23 +185,56 @@ impl GameStateDebugMenu for Editor {
 }
 
 impl Editor {
-    /// Playing the room as it is now (unsaved edits included), from the test
-    /// player's position, with a new random seed.
-    fn room_play(&self) -> RoomPlay {
-        let seed: u64 = rand::rng().random();
-        println!("Playing the room, seed: {}", seed);
-        let bb = self.player().bb;
-        RoomPlay {
-            room: self.room.clone(),
-            player_pos: (bb.x, bb.y),
-            seed,
+    /// The right-click menu of a placed object: its chance and Delete. Open
+    /// until closed, deleted or a click in the room.
+    fn object_menu_window(&mut self, ctx: &egui::Context) {
+        let Some(menu) = self.object_menu else {
+            return;
+        };
+        let Some(template) = self.room.object_templates.get_mut(menu.index) else {
+            self.object_menu = None;
+            return;
+        };
+        let (mut open, mut delete) = (true, false);
+        let ppp = ctx.pixels_per_point();
+        egui::Window::new(format!("{:?}", template.object_type()))
+            .id(egui::Id::new("object_menu"))
+            .fixed_pos(egui::pos2(menu.screen_pos.0 / ppp, menu.screen_pos.1 / ppp))
+            .collapsible(false)
+            .resizable(false)
+            .open(&mut open)
+            .show(ctx, |ui| {
+                let mut percent = (template.chance * 100.0).round();
+                let slider = egui::Slider::new(&mut percent, 0.0..=100.0)
+                    .integer()
+                    .suffix(" %")
+                    .text("Chance");
+                if ui.add(slider).changed() {
+                    template.chance = percent / 100.0;
+                }
+                delete = ui.button("Delete").clicked();
+            });
+        if delete {
+            self.room.object_templates.remove(menu.index);
         }
+        if delete || !open {
+            self.object_menu = None;
+        }
+    }
+
+    /// Playing the room as it is now (unsaved edits included), from the test
+    /// player's position, with a new random seed (so the chances are rolled
+    /// again every time).
+    fn room_play(&self) -> RoomPlay {
+        let bb = self.player().bb;
+        RoomPlay::new(self.room.clone(), (bb.x, bb.y))
     }
 
     /// Opens the room at `index` of the level list.
     fn open_room(&mut self, stage: &mut DebugMenu, index: usize) {
         let (file_name, room) = &stage.all_rooms[index];
         self.room = room.clone();
+        self.object_menu = None;
         stage.current_room_file = file_name.clone();
         self.player_mut().bb.x = self.room.get_center().0;
         self.player_mut().bb.y = self.room.get_center().1;
@@ -358,6 +407,7 @@ impl Editor {
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 self.room = new_room;
+                self.object_menu = None;
                 self.player_mut().bb.x = self.room.get_center().0;
                 self.player_mut().bb.y = self.room.get_center().1;
 
@@ -468,6 +518,28 @@ fn enemy_icons() -> [(ObjectTemplateType, Icon); 5] {
     ]
 }
 
+/// Every item type with its icon: the Items tool.
+fn item_icons() -> [(ObjectTemplateType, Icon); 4] {
+    [
+        (
+            ObjectTemplateType::Crate,
+            egui::include_image!("../../assets/ui_sprites/crate.png"),
+        ),
+        (
+            ObjectTemplateType::SmallStone,
+            egui::include_image!("../../assets/ui_sprites/small_stone.png"),
+        ),
+        (
+            ObjectTemplateType::LargeStone,
+            egui::include_image!("../../assets/ui_sprites/large_stone.png"),
+        ),
+        (
+            ObjectTemplateType::Coin,
+            egui::include_image!("../../assets/ui_sprites/coin.png"),
+        ),
+    ]
+}
+
 /// Room-to-room doors (the arrows drawn in the editor): the Doors tool and the level table.
 fn door_icons() -> [(DoorDir, Icon); 4] {
     [
@@ -490,7 +562,7 @@ fn door_icons() -> [(DoorDir, Icon); 4] {
     ]
 }
 
-/// The tools, in three labelled rows of icon buttons. Clicking one picks it.
+/// The tools, in four labelled rows of icon buttons. Clicking one picks it.
 fn tool_palette(ui: &mut Ui, stage: &mut DebugMenu) {
     let current = stage.editor_selection;
     let mut new_selection: Option<EditorSelection> = None;
@@ -519,18 +591,31 @@ fn tool_palette(ui: &mut Ui, stage: &mut DebugMenu) {
 
     ui.strong("Enemies");
     ui.horizontal_wrapped(|ui| {
-        let remove = EnemySelection::Remove;
+        let remove = ObjectSelection::Remove;
         button(
             ui,
-            EditorSelection::Enemies { selection: remove },
+            EditorSelection::Objects { selection: remove },
             remove_icon(),
-            "Remove".to_string(),
+            "Remove an enemy or item (or right-click it)".to_string(),
         );
         for (object_type, icon) in enemy_icons() {
-            let selection = EnemySelection::Place(object_type);
+            let selection = ObjectSelection::Place(object_type);
             button(
                 ui,
-                EditorSelection::Enemies { selection },
+                EditorSelection::Objects { selection },
+                icon,
+                format!("{object_type:?}"),
+            );
+        }
+    });
+
+    ui.strong("Items");
+    ui.horizontal_wrapped(|ui| {
+        for (object_type, icon) in item_icons() {
+            let selection = ObjectSelection::Place(object_type);
+            button(
+                ui,
+                EditorSelection::Objects { selection },
                 icon,
                 format!("{object_type:?}"),
             );
