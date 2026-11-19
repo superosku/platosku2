@@ -539,6 +539,20 @@ impl GameMap {
         false
     }
 
+    /// The indices of every room that has tile `(x, y)`. Usually at most one,
+    /// but neighbouring rooms share the wall tiles between them (see
+    /// `MapLike::get_room_at_i`, which only gives the first).
+    pub fn room_indices_at_i(&self, x: i32, y: i32) -> impl Iterator<Item = usize> + '_ {
+        self.rooms
+            .iter()
+            .enumerate()
+            .filter_map(move |(index, room)| {
+                room.get_relative(x, y)
+                    .is_some_and(|(base, _)| base != BaseTile::NotPartOfRoom)
+                    .then_some(index)
+            })
+    }
+
     pub fn get_bounds_for_rooms(&self, rooms: &HashSet<usize>) -> (i32, i32, u32, u32) {
         let mut min_x = i32::MAX;
         let mut min_y = i32::MAX;

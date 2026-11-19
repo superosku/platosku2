@@ -130,6 +130,8 @@ impl MinimapCell {
 }
 
 /// Classifies tile `(tx, ty)` for the minimap. Only visited rooms are shown.
+/// A wall tile shared by neighbouring rooms shows when any of them is visited,
+/// and counts as the current room's when it is one of them.
 pub fn minimap_cell(
     map: &GameMap,
     tx: i32,
@@ -137,13 +139,14 @@ pub fn minimap_cell(
     visited_rooms: &HashSet<usize>,
     current_room_index: usize,
 ) -> MinimapCell {
-    let Some((index, _room)) = map.get_room_at_i(tx, ty) else {
-        return MinimapCell::Hidden;
-    };
-    if !visited_rooms.contains(&index) {
+    let mut visited_here = map
+        .room_indices_at_i(tx, ty)
+        .filter(|index| visited_rooms.contains(index))
+        .peekable();
+    if visited_here.peek().is_none() {
         return MinimapCell::Hidden;
     }
-    let current = index == current_room_index;
+    let current = visited_here.any(|index| index == current_room_index);
     let open = |overlay| MinimapCell::Open { current, overlay };
     if map.is_door_at_i(tx, ty) {
         return open(OpenOverlay::Door);
@@ -729,6 +732,38 @@ mod tests {
             .collect();
         doors.sort_by_key(|&(x, y, _)| (y, x));
         doors
+    }
+
+    #[test]
+    fn shared_walls_show_when_either_room_is_visited() {
+        // Rooms share their border tiles. A shared tile belongs to every room
+        // that has it, so it shows when any of them is visited.
+        let map = three_rooms();
+        let right = map.get_room_at_i(5, 1).unwrap().0;
+        let below = map.get_room_at_i(2, 3).unwrap().0;
+        let stone = MinimapCell::Wall { wood: false };
+        let cell = |x, y, visited: &[usize], current| {
+            let visited: HashSet<usize> = visited.iter().copied().collect();
+            minimap_cell(&map, x, y, &visited, current)
+        };
+        let door = |current| MinimapCell::Open {
+            current,
+            overlay: OpenOverlay::Door,
+        };
+        // The wall between the start room and the right room, with its door.
+        assert_eq!(cell(4, 0, &[right], right), stone);
+        assert_eq!(cell(4, 2, &[right], right), stone);
+        assert_eq!(cell(4, 1, &[right], right), door(true));
+        // The floor between the start room and the room below, with its door.
+        assert_eq!(cell(1, 2, &[below], below), stone);
+        assert_eq!(cell(3, 2, &[below], below), stone);
+        assert_eq!(cell(2, 2, &[below], below), door(true));
+        // A shared door is part of the current room from either side.
+        assert_eq!(cell(4, 1, &[0, right], right), door(true));
+        assert_eq!(cell(4, 1, &[0, right], 0), door(true));
+        assert_eq!(cell(4, 1, &[0, right], below), door(false));
+        // Still hidden when neither room is visited.
+        assert_eq!(cell(4, 0, &[below], below), MinimapCell::Hidden);
     }
 
     #[test]
