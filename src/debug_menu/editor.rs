@@ -14,46 +14,48 @@ use std::path::Path;
 
 use crate::camera::MouseCoords;
 
+/// What a tile tool paints (base tile and overlay) on a tile whose overlay is `overlay_now`;
+/// `None` erases (variants only). A ladder and a platform, or a ladder and spikes, combine.
+/// Painting runs again on every mouse move while the button is held, so painting the same
+/// tool again must keep the combination (a ladder over a ladder platform stays one).
+fn tile_paint(
+    selection: TileSelection,
+    overlay_now: OverlayTile,
+) -> Option<(BaseTile, OverlayTile)> {
+    let empty_with = |overlay| Some((BaseTile::Empty, overlay));
+    match selection {
+        TileSelection::NotPartOf => Some((BaseTile::NotPartOfRoom, OverlayTile::None)),
+        TileSelection::Clear => empty_with(OverlayTile::None),
+        TileSelection::Ladder => empty_with(match overlay_now {
+            OverlayTile::Platform | OverlayTile::LadderPlatform => OverlayTile::LadderPlatform,
+            OverlayTile::Spikes | OverlayTile::LadderSpikes => OverlayTile::LadderSpikes,
+            _ => OverlayTile::Ladder,
+        }),
+        TileSelection::Platform => empty_with(match overlay_now {
+            OverlayTile::Ladder | OverlayTile::LadderPlatform => OverlayTile::LadderPlatform,
+            _ => OverlayTile::Platform,
+        }),
+        TileSelection::Stone => Some((BaseTile::Stone, OverlayTile::None)),
+        TileSelection::Wood => Some((BaseTile::Wood, OverlayTile::None)),
+        TileSelection::StartDoor => empty_with(OverlayTile::StartDoor),
+        TileSelection::ExitDoor => empty_with(OverlayTile::ExitDoor),
+        // On a ladder: both (a ladder down into a spike pit)
+        TileSelection::Spikes => empty_with(match overlay_now {
+            OverlayTile::Ladder | OverlayTile::LadderSpikes => OverlayTile::LadderSpikes,
+            _ => OverlayTile::Spikes,
+        }),
+        TileSelection::Erase => None,
+    }
+}
+
 impl GameStateDebugMenu for Editor {
     fn mouse_drawing(&mut self, coords: MouseCoords, debug_menu: &DebugMenu) {
         let (x, y) = coords.as_i();
         let EditorSelection::Tiles { selection } = &debug_menu.editor_selection else {
             return;
         };
-        // What the tool paints (base tile and overlay); `None` erases (variants only)
         let overlay_now = self.map().get_at(x, y).1;
-        let paint = match selection {
-            TileSelection::NotPartOf => Some((BaseTile::NotPartOfRoom, OverlayTile::None)),
-            TileSelection::Clear => Some((BaseTile::Empty, OverlayTile::None)),
-            TileSelection::Ladder => Some((
-                BaseTile::Empty,
-                match overlay_now {
-                    OverlayTile::Platform => OverlayTile::LadderPlatform,
-                    OverlayTile::Spikes => OverlayTile::LadderSpikes,
-                    _ => OverlayTile::Ladder,
-                },
-            )),
-            TileSelection::Platform => Some((
-                BaseTile::Empty,
-                match overlay_now {
-                    OverlayTile::Ladder => OverlayTile::LadderPlatform,
-                    _ => OverlayTile::Platform,
-                },
-            )),
-            TileSelection::Stone => Some((BaseTile::Stone, OverlayTile::None)),
-            TileSelection::Wood => Some((BaseTile::Wood, OverlayTile::None)),
-            TileSelection::StartDoor => Some((BaseTile::Empty, OverlayTile::StartDoor)),
-            TileSelection::ExitDoor => Some((BaseTile::Empty, OverlayTile::ExitDoor)),
-            // On a ladder: both (a ladder down into a spike pit)
-            TileSelection::Spikes => Some((
-                BaseTile::Empty,
-                match overlay_now {
-                    OverlayTile::Ladder => OverlayTile::LadderSpikes,
-                    _ => OverlayTile::Spikes,
-                },
-            )),
-            TileSelection::Erase => None,
-        };
+        let paint = tile_paint(*selection, overlay_now);
         if self.variant().is_some() {
             let (base, overlay) = (paint.map(|p| p.0), paint.map(|p| p.1));
             self.edit_variant(|variant| variant.set(x, y, base, overlay));
@@ -851,4 +853,47 @@ fn paint_sort_arrow(ui: &Ui, rect: egui::Rect, reversed: bool) {
         // An outline in the background color keeps it readable over the icon
         egui::Stroke::new(1.0_f32, visuals.window_fill),
     ));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn overlay(selection: TileSelection, now: OverlayTile) -> OverlayTile {
+        tile_paint(selection, now).unwrap().1
+    }
+
+    #[test]
+    fn ladder_and_platform_combine_either_way() {
+        use OverlayTile::*;
+        assert_eq!(overlay(TileSelection::Ladder, Platform), LadderPlatform);
+        assert_eq!(overlay(TileSelection::Platform, Ladder), LadderPlatform);
+    }
+
+    #[test]
+    fn ladder_and_spikes_combine_either_way() {
+        use OverlayTile::*;
+        assert_eq!(overlay(TileSelection::Ladder, Spikes), LadderSpikes);
+        assert_eq!(overlay(TileSelection::Spikes, Ladder), LadderSpikes);
+    }
+
+    /// Painting repeats on every mouse move while the button is held.
+    #[test]
+    fn painting_again_keeps_the_combination() {
+        use OverlayTile::*;
+        for selection in [TileSelection::Ladder, TileSelection::Platform] {
+            assert_eq!(overlay(selection, LadderPlatform), LadderPlatform);
+        }
+        for selection in [TileSelection::Ladder, TileSelection::Spikes] {
+            assert_eq!(overlay(selection, LadderSpikes), LadderSpikes);
+        }
+    }
+
+    #[test]
+    fn other_tools_replace_a_combination() {
+        use OverlayTile::*;
+        assert_eq!(overlay(TileSelection::Platform, LadderSpikes), Platform);
+        assert_eq!(overlay(TileSelection::Spikes, LadderPlatform), Spikes);
+        assert_eq!(overlay(TileSelection::Clear, LadderPlatform), None);
+    }
 }
