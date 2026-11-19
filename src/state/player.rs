@@ -26,6 +26,33 @@ pub const PLAYER_HURTBOX_INSET: f32 = 1.0 / 16.0;
 /// How many ticks a swing lasts.
 pub const SWING_TICKS: u32 = 12;
 
+/// A dropped item (Down + swing on the ground) starts where it is drawn on
+/// the player (`Player::held_item_pos`) and gets this little push forward
+/// (tiles/tick). It keeps it while falling to the ground (no air friction)
+/// and stops on landing (ground friction zeroes anything under 0.03), so it
+/// ends up a few pixels ahead of where it was held. Keep it below
+/// `ITEM_FLYING_MIN_VX` (0.05), or the drop knocks other items.
+pub const DROP_FORWARD_VX: f32 = 0.02;
+
+/// Where (pixels behind the player's front edge) the carried item's back edge
+/// (the edge nearest the player) is, the same for every item, so it looks held
+/// in the hands (which are at the front of the body) and every item goes over
+/// a ledge at about the same spot when dropped. Wider items stick out further
+/// in front: a small stone (5 px) 2 px, a large stone or a crate (8 px) 5 px.
+/// Facing a wall, the item overlaps the wall by that much (drawing only; a
+/// drop steps back out of the wall, see `Player::drop_position`).
+pub const HELD_ITEM_BACK_PX: f32 = 3.0;
+
+/// Where (pixels below the player's top) the carried item's bottom is, the
+/// same line for every item, so a small stone and a crate are held at the
+/// same height. 8 puts the tallest item, the crate (10 px), 2 px above the
+/// player's top.
+pub const HELD_ITEM_BOTTOM_PX: f32 = 8.0;
+
+/// How far (tiles) a dropped item is moved towards the player's middle at a
+/// time when where it is held overlaps a wall: one pixel.
+const DROP_STEP: f32 = 1.0 / TILE_SIZE;
+
 pub struct SwingState {
     pub pivot: Pos,
     pub end: Pos,
@@ -146,6 +173,49 @@ impl Player {
         self.item.as_ref()
     }
 
+    /// Where the carried `item` is drawn (its top-left): in front of the
+    /// player, its back edge `HELD_ITEM_BACK_PX` behind the player's front
+    /// edge (mirrored, so it looks the same either way), its bottom `HELD_ITEM_BOTTOM_PX` below the player's top, and two
+    /// pixels lower while crouching.
+    fn held_item_pos(&self, item: &Item) -> (f32, f32) {
+        let crouch_offset_y =
+            if self.animation_handler.current_state() == &PlayerAnimationState::Crouching {
+                2.0 / TILE_SIZE
+            } else {
+                0.0
+            };
+        let back = HELD_ITEM_BACK_PX / TILE_SIZE;
+        let x = match self.dir {
+            Dir::Left => self.bb.x + back - item.bb().w,
+            Dir::Right => self.bb.x + self.bb.w - back,
+        };
+        let y = self.bb.y + HELD_ITEM_BOTTOM_PX / TILE_SIZE - item.bb().h + crouch_offset_y;
+        (x, y)
+    }
+
+    /// Where a dropped `item` starts (its top-left): where it was held
+    /// (`held_item_pos`), so it doesn't jump. Facing a wall that overlaps the
+    /// wall (the item sticks out up to 5 px in front), so it moves
+    /// back towards the player's middle a pixel at a time until it is out of
+    /// the wall. If nothing helps, it stays where it was held. (No ceiling
+    /// check: the player stands on a tile edge, so a ceiling is at least 3 px
+    /// above their top, and the crate, the tallest item, sticks out only 2 px above
+    /// them.)
+    fn drop_position(&self, item: &Item, map: &dyn MapLike) -> (f32, f32) {
+        let (w, h) = (item.bb().w, item.bb().h);
+        let (x, y) = self.held_item_pos(item);
+        let step = if x + w / 2.0 < self.bb.get_center().x {
+            DROP_STEP
+        } else {
+            -DROP_STEP
+        };
+        let steps = (self.bb.w / DROP_STEP).ceil() as i32;
+        (0..=steps)
+            .map(|i| x + step * i as f32)
+            .find(|&x| !map.overlaps_solid(x, y, w, h))
+            .map_or((x, y), |x| (x, y))
+    }
+
     pub fn set_item(&mut self, item: Item) {
         self.item = Some(item);
     }
@@ -169,13 +239,8 @@ impl Player {
         );
 
         if let Some(item) = &self.item {
-            let crouch_offset_y =
-                if self.animation_handler.current_state() == &PlayerAnimationState::Crouching {
-                    2.0 / 16.0
-                } else {
-                    0.0
-                };
-            item.draw_at(out, self.bb.x, self.bb.y + crouch_offset_y);
+            let (x, y) = self.held_item_pos(item);
+            item.draw_at(out, x, y);
         }
 
         // Draw the sword as the last step
@@ -344,8 +409,12 @@ impl Player {
             if let Some(mut item) = some_item {
                 if input.down {
                     if self.on_ground {
-                        // Drop item
-                        item.set_xyv(self.bb.x, self.bb.y, 0.0, 0.0);
+                        let (x, y) = self.drop_position(&item, map);
+                        let forward = match self.dir {
+                            Dir::Left => -1.0,
+                            Dir::Right => 1.0,
+                        };
+                        item.set_xyv(x, y, forward * DROP_FORWARD_VX, 0.0);
                     } else {
                         // Throw item downwards
                         ctx.sound.play(Sound::Throw);

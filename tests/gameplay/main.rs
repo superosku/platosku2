@@ -19,6 +19,7 @@
 
 mod combat;
 mod common;
+mod dropping;
 mod enemies;
 mod floors;
 mod interactions;
@@ -44,7 +45,7 @@ macro_rules! tests {
 type TestList = Vec<(&'static str, fn())>;
 
 fn all_tests() -> Vec<(String, fn())> {
-    let modules: [(&str, TestList); 7] = [
+    let modules: [(&str, TestList); 8] = [
         ("player", player::tests()),
         ("interactions", interactions::tests()),
         ("floors", floors::tests()),
@@ -52,6 +53,7 @@ fn all_tests() -> Vec<(String, fn())> {
         ("particles", particles::tests()),
         ("enemies", enemies::tests()),
         ("item_hits", item_hits::tests()),
+        ("dropping", dropping::tests()),
     ];
     modules
         .into_iter()
