@@ -229,9 +229,28 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   rooms are used about equally and maps stay roughly square. Long rooms with doors only on
   their short sides make maps wide (why r_015 is disabled).
 - Unused doors of a room stay walls. `GameMap::exit_pos()` finds the exit. The rooms are then
-  flattened into one tile grid (`rebuild_tile_cache`). `MapDoor` is a door between rooms, with
-  animation and temporary closing. Doors are currently **always open** (the `TODO: TEMP` in
-  `Game::update`).
+  flattened into one tile grid (`rebuild_tile_cache`). `MapDoor` is a door between rooms (see Doors
+  between rooms).
+
+## Doors between rooms (`MapDoor`, `Game::update`)
+
+- **Closed while the room has enemies:** at the end of every tick, all doors close if an enemy's
+  middle is in the player's current room (`GameMap::get_room_at`), and open again on the tick
+  the last one dies. A cleared room stays open. Doors start open. A closed door is solid
+  (`GameMap::overlaps_solid`) for the player, enemies and items. Enemies in other rooms are
+  frozen, so they don't count and can't reach a door.
+- **It closes on the player:** the current room changes when the player's middle crosses into
+  the new room, which is while they are still in the doorway, so the door closes on them. While
+  the player overlaps a closed door, `Game::update` pushes them (and skips their own update, so
+  input is ignored) to the nearest free spot in the current room: sideways at
+  `DOOR_PUSH_SPEED` (about 12 ticks out of a side door), down at the falling speed, up with a
+  small boost.
+- **Going up through a floor door** closes it for 120 ticks (`set_closed_for_frames`) even
+  without enemies, so the player is pushed up and lands on it instead of falling back.
+- **Items in a doorway** are pushed out like the player, into the player's room at
+  `DOOR_PUSH_SPEED` (their own physics is skipped meanwhile). Thrown items bounce off a closed
+  door. The way out is `GameMap::way_out_of_door` for both.
+- Tests: `tests/gameplay/doors.rs` (and the up-door tests in `interactions.rs`).
 
 ## Editor and room play (`src/debug_menu/`)
 

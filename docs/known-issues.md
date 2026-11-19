@@ -28,8 +28,8 @@ fixed.
 - The 3-wide pit in r_015 is a tight jump.
 
 ## Map and rooms
-- **Doors are always open** (`TODO: TEMP` in `Game::update`); the "closed until enemies are
-  dead" logic is disabled.
+- **All doors of the map close together**, not just the current room's. Only the current
+  room is lit, so it doesn't show.
 - **The generator starts from the first enabled room with a start door:** r_008 now (r_007, the
   old start room, is disabled).
 - **r_015 (the spike test room) is disabled for generation:** 34 tiles wide with doors only on
