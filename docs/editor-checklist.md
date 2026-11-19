@@ -22,6 +22,9 @@ refactors" in `CLAUDE.md`).
   the other way round) makes the combined tile, and dragging on over it keeps it.
 - **Autosave:** an edited room is saved (`Autosaved r_NNN` in the log) when opening another
   room, New room, Play, switching to Game or quitting; an unchanged room isn't rewritten.
+- **Undo:** Cmd+Z undoes a whole paint stroke, a slider drag or a button (New variant,
+  Delete ...) as one step, Cmd+Shift+Z redoes; undo shows the variant the edit was made in;
+  opening another room starts over.
 - **Right-click menu:** opens at the click on an enemy or item, the object blinks, the Chance
   slider changes the transparency, Delete removes it, a left click elsewhere closes it.
 - **Level table:** columns line up, sorting by a header and again reverses it, the enabled

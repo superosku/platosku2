@@ -246,6 +246,17 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   aren't rewritten; it prints `Autosaved r_NNN`). The editor keeps its own unshrunk copy. Del
   doesn't save the deleted room. There is no way to throw edits away yet (a Revert is a README
   TODO).
+- **Undo** (`state/edit_history.rs`): Cmd+Z (or Ctrl+Z) undoes, with Shift redoes (`main.rs`;
+  not while egui has a text field focused). The history keeps whole copies of the room (up to
+  `MAX_UNDO`, 200 steps): each step is the room and the selected variant just before and just
+  after one edit. `Stage::draw` calls `GameStateDebugMenu::edit_checkpoint` every frame while no
+  mouse button is held (neither in the world nor in egui), and `EditHistory::checkpoint` records
+  a step when the room's content changed (`Room::same_content`, which ignores `disabled` and the
+  caches). So a paint stroke or a slider drag is one step, and any new edit tool is covered
+  without code of its own. Selecting a variant isn't an edit; undo shows the variant selected
+  before the edit, redo the one after it. The `disabled` checkbox and moving the test player
+  aren't undone; Save's shrinking is a step. `Editor::load_room` (opening a room, New room, Del,
+  switching to the editor) starts a new history; Play and Edit keep it. Autosave doesn't touch it.
 - **Combined tiles** (`tile_paint`): the Ladder tool over a platform or spikes (or Platform /
   Spikes over a ladder) paints a `LadderPlatform` / `LadderSpikes`; painting repeats on every
   mouse move while the button is held, so painting a combined tile with either of its tools

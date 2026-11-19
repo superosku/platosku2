@@ -59,6 +59,24 @@ impl Room {
         self.tile_revision = new_tile_revision();
     }
 
+    /// Whether two rooms hold the same content: tiles, position, size, doors,
+    /// objects and variants. The `disabled` flag (the level list's checkbox,
+    /// not an edit) and the caches are left out. The editor's undo uses it.
+    pub fn same_content(&self, other: &Room) -> bool {
+        self.base == other.base
+            && self.overlay == other.overlay
+            && (self.x, self.y, self.w, self.h) == (other.x, other.y, other.w, other.h)
+            && self.doors == other.doors
+            && self.object_templates == other.object_templates
+            && self.variants == other.variants
+    }
+
+    /// Renews the tile revision, so the renderer rebuilds its tile mesh (e.g.
+    /// after the room was replaced by an older copy of itself).
+    pub fn renew_tile_revision(&mut self) {
+        self.tile_revision = new_tile_revision();
+    }
+
     pub fn new_empty(x: i32, y: i32, w: u32, h: u32, base: BaseTile, overlay: OverlayTile) -> Room {
         let base = vec![base; (h * w) as usize];
         let overlay = vec![overlay; (h * w) as usize];

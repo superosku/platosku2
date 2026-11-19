@@ -1,6 +1,7 @@
 pub mod animation_handler;
 pub mod common;
 pub mod draw;
+pub mod edit_history;
 pub mod enemies;
 pub mod floor;
 pub mod game_state;

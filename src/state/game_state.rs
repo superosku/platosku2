@@ -1,3 +1,4 @@
+use super::edit_history::{EditHistory, Snapshot};
 use super::map_like::{GameMap, MapLike, Room, RoomVariant};
 use super::player::{Player, PlayerState, PlayerUpdateResult};
 use crate::camera::Camera;
@@ -62,6 +63,8 @@ pub struct Editor {
     /// With a variant selected: the room with the variant applied, which the
     /// test player walks in and the tiles are drawn from.
     view: Option<Room>,
+    /// Undo and redo (Cmd+Z, Cmd+Shift+Z) of the open room's edits.
+    history: EditHistory,
 }
 
 /// The editor's right-click menu of a placed object.
@@ -82,6 +85,7 @@ impl Editor {
 
         Editor {
             player,
+            history: EditHistory::new(&room, None),
             room,
             rng: GameRng::seed_from_u64(0),
             object_menu: None,
@@ -92,13 +96,14 @@ impl Editor {
     }
 
     /// Opens `room` for editing: the base selected, the test player in the
-    /// room's center.
+    /// room's center, and a new undo history.
     pub fn load_room(&mut self, room: Room) {
         self.room = room;
         self.select_variant(None);
         let (x, y) = self.room.get_center();
         self.player.bb.x = x;
         self.player.bb.y = y;
+        self.history = EditHistory::new(&self.room, None);
     }
 
     /// The object with an open menu, on the ticks it's drawn highlighted.
@@ -130,6 +135,42 @@ impl Editor {
             edit(variant);
         }
         self.refresh_view();
+    }
+
+    /// Commits the edits made since the last call as one undo step (if the
+    /// room changed). Called once a frame while no mouse button is held, so a
+    /// paint stroke or a slider drag is one step.
+    pub fn checkpoint(&mut self) {
+        self.history.checkpoint(&self.room, self.variant);
+    }
+
+    /// Undoes the last edit (finishing the current one first) and selects
+    /// the variant it was made in. Returns whether there was one.
+    pub fn undo(&mut self) -> bool {
+        self.checkpoint();
+        let snapshot = self.history.undo().cloned();
+        self.restore(snapshot)
+    }
+
+    /// Redoes the last undone edit. Returns whether there was one.
+    pub fn redo(&mut self) -> bool {
+        self.checkpoint();
+        let snapshot = self.history.redo().cloned();
+        self.restore(snapshot)
+    }
+
+    fn restore(&mut self, snapshot: Option<Snapshot>) -> bool {
+        let Some(snapshot) = snapshot else {
+            return false;
+        };
+        // The level list's checkbox isn't undone
+        let disabled = self.room.disabled;
+        self.room = snapshot.room;
+        self.room.disabled = disabled;
+        self.room.renew_tile_revision();
+        // Also closes the object menu, whose object may be gone
+        self.select_variant(snapshot.variant);
+        true
     }
 
     /// Rebuilds the resolved view of the selected variant (call after edits).
@@ -1042,6 +1083,168 @@ mod tests {
 
         editor.select_variant(None);
         assert_eq!(editor.map().get_at(2, 1).0, BaseTile::Empty);
+    }
+
+    fn editor_with(rows: &[&str]) -> Editor {
+        let mut editor = Editor::new();
+        editor.load_room(Room::from_ascii(0, 0, rows));
+        editor
+    }
+
+    fn base_at(editor: &Editor, x: i32, y: i32) -> crate::state::BaseTile {
+        editor.room.get_at(x, y).0
+    }
+
+    #[test]
+    fn undo_and_redo_an_edit() {
+        use crate::state::BaseTile::{Empty, Stone};
+        let mut editor = editor_with(&["#####", "#...#", "#####"]);
+        assert!(!editor.undo(), "nothing to undo after opening a room");
+
+        editor.map_mut().set_base(2, 1, Stone);
+        editor.checkpoint();
+        assert!(editor.undo());
+        assert_eq!(base_at(&editor, 2, 1), Empty);
+        assert!(!editor.undo(), "only one step");
+        assert!(editor.redo());
+        assert_eq!(base_at(&editor, 2, 1), Stone);
+        assert!(!editor.redo());
+    }
+
+    #[test]
+    fn edits_between_checkpoints_are_one_step() {
+        use crate::state::BaseTile::{Empty, Stone};
+        let mut editor = editor_with(&["#####", "#...#", "#####"]);
+        // A paint stroke: no checkpoint while the mouse button is held
+        for x in 1..4 {
+            editor.map_mut().set_base(x, 1, Stone);
+        }
+        editor.checkpoint();
+        editor.checkpoint(); // nothing changed: no new step
+        assert!(editor.undo());
+        assert!((1..4).all(|x| base_at(&editor, x, 1) == Empty));
+        assert!(!editor.undo());
+    }
+
+    #[test]
+    fn undo_finishes_the_edit_in_progress_first() {
+        use crate::state::BaseTile::{Empty, Stone};
+        let mut editor = editor_with(&["#####", "#...#", "#####"]);
+        editor.map_mut().set_base(1, 1, Stone);
+        editor.checkpoint();
+        editor.map_mut().set_base(2, 1, Stone);
+        // Undo before the frame's checkpoint undoes the newest edit
+        assert!(editor.undo());
+        assert_eq!(base_at(&editor, 1, 1), Stone);
+        assert_eq!(base_at(&editor, 2, 1), Empty);
+    }
+
+    #[test]
+    fn a_new_edit_drops_the_redo() {
+        use crate::state::BaseTile::{Stone, Wood};
+        let mut editor = editor_with(&["#####", "#...#", "#####"]);
+        editor.map_mut().set_base(1, 1, Stone);
+        editor.checkpoint();
+        editor.undo();
+        editor.map_mut().set_base(2, 1, Wood);
+        editor.checkpoint();
+        assert!(!editor.redo());
+    }
+
+    #[test]
+    fn selecting_a_variant_is_not_an_edit_but_undo_goes_back_to_it() {
+        use crate::state::BaseTile::{Empty, Stone, Wood};
+        let mut editor = editor_with(&["#####", "#...#", "#####"]);
+        editor.room.variants.push(RoomVariant::default());
+        editor.checkpoint();
+        // A checkpoint runs every frame, so also between selecting and painting
+        editor.select_variant(Some(0));
+        editor.checkpoint();
+        editor.edit_variant(|v| v.set(2, 1, Some(Wood), None));
+        editor.checkpoint();
+        editor.select_variant(None);
+        editor.checkpoint();
+        editor.map_mut().set_base(1, 1, Stone);
+        editor.checkpoint();
+
+        // Undo the base edit: back to the base, where it was made
+        assert!(editor.undo());
+        assert_eq!(editor.variant(), None);
+        assert_eq!(base_at(&editor, 1, 1), Empty);
+        // Undo the variant's edit: V1 selected again, without its tile
+        assert!(editor.undo());
+        assert_eq!(editor.variant(), Some(0));
+        assert_eq!(editor.map().get_at(2, 1).0, Empty);
+        // Redo shows it again in V1
+        assert!(editor.redo());
+        assert_eq!(editor.variant(), Some(0));
+        assert_eq!(editor.map().get_at(2, 1).0, Wood, "the view is rebuilt");
+    }
+
+    #[test]
+    fn undoing_a_new_variant_selects_the_one_before() {
+        let mut editor = editor_with(&["#####", "#...#", "#####"]);
+        editor.room.variants.push(RoomVariant::default());
+        editor.checkpoint();
+        editor.select_variant(Some(0));
+        editor.checkpoint();
+        // Duplicate V1 (the editor selects the copy)
+        let copy = editor.room.variants[0].clone();
+        editor.room.variants.push(copy);
+        editor.select_variant(Some(1));
+        editor.checkpoint();
+
+        assert!(editor.undo());
+        assert_eq!(editor.room.variants.len(), 1);
+        assert_eq!(editor.variant(), Some(0));
+        assert!(editor.redo());
+        assert_eq!(editor.room.variants.len(), 2);
+        assert_eq!(editor.variant(), Some(1));
+    }
+
+    #[test]
+    fn the_disabled_flag_is_not_undone() {
+        use crate::state::BaseTile::Stone;
+        let mut editor = editor_with(&["#####", "#...#", "#####"]);
+        editor.room.disabled = true;
+        editor.checkpoint();
+        assert!(!editor.undo(), "toggling the flag isn't an edit");
+
+        editor.map_mut().set_base(1, 1, Stone);
+        editor.checkpoint();
+        editor.room.disabled = false;
+        assert!(editor.undo());
+        assert!(!editor.room.disabled, "undo keeps the flag as it is");
+    }
+
+    #[test]
+    fn opening_a_room_starts_a_new_history() {
+        use crate::state::BaseTile::Stone;
+        let mut editor = editor_with(&["#####", "#...#", "#####"]);
+        editor.map_mut().set_base(1, 1, Stone);
+        editor.checkpoint();
+        editor.load_room(Room::from_ascii(0, 0, &["####", "#..#", "####"]));
+        editor.checkpoint();
+        assert!(!editor.undo());
+        assert_eq!(editor.room.w, 4);
+    }
+
+    #[test]
+    fn the_history_keeps_the_last_max_undo_steps() {
+        use crate::state::BaseTile::{Empty, Stone};
+        use crate::state::edit_history::MAX_UNDO;
+        let mut editor = editor_with(&["#####", "#...#", "#####"]);
+        for i in 0..=MAX_UNDO {
+            let tile = if i % 2 == 0 { Stone } else { Empty };
+            editor.map_mut().set_base(1, 1, tile);
+            editor.checkpoint();
+        }
+        let mut undone = 0;
+        while editor.undo() {
+            undone += 1;
+        }
+        assert_eq!(undone, MAX_UNDO);
+        assert_eq!(base_at(&editor, 1, 1), Stone, "the very first edit stays");
     }
 
     /// A compact summary of the game state, used to compare two runs.
