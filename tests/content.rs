@@ -9,13 +9,33 @@ fn all_rooms() -> Vec<(String, Room)> {
     Room::load_rooms_from_folder()
 }
 
+/// Every version of every room (the base and each variant), resolved, named
+/// `r_NNN.json` (base) or `r_NNN.json variant N`.
+fn all_versions() -> Vec<(String, Room)> {
+    all_rooms()
+        .into_iter()
+        .flat_map(|(name, room)| {
+            (0..room.version_count())
+                .map(|version| {
+                    let variant = version.checked_sub(1);
+                    let name = match variant {
+                        None => name.clone(),
+                        Some(i) => format!("{name} variant {}", i + 1),
+                    };
+                    (name, room.resolve(variant))
+                })
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
 fn room_candidates() -> Vec<Room> {
     all_rooms().into_iter().map(|(_, room)| room).collect()
 }
 
 #[test]
 fn all_rooms_load_and_have_doors() {
-    let rooms = all_rooms();
+    let rooms = all_versions();
     assert!(!rooms.is_empty(), "no rooms found in rooms/");
     for (name, room) in &rooms {
         assert!(!room.get_doors().is_empty(), "{name} has no doors");
@@ -25,7 +45,7 @@ fn all_rooms_load_and_have_doors() {
 
 #[test]
 fn object_chances_are_between_0_and_1() {
-    for (name, room) in all_rooms() {
+    for (name, room) in all_versions() {
         for template in &room.object_templates {
             assert!(
                 (0.0..=1.0).contains(&template.chance),
@@ -51,7 +71,7 @@ fn some_enabled_room_has_a_start_door() {
 fn doors_face_out_of_the_room() {
     use platosku2::state::BaseTile;
     use platosku2::state::map_like::DoorDir;
-    for (name, room) in all_rooms() {
+    for (name, room) in all_versions() {
         let (rx, ry) = room.get_pos();
         for door in room.get_doors() {
             let (dx, dy) = match door.dir {
@@ -90,11 +110,46 @@ fn some_enabled_room_has_an_exit_door() {
 
 #[test]
 fn no_room_has_both_a_start_and_an_exit_door() {
-    for (name, room) in all_rooms() {
+    for (name, room) in all_versions() {
         assert!(
             room.get_start_pos().is_none() || room.get_exit_pos().is_none(),
             "{name} has both a start and an exit door"
         );
+    }
+}
+
+/// The generator classifies a room by its base (start, exit or normal), so
+/// every variant must keep the base's start and exit doors.
+#[test]
+fn variants_keep_the_start_and_exit_doors_of_their_room() {
+    for (name, room) in all_rooms() {
+        for i in 0..room.variants.len() {
+            let variant = room.resolve(Some(i));
+            assert_eq!(
+                (variant.get_start_pos(), variant.get_exit_pos()),
+                (room.get_start_pos(), room.get_exit_pos()),
+                "{name} variant {}: start or exit door differs from the base",
+                i + 1
+            );
+        }
+    }
+}
+
+/// Saving a room (from the editor) writes what was loaded, so room files
+/// without variants stay as they were (old files without `disabled` get it).
+#[test]
+fn room_files_save_as_they_were_loaded() {
+    use serde_json::Value;
+    for (name, room) in all_rooms() {
+        let text = std::fs::read_to_string(format!("rooms/{name}")).unwrap();
+        let mut file: Value = serde_json::from_str(&text).unwrap();
+        file.as_object_mut()
+            .unwrap()
+            .entry("disabled")
+            .or_insert(Value::Bool(false));
+        // Through text, so f32 positions compare as written
+        let saved: Value = serde_json::from_str(&serde_json::to_string(&room).unwrap()).unwrap();
+        assert_eq!(file, saved, "{name} would change when saved again");
     }
 }
 

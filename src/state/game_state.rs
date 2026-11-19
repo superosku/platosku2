@@ -1,4 +1,4 @@
-use super::map_like::{GameMap, MapLike, Room};
+use super::map_like::{GameMap, MapLike, Room, RoomVariant};
 use super::player::{Player, PlayerState, PlayerUpdateResult};
 use crate::camera::Camera;
 use crate::minimap::{Minimap, MinimapInput};
@@ -57,13 +57,20 @@ pub struct Editor {
     pub object_menu: Option<ObjectMenu>,
     /// Ticks since the editor opened, for the blinking.
     ticks: u32,
+    /// The variant being edited (index in `room.variants`), or `None` for the base.
+    variant: Option<usize>,
+    /// With a variant selected: the room with the variant applied, which the
+    /// test player walks in and the tiles are drawn from.
+    view: Option<Room>,
 }
 
 /// The editor's right-click menu of a placed object.
 #[derive(Clone, Copy)]
 pub struct ObjectMenu {
-    /// Index in the room's `object_templates`.
+    /// Index in the room's `object_templates`, or the selected variant's
+    /// with `in_variant`.
     pub index: usize,
+    pub in_variant: bool,
     /// Where the menu opens, in screen pixels.
     pub screen_pos: (f32, f32),
 }
@@ -79,13 +86,45 @@ impl Editor {
             rng: GameRng::seed_from_u64(0),
             object_menu: None,
             ticks: 0,
+            variant: None,
+            view: None,
         }
     }
 
     /// The object with an open menu, on the ticks it's drawn highlighted.
-    pub fn blinking_object(&self) -> Option<usize> {
+    pub fn blinking_object(&self) -> Option<ObjectMenu> {
         let menu = self.object_menu?;
-        (self.ticks / 10).is_multiple_of(2).then_some(menu.index)
+        (self.ticks / 10).is_multiple_of(2).then_some(menu)
+    }
+
+    /// The selected variant (index in `room.variants`), or `None` for the base.
+    pub fn variant(&self) -> Option<usize> {
+        self.variant
+    }
+
+    /// Selects a variant to edit (`None`: the base).
+    pub fn select_variant(&mut self, variant: Option<usize>) {
+        self.variant = variant.filter(|&i| i < self.room.variants.len());
+        self.object_menu = None;
+        self.refresh_view();
+    }
+
+    /// The selected variant, if any.
+    pub fn current_variant(&self) -> Option<&RoomVariant> {
+        self.room.variants.get(self.variant?)
+    }
+
+    /// Changes the selected variant (if one is selected) and updates the view.
+    pub fn edit_variant(&mut self, edit: impl FnOnce(&mut RoomVariant)) {
+        if let Some(variant) = self.variant.and_then(|i| self.room.variants.get_mut(i)) {
+            edit(variant);
+        }
+        self.refresh_view();
+    }
+
+    /// Rebuilds the resolved view of the selected variant (call after edits).
+    pub fn refresh_view(&mut self) {
+        self.view = self.variant.map(|i| self.room.resolve(Some(i)));
     }
 }
 
@@ -95,19 +134,21 @@ impl GameState for Editor {
             sound,
             rng: &mut self.rng,
         };
-        self.player.update(input, &self.room, &mut ctx);
+        let map = self.view.as_ref().unwrap_or(&self.room);
+        self.player.update(input, map, &mut ctx);
         self.ticks = self.ticks.wrapping_add(1);
     }
 
     fn update_camera(&mut self, camera: &mut Camera, _zoom_show_all: bool) {
         camera.shake = (0.0, 0.0);
-        let room_pos = self.room.get_pos();
-        let camera_x = room_pos.0 as f32 + self.room.w as f32 * 0.5 - 3.0;
-        let camera_y = room_pos.1 as f32 + self.room.h as f32 * 0.5;
+        // The room, or the selected variant (which can be bigger)
+        let (x, y, w, h) = self.map().get_bounds();
+        let camera_x = x as f32 + w as f32 * 0.5 - 3.0;
+        let camera_y = y as f32 + h as f32 * 0.5;
 
         let camera_zoom = camera
-            .zoom_to_fit_horizontal_tiles(self.room.w + 10)
-            .min(camera.zoom_to_fit_vertical_tiles(self.room.h + 4));
+            .zoom_to_fit_horizontal_tiles(w + 10)
+            .min(camera.zoom_to_fit_vertical_tiles(h + 4));
 
         camera.slowly_follow(camera_x, camera_y, camera_zoom);
     }
@@ -120,10 +161,12 @@ impl GameState for Editor {
         &mut self.player
     }
 
+    /// The room, or with a variant selected, the room with the variant applied.
     fn map(&self) -> &dyn MapLike {
-        &self.room
+        self.view.as_ref().unwrap_or(&self.room)
     }
 
+    /// The base room (variants are edited with [`Editor::edit_variant`]).
     fn map_mut(&mut self) -> &mut dyn MapLike {
         &mut self.room
     }
@@ -963,6 +1006,24 @@ impl GameState for Game {
 mod tests {
     use super::*;
     use crate::sound_handler::NullSound;
+
+    #[test]
+    fn the_editor_shows_and_edits_the_selected_variant() {
+        use crate::state::BaseTile;
+        let mut editor = Editor::new();
+        editor.room = Room::from_ascii(0, 0, &["#####", "#...#", "#####"]);
+        editor.select_variant(Some(0));
+        assert_eq!(editor.variant(), None, "no such variant");
+
+        editor.room.variants.push(RoomVariant::default());
+        editor.select_variant(Some(0));
+        editor.edit_variant(|variant| variant.set(2, 1, Some(BaseTile::Wood), None));
+        assert_eq!(editor.map().get_at(2, 1).0, BaseTile::Wood, "the view");
+        assert_eq!(editor.room.get_at(2, 1).0, BaseTile::Empty, "the base");
+
+        editor.select_variant(None);
+        assert_eq!(editor.map().get_at(2, 1).0, BaseTile::Empty);
+    }
 
     /// A compact summary of the game state, used to compare two runs.
     fn snapshot(game: &Game) -> Vec<(i32, i32)> {

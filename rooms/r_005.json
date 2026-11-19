@@ -125,5 +125,35 @@
     }
   ],
   "object_templates": [],
-  "disabled": false
+  "disabled": false,
+  "variants": [
+    {
+      "x": 0,
+      "y": 2,
+      "w": 5,
+      "h": 1,
+      "base": [
+        null,
+        null,
+        "Wood",
+        null,
+        null
+      ],
+      "overlay": [
+        "Platform",
+        "Platform",
+        null,
+        "Platform",
+        "Platform"
+      ],
+      "object_templates": [
+        {
+          "x": 2.25,
+          "y": 1.375,
+          "object_type": "Crate",
+          "chance": 0.5
+        }
+      ]
+    }
+  ]
 }

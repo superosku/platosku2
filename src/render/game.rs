@@ -140,32 +140,83 @@ impl DrawableGameState for Game {
     }
 }
 
+/// How visible the base room's doors and objects are while a variant is edited.
+const EDITOR_BASE_ALPHA: f32 = 0.4;
+/// The dark drawn over the tiles a variant doesn't change.
+const EDITOR_BASE_DIM: [f32; 4] = [0.0, 0.0, 0.0, 0.45];
+
+/// The editor's arrow sprite for a room-to-room door.
+fn editor_door_sprite(dir: DoorDir, x: i32, y: i32) -> Sprite {
+    let frame = match dir {
+        DoorDir::Up => 3,
+        DoorDir::Right => 4,
+        DoorDir::Down => 5,
+        DoorDir::Left => 6,
+    };
+    Sprite::new("tiles", frame, x as f32, y as f32, 1.0, 1.0)
+}
+
 impl DrawableGameState for Editor {
     fn draw_world(&self, out: &mut DrawList) {
+        let variant = self.current_variant();
+        // With a variant: the tiles are the resolved room; the ones the
+        // variant doesn't change (the base) are dimmed
+        if let Some(variant) = variant {
+            let (x, y, w, h) = self.map().get_bounds();
+            for ty in y..y + h as i32 {
+                for tx in x..x + w as i32 {
+                    if !variant.is_painted(tx, ty) {
+                        out.rect(tx as f32, ty as f32, 1.0, 1.0, EDITOR_BASE_DIM);
+                    }
+                }
+            }
+        }
+        let base_alpha = if variant.is_some() {
+            EDITOR_BASE_ALPHA
+        } else {
+            1.0
+        };
+
         let room_pos = self.room.get_pos();
         for door in self.room.get_doors() {
             let x = room_pos.0 + door.x as i32;
             let y = room_pos.1 + door.y as i32;
-            let frame = match door.dir {
-                DoorDir::Up => 3,
-                DoorDir::Right => 4,
-                DoorDir::Down => 5,
-                DoorDir::Left => 6,
-            };
-            out.sprite(Sprite::new("tiles", frame, x as f32, y as f32, 1.0, 1.0));
+            if variant.is_some_and(|variant| variant.removes_base_door(x, y)) {
+                continue;
+            }
+            out.sprite(editor_door_sprite(door.dir, x, y).with_alpha(base_alpha));
+        }
+        for door in variant.iter().flat_map(|variant| &variant.doors) {
+            out.sprite(editor_door_sprite(door.dir, door.x, door.y));
         }
 
         // Placed enemies and items: see-through if they may not appear, white
-        // while blinking (the one with an open menu)
+        // while blinking (the one with an open menu); the base's faded while
+        // a variant is edited, the variant's on top
         let blinking = self.blinking_object();
-        for (index, template) in self.room.object_templates.iter().enumerate() {
+        let base_objects = self.room.object_templates.iter().map(|t| (t, false));
+        let variant_objects = variant
+            .iter()
+            .flat_map(|variant| &variant.object_templates)
+            .map(|t| (t, true));
+        let mut index = (0, 0);
+        for (template, in_variant) in base_objects.chain(variant_objects) {
+            let i = if in_variant {
+                &mut index.1
+            } else {
+                &mut index.0
+            };
             let mut sprite = template.sprite();
             if template.chance < 1.0 {
                 sprite.alpha = 0.5;
             }
-            if blinking == Some(index) {
+            if !in_variant {
+                sprite.alpha *= base_alpha;
+            }
+            if blinking.is_some_and(|menu| menu.index == *i && menu.in_variant == in_variant) {
                 sprite.flash = 1.0;
             }
+            *i += 1;
             out.sprite(sprite);
         }
     }

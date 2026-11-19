@@ -10,6 +10,7 @@
 //! seed 42                          // RNG seed (default 0)
 //! map random                       // random map from rooms/ (default)
 //! map room rooms/r_008.json    // a single room loaded from a file
+//! map room rooms/r_013.json variant 1  // ... its first variant (0: the base)
 //! map ascii                        // a single room as ASCII art (see Room::from_ascii)
 //! #######
 //! #S....#
@@ -39,7 +40,8 @@ pub enum Step {
 #[derive(Debug, Clone)]
 pub enum ScriptMap {
     Random,
-    RoomFile(String),
+    /// A room file and the version: 0 is the base, N the Nth variant.
+    RoomFile(String, usize),
     Ascii(Vec<String>),
 }
 
@@ -99,7 +101,13 @@ impl Script {
                 }
                 "map" => match args[..] {
                     ["random"] => script.map = ScriptMap::Random,
-                    ["room", path] => script.map = ScriptMap::RoomFile(path.to_string()),
+                    ["room", path] => script.map = ScriptMap::RoomFile(path.to_string(), 0),
+                    ["room", path, "variant", n] => {
+                        let n = n
+                            .parse()
+                            .map_err(|_| err(format!("bad variant number {n:?}")))?;
+                        script.map = ScriptMap::RoomFile(path.to_string(), n)
+                    }
                     ["ascii"] => {
                         // Read raw lines (no comment stripping: '#' and '/' are tiles) until "end".
                         let mut rows = Vec::new();
@@ -112,7 +120,11 @@ impl Script {
                         }
                         script.map = ScriptMap::Ascii(rows);
                     }
-                    _ => return Err(err("usage: map random | map room <file> | map ascii".into())),
+                    _ => {
+                        return Err(err(
+                            "usage: map random | map room <file> [variant N] | map ascii".into(),
+                        ));
+                    }
                 },
                 "snap" => {
                     let [name] = args[..] else {
@@ -146,9 +158,12 @@ impl Script {
     pub fn build_game(&self) -> Result<Game, String> {
         let map = match &self.map {
             ScriptMap::Random => MapSetup::RandomFromFolder,
-            ScriptMap::RoomFile(path) => {
+            ScriptMap::RoomFile(path, version) => {
                 let room = Room::load_json(path).map_err(|e| format!("{path}: {e}"))?;
-                MapSetup::SingleRoom(Box::new(room))
+                if *version >= room.version_count() {
+                    return Err(format!("{path} has no variant {version}"));
+                }
+                MapSetup::SingleRoom(Box::new(room.resolve(version.checked_sub(1))))
             }
             ScriptMap::Ascii(rows) => {
                 let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
@@ -322,6 +337,15 @@ mod tests {
             ]
         );
         assert_eq!(script.total_ticks(), 41);
+    }
+
+    #[test]
+    fn a_room_file_can_be_played_as_a_variant() {
+        let script = Script::parse("map room rooms/x.json variant 2\n").unwrap();
+        assert!(matches!(script.map, ScriptMap::RoomFile(ref p, 2) if p == "rooms/x.json"));
+        let script = Script::parse("map room rooms/x.json\n").unwrap();
+        assert!(matches!(script.map, ScriptMap::RoomFile(_, 0)));
+        assert!(Script::parse("map room rooms/x.json variant x\n").is_err());
     }
 
     #[test]
