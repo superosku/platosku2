@@ -202,6 +202,18 @@ impl GameStateDebugMenu for Editor {
         }
     }
 
+    fn edit_checkpoint(&mut self) {
+        self.checkpoint();
+    }
+
+    fn undo_edit(&mut self) {
+        self.undo();
+    }
+
+    fn redo_edit(&mut self) {
+        self.redo();
+    }
+
     fn render_ui(&mut self, ui: &mut Ui, stage: &mut DebugMenu) {
         self.object_menu_window(ui.ctx());
         tool_palette(ui, stage);
@@ -455,10 +467,7 @@ impl Editor {
                     .file_name()
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_default();
-                self.room = new_room;
-                self.select_variant(None);
-                self.player_mut().bb.x = self.room.get_center().0;
-                self.player_mut().bb.y = self.room.get_center().1;
+                self.load_room(new_room);
 
                 reload_rooms = true;
             }

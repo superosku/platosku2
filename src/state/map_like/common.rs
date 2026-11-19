@@ -176,7 +176,7 @@ fn is_full_chance(chance: &f32) -> bool {
 
 /// An enemy or item placed in a room (in the editor). `(x, y)` is the top-left
 /// of its bounding box, in world tiles.
-#[derive(Serialize, Deserialize, Clone)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Debug)]
 pub struct ObjectTemplate {
     x: f32,
     y: f32,

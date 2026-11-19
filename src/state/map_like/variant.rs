@@ -13,7 +13,7 @@ use serde::{Deserialize, Serialize};
 /// Coordinates (`x`, `y`, doors, objects) are in the same tile coordinates
 /// as the room's own position and its objects, so the offset from the base
 /// room is `x - room.x`.
-#[derive(Serialize, Deserialize, Clone, Default)]
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
 pub struct RoomVariant {
     x: i32,
     y: i32,

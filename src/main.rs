@@ -204,7 +204,7 @@ impl EventHandler for Stage {
                             } else {
                                 let mut editor = Editor::new();
                                 let (file_name, room) = &self.debug_menu.all_rooms[0];
-                                editor.room = room.clone();
+                                editor.load_room(room.clone());
                                 self.debug_menu.current_room_file = file_name.clone();
                                 self.state = Box::new(editor);
                                 self.debug_menu.editor_selection = EditorSelection::Tiles {
@@ -229,6 +229,13 @@ impl EventHandler for Stage {
             self.restart_room();
         }
 
+        // Edits finish when no mouse button is held (a paint stroke, a slider
+        // drag), so each is one undo step
+        let pointer_down = self.egui_mq.egui_ctx().input(|i| i.pointer.any_down());
+        if !self.mouse_pressed && !pointer_down {
+            self.state.edit_checkpoint();
+        }
+
         self.egui_mq.draw(&mut *self.renderer.ctx);
 
         self.renderer.ctx.commit_frame();
@@ -248,6 +255,19 @@ impl EventHandler for Stage {
     }
 
     fn key_down_event(&mut self, keycode: KeyCode, keymods: KeyMods, repeat: bool) {
+        // Undo (Cmd+Z, Ctrl+Z) and redo (with Shift) in the editor; Z alone jumps
+        let command = keymods.logo || keymods.ctrl;
+        if keycode == KeyCode::Z && command {
+            if !self.egui_mq.egui_ctx().wants_keyboard_input() {
+                if keymods.shift {
+                    self.state.redo_edit();
+                } else {
+                    self.state.undo_edit();
+                }
+            }
+            self.egui_mq.key_down_event(keycode, keymods);
+            return;
+        }
         match keycode {
             KeyCode::Left => self.input.left = true,
             KeyCode::Right => self.input.right = true,

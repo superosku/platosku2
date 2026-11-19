@@ -170,4 +170,10 @@ pub trait GameStateDebugMenu: GameState {
     /// The editor saves the open room if it has changed (before leaving it,
     /// on Play and on quit). Nothing for the game.
     fn autosave(&mut self, _stage: &mut DebugMenu) {}
+    /// The editor commits the edits made since the last call as one undo
+    /// step. Called every frame while no mouse button is held.
+    fn edit_checkpoint(&mut self) {}
+    /// Undo (Cmd+Z) and redo (Cmd+Shift+Z) in the editor. Nothing for the game.
+    fn undo_edit(&mut self) {}
+    fn redo_edit(&mut self) {}
 }
