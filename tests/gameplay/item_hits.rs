@@ -213,6 +213,8 @@ const WIDE_ROOM: &[&str] = &[
     "##################################", //
 ];
 
+const WIDE_FLOOR_Y: f32 = 8.0;
+
 /// Every kind of throw, with every hard item, in both directions, standing,
 /// walking or jumping: the item starts inside the thrower and must not hurt
 /// them. (Walking stops soon after the throw: walking on into a wall that a
@@ -265,6 +267,49 @@ fn the_thrower_is_not_hurt_by_the_throw() {
     }
 }
 
+/// The wide room with the player (carrying `carried`) standing over a large
+/// stone lying on the floor, `offset_px` from the player's center, facing `dir`.
+fn sim_over_large_stone(carried: ItemType, offset_px: f32, dir: Key) -> Sim {
+    let center_x = 17.0 + PLAYER_W / 2.0 + offset_px * PX;
+    let (_, h) = item_size(ItemType::LargeStone);
+    let mut sim = Sim::from_builder(
+        Game::builder()
+            .single_room(Room::from_ascii(0, 0, WIDE_ROOM))
+            .random_items(false)
+            .player_pos(17.0, WIDE_FLOOR_Y - PLAYER_H)
+            .carried_item(carried)
+            .item(ItemType::LargeStone, center_x, WIDE_FLOOR_Y - h / 2.0),
+    );
+    sim.run(20);
+    // Turn without moving: a tap on the key the player already faces would
+    // move them, so only turn when needed.
+    if dir == Key::Left {
+        sim.tap(dir);
+    }
+    sim.run(5);
+    sim
+}
+
+/// Throwing a stone up while standing over a large stone: the thrown stone
+/// hits the large one at once and loses its sideways speed, so it falls
+/// straight back down. It started moving inside the player, so it must not
+/// hurt them.
+fn a_stone_thrown_up_off_a_large_stone_does_not_hurt_the_thrower() {
+    for dir in [Key::Left, Key::Right] {
+        for offset in [-6.0, -3.0, 0.0, 3.0, 7.0] {
+            let mut sim = sim_over_large_stone(ItemType::SmallStone, offset, dir);
+            let full = health(&sim);
+            sim.press(Key::Up).tap(Key::Swing).release_all().run(90);
+            assert!(sim.player().item().is_none(), "thrown");
+            assert_eq!(
+                health(&sim),
+                full,
+                "thrown up towards {dir:?} over a large stone {offset} px off"
+            );
+        }
+    }
+}
+
 pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
         a_hard_item_falling_on_the_player_hurts,
@@ -276,5 +321,6 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         a_stone_thrown_at_the_wall_hurts_when_walking_under_it,
         a_stone_thrown_at_the_wall_misses_a_player_who_stays,
         the_thrower_is_not_hurt_by_the_throw,
+        a_stone_thrown_up_off_a_large_stone_does_not_hurt_the_thrower,
     ]
 }
