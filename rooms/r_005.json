@@ -124,34 +124,57 @@
       "dir": "Down"
     }
   ],
-  "object_templates": [],
+  "object_templates": [
+    {
+      "x": 4.00605,
+      "y": 3.6874,
+      "object_type": "Coin",
+      "chance": 0.52
+    }
+  ],
   "disabled": false,
   "variants": [
     {
-      "x": 0,
+      "x": 1,
       "y": 2,
       "w": 5,
-      "h": 1,
+      "h": 2,
       "base": [
-        null,
-        null,
+        "Empty",
         "Wood",
+        "Empty",
+        null,
+        "Empty",
+        "Empty",
+        "Empty",
+        "Empty",
         null,
         null
       ],
       "overlay": [
+        "None",
+        "None",
+        "LadderPlatform",
         "Platform",
         "Platform",
+        "None",
+        "None",
+        "Ladder",
         null,
-        "Platform",
-        "Platform"
+        null
       ],
       "object_templates": [
         {
-          "x": 2.25,
-          "y": 1.375,
+          "x": 2.4030888,
+          "y": 1.3749,
           "object_type": "Crate",
-          "chance": 0.5
+          "chance": 0.53
+        },
+        {
+          "x": -0.17553931,
+          "y": 3.4999,
+          "object_type": "LargeStone",
+          "chance": 0.53
         }
       ]
     }

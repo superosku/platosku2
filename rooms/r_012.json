@@ -149,7 +149,7 @@
     "None",
     "None",
     "None",
-    "Ladder",
+    "LadderPlatform",
     "Platform",
     "Platform",
     "Platform",
@@ -206,26 +206,6 @@
       "dir": "Left"
     },
     {
-      "x": 2,
-      "y": 5,
-      "dir": "Left"
-    },
-    {
-      "x": 5,
-      "y": 7,
-      "dir": "Down"
-    },
-    {
-      "x": 6,
-      "y": 7,
-      "dir": "Down"
-    },
-    {
-      "x": 7,
-      "y": 7,
-      "dir": "Down"
-    },
-    {
       "x": 11,
       "y": 4,
       "dir": "Right"
@@ -234,6 +214,16 @@
       "x": 6,
       "y": 2,
       "dir": "Up"
+    },
+    {
+      "x": 2,
+      "y": 5,
+      "dir": "Left"
+    },
+    {
+      "x": 5,
+      "y": 7,
+      "dir": "Down"
     }
   ],
   "object_templates": [
@@ -245,6 +235,11 @@
     {
       "x": 4.6254525,
       "y": 3.6249,
+      "object_type": "Worm"
+    },
+    {
+      "x": 1.6759796,
+      "y": 4.6249,
       "object_type": "Worm"
     }
   ],

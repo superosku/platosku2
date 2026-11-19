@@ -1,5 +1,4 @@
 {
-  "object_templates": [],
   "base": [
     "Stone",
     "Stone",
@@ -113,5 +112,19 @@
       "y": 5,
       "dir": "Down"
     }
-  ]
+  ],
+  "object_templates": [
+    {
+      "x": 1.4123247,
+      "y": 0.3749,
+      "object_type": "Crate",
+      "chance": 0.55
+    },
+    {
+      "x": 3.9808798,
+      "y": 3.6874,
+      "object_type": "SmallStone"
+    }
+  ],
+  "disabled": false
 }

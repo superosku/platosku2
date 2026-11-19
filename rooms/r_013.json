@@ -20,9 +20,9 @@
     "Stone",
     "Stone",
     "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
+    "Wood",
+    "Wood",
+    "Wood",
     "Empty",
     "Empty",
     "Empty",
@@ -163,6 +163,11 @@
       "x": 8,
       "y": 4,
       "dir": "Right"
+    },
+    {
+      "x": 2,
+      "y": 0,
+      "dir": "Up"
     }
   ],
   "object_templates": [
@@ -173,6 +178,11 @@
     },
     {
       "x": 3.5334606,
+      "y": 4.6249,
+      "object_type": "Worm"
+    },
+    {
+      "x": 1.635691,
       "y": 4.6249,
       "object_type": "Worm"
     }

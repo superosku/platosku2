@@ -125,5 +125,12 @@
       "dir": "Up"
     }
   ],
-  "object_templates": []
+  "object_templates": [
+    {
+      "x": 3.4892182,
+      "y": 3.6874,
+      "object_type": "SmallStone"
+    }
+  ],
+  "disabled": false
 }
