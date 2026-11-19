@@ -275,11 +275,8 @@ impl Editor {
     /// Opens the room at `index` of the level list.
     fn open_room(&mut self, stage: &mut DebugMenu, index: usize) {
         let (file_name, room) = &stage.all_rooms[index];
-        self.room = room.clone();
-        self.select_variant(None);
+        self.load_room(room.clone());
         stage.current_room_file = file_name.clone();
-        self.player_mut().bb.x = self.room.get_center().0;
-        self.player_mut().bb.y = self.room.get_center().1;
     }
 
     /// The level list as a table: one column per thing a room can have, so
