@@ -39,6 +39,8 @@ This is my platformer game (prototype) written in rust.
      * [x] Play the edited room as a real game (Play; R restarts with the chances rolled again, Edit goes back to the editor)
      * [x] Place items (crate, stones, coin) in the editor; there are no random items any more
      * [x] Every placed enemy and item has a spawn chance (right-click it in the editor: chance slider and Delete)
+     * [x] Autosave the open room (when opening another room, New room, Play, switching to Game and quitting; only if it changed)
+     * [ ] Revert: throw away the open room's edits (reload it from its file; needs to be a proper feature, e.g. with undo)
      * [x] Room variants: alternative versions painted over a room (tiles, added doors and objects); the generator picks one version uniformly
      * [ ] Room variants: show which tiles a variant paints with Empty more clearly, and an overview of all versions
    * [x] Door between rooms

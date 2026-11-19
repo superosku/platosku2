@@ -174,6 +174,32 @@ impl GameStateDebugMenu for Editor {
         self.object_menu.take().is_some()
     }
 
+    /// Saves the open room to its file, shrunk like Save does, if it differs
+    /// from the file. The editor keeps its own copy as it is, so the room
+    /// doesn't move under the user. The level list gets the saved room.
+    fn autosave(&mut self, stage: &mut DebugMenu) {
+        let file_name = stage.current_room_file.clone();
+        // No room open, or it was just deleted
+        let Some(entry) = stage
+            .all_rooms
+            .iter_mut()
+            .find(|(name, _)| *name == file_name)
+        else {
+            return;
+        };
+        let mut room = self.room.clone();
+        room.resize_shrink();
+        let path = Path::new("rooms").join(&file_name);
+        match room.save_json_if_changed(&path) {
+            Ok(true) => {
+                println!("Autosaved {}", room_name(&file_name));
+                entry.1 = room;
+            }
+            Ok(false) => {}
+            Err(err) => eprintln!("Autosave of '{}' failed: {}", path.display(), err),
+        }
+    }
+
     fn render_ui(&mut self, ui: &mut Ui, stage: &mut DebugMenu) {
         self.object_menu_window(ui.ctx());
         tool_palette(ui, stage);
@@ -380,7 +406,10 @@ impl Editor {
             }
         }
         if let Some(index) = open {
+            self.autosave(stage);
             self.open_room(stage, index);
+            // The saved room may sort elsewhere now
+            stage.sort_rooms();
         }
     }
 
@@ -418,6 +447,7 @@ impl Editor {
             }
 
             if ui.button("New room").clicked() {
+                self.autosave(stage);
                 let path = Room::next_available_file_name();
                 let new_room = Room::new_boxed(0, 0, 5, 5);
                 new_room.save_json(&path);
@@ -439,6 +469,7 @@ impl Editor {
                 .on_hover_text("Play this room as a game, from the test player's position")
                 .clicked()
             {
+                self.autosave(stage);
                 stage.play_request = Some(self.room_play());
             }
         });
