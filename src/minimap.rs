@@ -1,6 +1,6 @@
 use crate::camera::Camera;
 use crate::render::{Renderer, UvRect};
-use crate::state::map_like::{BaseTile, GameMap, MapLike, OverlayTile};
+use crate::state::map_like::{BaseTile, GameMap, MapLike};
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
@@ -44,9 +44,10 @@ fn minimap_location_mix(
 pub enum MinimapCell {
     /// Outside every room, or in a room that hasn't been visited.
     Hidden,
-    /// A solid tile (including the room border). Stone unless `wood`.
+    /// A tile of a room's border. Stone unless `wood`.
     Wall { wood: bool },
-    /// Open space; `current` is true in the room the player is in.
+    /// Inside a room (whatever is there) or a door in its border; `current`
+    /// is true in the room the player is in.
     Open { current: bool, overlay: OpenOverlay },
 }
 
@@ -54,14 +55,11 @@ pub enum MinimapCell {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OpenOverlay {
     None,
-    /// A door between rooms (an opening in the border).
-    Door,
-    Ladder,
-    Platform,
-    StartDoor,
-    ExitDoor,
-    Spikes,
-    LadderSpikes,
+    /// A door between rooms (an opening in the border). `goes_up_down` for
+    /// a door in a floor or ceiling.
+    Door {
+        goes_up_down: bool,
+    },
 }
 
 /// A direction on the map.
@@ -129,7 +127,9 @@ impl MinimapCell {
     }
 }
 
-/// Classifies tile `(tx, ty)` for the minimap. Only visited rooms are shown.
+/// Classifies tile `(tx, ty)` for the minimap. Only visited rooms are shown,
+/// and only their borders and doors: the inside of a room is plain open space
+/// (no inner walls, ladders, platforms or spikes).
 /// A wall tile shared by neighbouring rooms shows when any of them is visited,
 /// and counts as the current room's when it is one of them.
 pub fn minimap_cell(
@@ -146,23 +146,21 @@ pub fn minimap_cell(
     if visited_here.peek().is_none() {
         return MinimapCell::Hidden;
     }
-    let current = visited_here.any(|index| index == current_room_index);
+    let visited_here: Vec<usize> = visited_here.collect();
+    let current = visited_here.contains(&current_room_index);
     let open = |overlay| MinimapCell::Open { current, overlay };
-    if map.is_door_at_i(tx, ty) {
-        return open(OpenOverlay::Door);
+    if let Some(door) = map.doors.iter().find(|door| door.x == tx && door.y == ty) {
+        return open(OpenOverlay::Door {
+            goes_up_down: door.goes_up_down,
+        });
     }
-    let (base, overlay) = map.get_at(tx, ty);
-    match overlay {
-        OverlayTile::Ladder | OverlayTile::LadderPlatform => return open(OpenOverlay::Ladder),
-        OverlayTile::Platform => return open(OpenOverlay::Platform),
-        OverlayTile::StartDoor => return open(OpenOverlay::StartDoor),
-        OverlayTile::ExitDoor => return open(OpenOverlay::ExitDoor),
-        OverlayTile::Spikes => return open(OpenOverlay::Spikes),
-        OverlayTile::LadderSpikes => return open(OpenOverlay::LadderSpikes),
-        OverlayTile::None => {}
+    let on_border = visited_here
+        .iter()
+        .any(|&index| map.rooms[index].is_room_border(tx, ty));
+    if !on_border {
+        return open(OpenOverlay::None);
     }
-    match base {
-        BaseTile::Empty => open(OpenOverlay::None),
+    match map.get_at(tx, ty).0 {
         BaseTile::Wood => MinimapCell::Wall { wood: true },
         _ => MinimapCell::Wall { wood: false },
     }
@@ -177,7 +175,10 @@ pub const CELL: usize = 4;
 /// ladder, platform and start door overlays, and the unexplored door highlight.
 /// Rows 3-5, columns 0-2: the "unexplored" patch drawn behind such a door
 /// (currently unused). Cell (5, 3): the door arrow, pointing right (mirrored
-/// or rotated for the other headings). Cell (3, 4): the spikes overlay.
+/// or rotated for the other headings). Cell (3, 4): the spikes overlay. Cell
+/// (4, 3): a door between rooms in a side wall (transposed for a floor or
+/// ceiling). Row 2's ladder, platform and start door, and the spikes, are
+/// unused since the minimap shows only room borders.
 struct Tileset {
     image: image::RgbaImage,
 }
@@ -263,17 +264,15 @@ fn paint_cells(cells: &[MinimapCell], width: usize, height: usize) -> Vec<u8> {
                 }
                 MinimapCell::Open { current, overlay } => {
                     paint(if current { 1 } else { 0 }, 2);
-                    match overlay {
-                        OpenOverlay::None | OpenOverlay::Door => {}
-                        OpenOverlay::Ladder => paint(2, 2),
-                        OpenOverlay::Platform => paint(3, 2),
-                        // TODO: an icon of its own for the exit door.
-                        OpenOverlay::StartDoor | OpenOverlay::ExitDoor => paint(4, 2),
-                        OpenOverlay::Spikes => paint(3, 4),
-                        OpenOverlay::LadderSpikes => {
-                            paint(2, 2);
-                            paint(3, 4);
-                        }
+                    if let OpenOverlay::Door { goes_up_down } = overlay {
+                        // The door cell is drawn for a door in a side wall;
+                        // transposed, it lies in a floor or ceiling.
+                        let heading = if goes_up_down {
+                            Heading::Down
+                        } else {
+                            Heading::Right
+                        };
+                        tileset.paint_turned(&mut pixels, width, (cx, cy), (4, 3), heading);
                     }
                 }
             }
@@ -650,22 +649,48 @@ mod tests {
     }
 
     #[test]
-    fn classifies_tiles_of_a_visited_room() {
+    fn a_visited_room_shows_only_its_border() {
         let map = map();
         let stone = MinimapCell::Wall { wood: false };
-        let open = |overlay| MinimapCell::Open {
+        let inside = MinimapCell::Open {
             current: true,
-            overlay,
+            overlay: OpenOverlay::None,
         };
         assert_eq!(cell_at(&map, 0, 0, &[0]), stone);
         assert_eq!(cell_at(&map, 6, 4, &[0]), stone);
-        assert_eq!(cell_at(&map, 4, 2, &[0]), MinimapCell::Wall { wood: true });
-        assert_eq!(cell_at(&map, 1, 1, &[0]), open(OpenOverlay::None));
-        assert_eq!(cell_at(&map, 3, 1, &[0]), open(OpenOverlay::Ladder));
-        assert_eq!(cell_at(&map, 3, 3, &[0]), open(OpenOverlay::Platform));
-        assert_eq!(cell_at(&map, 1, 3, &[0]), open(OpenOverlay::StartDoor));
-        assert_eq!(cell_at(&map, 5, 1, &[0]), open(OpenOverlay::Spikes));
-        assert_eq!(cell_at(&map, 5, 2, &[0]), open(OpenOverlay::LadderSpikes));
+        assert_eq!(cell_at(&map, 3, 0, &[0]), stone);
+        // Everything inside is plain open space: empty, an inner wood wall,
+        // a ladder, a platform, the start door, spikes, ladder spikes.
+        for (x, y) in [(1, 1), (4, 2), (3, 1), (3, 3), (1, 3), (5, 1), (5, 2)] {
+            assert_eq!(cell_at(&map, x, y, &[0]), inside, "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn border_tiles_keep_their_material() {
+        let map = GameMap::from_single_room(Room::from_ascii(0, 0, &["#WW", "#.W", "###"]));
+        let visited: HashSet<usize> = [0].into_iter().collect();
+        assert_eq!(
+            minimap_cell(&map, 1, 0, &visited, 0),
+            MinimapCell::Wall { wood: true }
+        );
+        assert_eq!(
+            minimap_cell(&map, 0, 1, &visited, 0),
+            MinimapCell::Wall { wood: false }
+        );
+    }
+
+    #[test]
+    fn doors_between_rooms_know_their_direction() {
+        let map = three_rooms();
+        let visited: HashSet<usize> = [0].into_iter().collect();
+        let door = |goes_up_down| MinimapCell::Open {
+            current: true,
+            overlay: OpenOverlay::Door { goes_up_down },
+        };
+        // The right door is at (4, 1), the floor door at (2, 2).
+        assert_eq!(minimap_cell(&map, 4, 1, &visited, 0), door(false));
+        assert_eq!(minimap_cell(&map, 2, 2, &visited, 0), door(true));
     }
 
     #[test]
@@ -746,22 +771,28 @@ mod tests {
             let visited: HashSet<usize> = visited.iter().copied().collect();
             minimap_cell(&map, x, y, &visited, current)
         };
-        let door = |current| MinimapCell::Open {
+        let side_door = |current| MinimapCell::Open {
             current,
-            overlay: OpenOverlay::Door,
+            overlay: OpenOverlay::Door {
+                goes_up_down: false,
+            },
+        };
+        let floor_door = MinimapCell::Open {
+            current: true,
+            overlay: OpenOverlay::Door { goes_up_down: true },
         };
         // The wall between the start room and the right room, with its door.
         assert_eq!(cell(4, 0, &[right], right), stone);
         assert_eq!(cell(4, 2, &[right], right), stone);
-        assert_eq!(cell(4, 1, &[right], right), door(true));
+        assert_eq!(cell(4, 1, &[right], right), side_door(true));
         // The floor between the start room and the room below, with its door.
         assert_eq!(cell(1, 2, &[below], below), stone);
         assert_eq!(cell(3, 2, &[below], below), stone);
-        assert_eq!(cell(2, 2, &[below], below), door(true));
+        assert_eq!(cell(2, 2, &[below], below), floor_door);
         // A shared door is part of the current room from either side.
-        assert_eq!(cell(4, 1, &[0, right], right), door(true));
-        assert_eq!(cell(4, 1, &[0, right], 0), door(true));
-        assert_eq!(cell(4, 1, &[0, right], below), door(false));
+        assert_eq!(cell(4, 1, &[0, right], right), side_door(true));
+        assert_eq!(cell(4, 1, &[0, right], 0), side_door(true));
+        assert_eq!(cell(4, 1, &[0, right], below), side_door(false));
         // Still hidden when neither room is visited.
         assert_eq!(cell(4, 0, &[below], below), MinimapCell::Hidden);
     }
