@@ -307,11 +307,13 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
 - The "dark" overlay hides rooms other than the current one and animates during room
   transitions (`DrawableGameState::dark_tiles`). It is rebuilt every frame.
 - **Minimap** (`minimap.rs`): built as a CPU pixel image and uploaded only when the room changes
-  (`Renderer::set_minimap_image`). `minimap_cell` classifies each tile of a visited room (stone or
-  wood wall, or open space with a door, ladder, platform, start door or spikes; current room or
-  not; neighbouring rooms share their border tiles, so a shared tile shows if any room that has
-  it is visited and is "current" if one of them is the current room, `GameMap::room_indices_at_i`),
-  and `paint_cells` draws a `CELL`-sized cell per tile from `assets/minimap_tiles.png`.
+  (`Renderer::set_minimap_image`). `minimap_cell` classifies each tile of a visited room. It
+  shows **only the room's border** (`is_room_border`; stone or wood wall) and its **doors to other rooms** (a wooden door, side or
+  floor/ceiling); everything inside the room (inner walls, ladders, platforms, start and exit
+  doors, spikes) is plain open space, current room or not. Neighbouring rooms share their border
+  tiles, so a shared tile shows if any room that has it is visited and is "current" if one of them
+  is the current room (`GameMap::room_indices_at_i`). `paint_cells` draws a `CELL`-sized cell
+  per tile from `assets/minimap_tiles.png`.
   Walls get an edge (grass on top) on each side facing open space. **Unexplored doors**
   (`unexplored_doors`: a visited room on one side, an unvisited one on the other) get a red arrow
   on a separate marker layer (`paint_markers`) in the hidden tile just behind the door, pointing
