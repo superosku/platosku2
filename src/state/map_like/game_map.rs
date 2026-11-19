@@ -51,7 +51,9 @@ impl MapDoor {
             x,
             y,
             goes_up_down,
-            open: false,
+            // Open until `Game::update` says otherwise (it closes the doors
+            // while the player's room has enemies).
+            open: true,
             closed_frames: 0,
             animation_handler: AnimationHandler::new(if goes_up_down {
                 DoorAnimationState::OpenUpDown
@@ -230,6 +232,28 @@ impl GameMap {
             }
         }
 
+        None
+    }
+
+    /// Which way (a unit step: down, up, right or left) leads `bb` out of
+    /// the closed doors it overlaps into room `room_index` soonest: the
+    /// nearest free spot (in steps of 0.1 tiles, at most 2 tiles away) whose
+    /// middle is in that room. Down is tried first, then up, right and left.
+    pub fn way_out_of_door(&self, bb: &BoundingBox, room_index: usize) -> Option<(i32, i32)> {
+        for step in 0..20 {
+            for dir in [(0, 1), (0, -1), (1, 0), (-1, 0)] {
+                let x = bb.x + step as f32 * 0.1 * dir.0 as f32;
+                let y = bb.y + step as f32 * 0.1 * dir.1 as f32;
+                if self.overlaps_solid(x, y, bb.w, bb.h) {
+                    continue;
+                }
+                if let Some((index, _)) = self.get_room_at(x + bb.w * 0.5, y + bb.h * 0.5)
+                    && index == room_index
+                {
+                    return Some(dir);
+                }
+            }
+        }
         None
     }
 

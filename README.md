@@ -56,7 +56,7 @@ This is my platformer game (prototype) written in rust.
      * [x] Red arrows point out of doors into rooms not yet visited
        * [x] They pulse on the big map (M), so they stand out
      * [ ] Player marker and room icons (coins, crates left)
-   * [ ] Doors close until the room's enemies are dead (code exists, currently disabled: `TODO: TEMP` in `Game::update`)
+   * [x] Doors close until the room's enemies are dead
    * [x] Use the room `disabled` flag in map generation (the editor's checkbox; disabled rooms are skipped)
    * [x] Compact, roughly square maps (rooms are placed where they grow the map's bounding box least)
  * Optimizations

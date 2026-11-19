@@ -65,6 +65,8 @@ Agreed order: 1) core loop, 2) combat feel, 3) enemy rework, 4) floor configs an
 - Process: `capture --editor` draws the editor's world view; scripts can set the carried item
   and place items (`carry`, `item`); `CLAUDE.md` was split into `docs/mechanics.md` and
   `docs/known-issues.md`; test conventions for symmetry and for tuning.
+- Doors close while the player's room has enemies and open when the last one dies (the logic
+  existed but was disabled); gameplay tests in `tests/gameplay/doors.rs`.
 
 ## Next steps
 
