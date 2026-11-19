@@ -2,7 +2,9 @@ use miniquad::*;
 
 use egui_miniquad as egui_mq;
 use platosku2::camera::Camera;
-use platosku2::debug_menu::{DebugMenu, EditorSelection, GameStateDebugMenu, TileSelection};
+use platosku2::debug_menu::{
+    DebugMenu, EditorSelection, GameStateDebugMenu, RoomPlay, TileSelection,
+};
 use platosku2::render::{DrawableGameState, Renderer};
 use platosku2::sound_handler::SoundHandler;
 use platosku2::state::game_state::{Editor, Game};
@@ -11,6 +13,13 @@ use platosku2::state::{GameState, InputState};
 trait FullGameState: GameState + DrawableGameState + GameStateDebugMenu {}
 impl<T: GameState + DrawableGameState + GameStateDebugMenu> FullGameState for T {}
 
+/// Playing the editor's room (its Play button). The editor is kept as it was,
+/// unsaved edits included, and comes back on Edit.
+struct PlayingRoom {
+    editor: Box<dyn FullGameState>,
+    play: RoomPlay,
+}
+
 struct Stage {
     egui_mq: egui_mq::EguiMq,
 
@@ -18,6 +27,9 @@ struct Stage {
 
     input: InputState,
     state: Box<dyn FullGameState>,
+    /// Set while a room from the editor is being played (`state` is then that
+    /// game).
+    playing: Option<PlayingRoom>,
     renderer: Renderer,
     camera: Camera,
 
@@ -49,6 +61,7 @@ impl Stage {
             egui_mq,
             sound_handler: SoundHandler::new(),
             state,
+            playing: None,
             renderer,
             last_time: date::now(),
             updates: 0,
@@ -61,6 +74,13 @@ impl Stage {
             debug_menu: DebugMenu::new(),
             input: InputState::default(),
             camera: Camera::new(0.0, 0.0, 2.0, width as f32, height as f32),
+        }
+    }
+
+    /// Starts the played room again from the beginning.
+    fn restart_room(&mut self) {
+        if let Some(playing) = &self.playing {
+            self.state = Box::new(playing.play.build_game());
         }
     }
 
@@ -85,9 +105,13 @@ impl EventHandler for Stage {
         let dt = 1.0 / 60.0;
 
         while self.accumulator >= dt {
-            // A new run after the game is over.
+            // After the game is over: a new run, or the played room again.
             if self.state.is_game_over() && self.input.jump_pressed {
-                self.state = Box::new(Game::new());
+                if self.playing.is_some() {
+                    self.restart_room();
+                } else {
+                    self.state = Box::new(Game::new());
+                }
                 self.input.jump_pressed = false;
             }
             self.state.update(&self.input, &self.sound_handler); // HERE is the actual game call
@@ -137,6 +161,8 @@ impl EventHandler for Stage {
         self.time_spent_drawing += draw_total;
 
         // GUI
+        let mut edit_clicked = false;
+        let mut restart_clicked = false;
         self.egui_mq
             .run(&mut *self.renderer.ctx, |_mq_ctx, egui_ctx| {
                 // Starts in the bottom left corner, out of the way of the HUD
@@ -146,6 +172,18 @@ impl EventHandler for Stage {
                     .pivot(egui::Align2::LEFT_BOTTOM)
                     .default_pos(egui::pos2(screen.left() + 10.0, screen.bottom() - 10.0))
                     .show(egui_ctx, |ui| {
+                        if self.playing.is_some() {
+                            ui.label(format!(
+                                "Playing {}",
+                                self.debug_menu.current_room_file.trim_end_matches(".json")
+                            ));
+                            ui.horizontal(|ui| {
+                                edit_clicked = ui.button("Edit").clicked();
+                                restart_clicked = ui.button("Restart (R)").clicked();
+                            });
+                            return;
+                        }
+
                         let previous_selection = self.debug_menu.is_game;
                         egui::ComboBox::from_id_salt("Select one!")
                             .selected_text(if self.debug_menu.is_game {
@@ -176,6 +214,18 @@ impl EventHandler for Stage {
                     });
             });
 
+        if let Some(play) = self.debug_menu.play_request.take() {
+            let game = Box::new(play.build_game());
+            let editor = std::mem::replace(&mut self.state, game);
+            self.playing = Some(PlayingRoom { editor, play });
+        } else if edit_clicked {
+            if let Some(playing) = self.playing.take() {
+                self.state = playing.editor;
+            }
+        } else if restart_clicked {
+            self.restart_room();
+        }
+
         self.egui_mq.draw(&mut *self.renderer.ctx);
 
         self.renderer.ctx.commit_frame();
@@ -204,6 +254,9 @@ impl EventHandler for Stage {
                 self.input.jump_held = true
             }
             KeyCode::Down => self.input.down = true,
+            KeyCode::R if !repeat && !self.egui_mq.egui_ctx().wants_keyboard_input() => {
+                self.restart_room()
+            }
             _ => {}
         }
         self.egui_mq.key_down_event(keycode, keymods);

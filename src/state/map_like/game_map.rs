@@ -132,13 +132,14 @@ pub struct GameMap {
 
 impl GameMap {
     pub fn player_start_pos(&self) -> (f32, f32) {
-        let room = &self.rooms[0];
+        self.start_door_pos()
+            .expect("first room has no start door ('S'); set GameBuilder::player_pos instead")
+    }
 
-        let start_pos = room
-            .get_start_pos()
-            .expect("first room has no start door ('S'); set GameBuilder::player_pos instead");
-
-        (start_pos.0 as f32, start_pos.1 as f32)
+    /// The start door of the first room, if it has one.
+    pub fn start_door_pos(&self) -> Option<(f32, f32)> {
+        let (x, y) = self.rooms[0].get_start_pos()?;
+        Some((x as f32, y as f32))
     }
 
     pub fn get_bounds(&self) -> (i32, i32, i32, i32) {

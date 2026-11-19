@@ -167,6 +167,37 @@ fn dying_ends_the_game_after_a_short_delay() {
     assert_eq!(sim.game.floor, 1);
 }
 
+fn the_exit_of_a_room_without_a_start_door_starts_at_the_player_pos() {
+    // Like playing a room from the editor: no start door, the player starts at
+    // a given position. The next floor (the same room) starts there again.
+    let room = Room::from_ascii(
+        0,
+        0,
+        &[
+            "#######", //
+            "#.....#", //
+            "#...E.#", //
+            "#######", //
+        ],
+    );
+    let mut sim = Sim::from_builder(
+        Game::builder()
+            .single_room(room)
+            .player_pos(1.0, 2.0)
+            .random_items(false),
+    );
+    sim.run(30);
+    let start = sim.player().bb;
+    walk_to_exit(&mut sim, Key::Right);
+    sim.tap(Key::Up);
+    assert_eq!(sim.game.floor, 2, "up at the exit goes to floor 2");
+    let bb = sim.player().bb;
+    assert_eq!((bb.x, bb.y), (1.0, 2.0), "back at the player pos");
+    sim.run(30);
+    assert_eq!(sim.player().bb.x, start.x);
+    assert!(sim.player().is_on_ground());
+}
+
 pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
         pressing_up_at_the_exit_goes_to_the_next_floor,
@@ -175,5 +206,6 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         up_away_from_the_exit_does_nothing,
         up_in_the_air_above_the_exit_does_nothing,
         dying_ends_the_game_after_a_short_delay,
+        the_exit_of_a_room_without_a_start_door_starts_at_the_player_pos,
     ]
 }
