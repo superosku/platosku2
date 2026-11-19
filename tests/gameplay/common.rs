@@ -54,3 +54,40 @@ pub fn drop_and_step_onto_it(sim: &mut Sim) {
     }
     panic!("could not step onto the dropped item");
 }
+
+/// For symmetry tests (run a scene facing right and mirrored facing left,
+/// and assert the same result): ASCII rows (see `Room::from_ascii`) as they
+/// are for `Key::Right`, mirrored left to right for `Key::Left`, side doors
+/// turned around. Mirror x positions with [`mirror_x`].
+pub fn rows_facing(rows: &[&str], dir: Key) -> Vec<String> {
+    rows.iter()
+        .map(|row| match dir {
+            Key::Left => row
+                .chars()
+                .rev()
+                .map(|c| match c {
+                    '<' => '>',
+                    '>' => '<',
+                    c => c,
+                })
+                .collect(),
+            _ => row.to_string(),
+        })
+        .collect()
+}
+
+/// A room from [`rows_facing`].
+pub fn room_facing(rows: &[&str], dir: Key) -> Room {
+    let rows = rows_facing(rows, dir);
+    let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+    Room::from_ascii(0, 0, &rows)
+}
+
+/// The left edge of a box of width `w` at `x` in a room `room_w` tiles wide,
+/// mirrored (as [`rows_facing`] mirrors the room) for `Key::Left`.
+pub fn mirror_x(x: f32, w: f32, room_w: f32, dir: Key) -> f32 {
+    match dir {
+        Key::Left => room_w - x - w,
+        _ => x,
+    }
+}

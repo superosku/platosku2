@@ -91,7 +91,7 @@ Things to keep in mind when changing an enemy:
 ## Ideas discussed (not agreed in detail)
 
 - **Worm:** floor-1 filler that teaches stomping. Turns at ledges as well as walls. Slow, 1 health.
-- **Bat:** (a first version exists as a separate enemy, `CeilingBat`; see `CLAUDE.md`. The old `Bat` is unchanged.) Teaches looking up. Hangs from the ceiling asleep; wakes when the player passes below
+- **Bat:** (a first version exists as a separate enemy, `CeilingBat`; see `docs/mechanics.md`. The old `Bat` is unchanged.) Teaches looking up. Hangs from the ceiling asleep; wakes when the player passes below
   within a few tiles, shivers about half a second (the tell), swoops at the player in an arc,
   then flies back up to the ceiling. (Needs the hanging frame, see above.)
 - **Slime:** teaches timing. Hops *towards* the player and crouches before each jump (the tell;

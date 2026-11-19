@@ -1,0 +1,32 @@
+# Editor checklist
+
+Use it after changing the editor (`src/debug_menu/`, the editor's drawing in `render/game.rs`).
+
+## 1. Automated: the world view
+
+```sh
+cargo run --example capture -- --editor rooms/                    # every room and version -> target/claude/shots/editor/
+cargo run --example capture -- --editor rooms/r_005.json --variant 1 --menu 0 --out target/claude/shots/editor_menu
+```
+
+Look at the PNGs: tiles, doors (arrows), enemy and item spawn icons, objects below 100 % half
+transparent, a variant over its faded base, the object with an open menu highlighted. Compare
+with a capture of the old code when the change shouldn't alter the look (see "Rendering
+refactors" in `CLAUDE.md`).
+
+## 2. By hand: the egui parts (the user, or ask them)
+
+`cargo run`, open the Editor in the Debug window, then check what the change touched:
+- **Tool rows:** every icon shows and picks its tool (hover text); Tiles, Enemies, Items, Doors.
+- **Painting:** left-drag paints; right-click never paints. Ladder on spikes or a platform (and
+  the other way round) makes the combined tile, and dragging on over it keeps it.
+- **Autosave:** an edited room is saved (`Autosaved r_NNN` in the log) when opening another
+  room, New room, Play, switching to Game or quitting; an unchanged room isn't rewritten.
+- **Right-click menu:** opens at the click on an enemy or item, the object blinks, the Chance
+  slider changes the transparency, Delete removes it, a left click elsewhere closes it.
+- **Level table:** columns line up, sorting by a header and again reverses it, the enabled
+  checkbox saves only the flag, the open room stays open while sorting.
+- **Variants:** New / Duplicate / Delete, the selector switches the view, Erase only in a
+  variant, painting over a base door removes it.
+- **Play:** starts at the test player, R restarts with the chances rolled again, Edit returns to
+  the same room with unsaved edits intact.

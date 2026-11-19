@@ -75,15 +75,19 @@ cargo test --all-targets                                     # all tests (headle
 cargo test --test gameplay -- --watch [filter] [--speed N]   # watch the gameplay tests in a window
 cargo run --example run_script -- scripts/jump_demo.txt      # run an input script, print game state
 cargo run --example capture -- scripts/jump_demo.txt         # run an input script, save screenshots
+cargo run --example capture -- --editor rooms/               # the editor's view of every room and version
 cargo run --example sprite_sheet -- character                # enlarged sprite frames as a PNG
+cargo run --release --example map_stats                      # map size, shape and room usage over many seeds
 ```
 
 There are unit tests (in `src/`), gameplay tests (`tests/gameplay/`, the whole game simulated
 tick by tick with scripted input through a `Sim`, see `src/sim.rs`), content tests for the rooms
 (`tests/content.rs`) and script tests (`tests/scripts.rs`). Input scripts
 (`scripts/*.txt`, format in `src/script.rs`) can be played back both headlessly and with
-screenshots. Output goes to `target/claude/`. The game prints its random seed at startup
-(`Game seed: N`), and `Game::new_with_seed(N)` reproduces that run. See `CLAUDE.md` for details.
+screenshots; they can also set what the player carries and place items. Output goes to
+`target/claude/`. The game prints its random seed at startup
+(`Game seed: N`), and `Game::new_with_seed(N)` reproduces that run. See `CLAUDE.md` for details,
+`docs/mechanics.md` for how the systems work and `docs/known-issues.md` for known quirks.
 
 ## Linters
 

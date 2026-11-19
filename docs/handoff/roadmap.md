@@ -1,7 +1,7 @@
 # Handoff: where the game stands and what's next
 
-Written 2026-11-15 at the end of a long session. Read `CLAUDE.md` first; it describes the
-architecture and conventions, and is kept up to date with everything below.
+Written 2026-11-15, updated 2026-11-19. Read `CLAUDE.md` first (architecture, conventions); the
+details of each system are in `docs/mechanics.md`, open quirks in `docs/known-issues.md`.
 
 ## Why this work started
 
@@ -42,32 +42,63 @@ Agreed order: 1) core loop, 2) combat feel, 3) enemy rework, 4) floor configs an
 - Item knockback: the swing knocks stones; thrown items knock the items they hit.
 - Small stone box fixed to match its 5x5 sprite (a test checks all items).
 
+**Between the sessions (2026-11-15 to 11-19)**
+- The ceiling bat (the first reworked enemy), item weights (light items fly further, heavy ones
+  knock harder, thrown or falling items break crates), falling and flying stones and crates hurt
+  the player, and the editor's tool palette and sortable level table.
+
+**2026-11-19 batch (steps 3 and 4 started)**
+- Bug fix: an item knocked or thrown while touching the player can't hurt them until it has left
+  them once (a stone thrown up off a large stone used to hit the thrower).
+- Dropping: the held item sits in front of the player, mirrored when turning, all items on one
+  bottom line with their back edge at the same spot; a drop starts there with a small push
+  forward.
+- Spikes: one-tile pits, landing on them kills the player and enemies, walking in them is safe;
+  ladder + spikes; test room r_015 (disabled for generation, it made maps too wide).
+- Editor: Play mode (play the open room from the test player, R restarts with a new seed),
+  items placed in rooms (crate, stones, coin; the random items are gone), a spawn chance per
+  enemy or item (right-click menu), room variants (versions painted over a room, picked
+  uniformly by the generator).
+- Map generation: compact, roughly square maps (rooms are still chosen uniformly; only the
+  placement prefers the least growth). `map_stats` measures it.
+- The game over screen shows the seed. The generator no longer prints.
+- Process: `capture --editor` draws the editor's world view; scripts can set the carried item
+  and place items (`carry`, `item`); `CLAUDE.md` was split into `docs/mechanics.md` and
+  `docs/known-issues.md`; test conventions for symmetry and for tuning.
+
 ## Next steps
 
-**Step 3: enemy rework.** See `docs/handoff/enemy-rework.md`.
+**Step 3: enemy rework.** See `docs/handoff/enemy-rework.md`. The ceiling bat is the first
+reworked enemy; worm, bat, slime and burrower are still the old ones.
 
-**Step 4: floor configs and level variety** (not designed yet; discuss with the user first)
+**Step 4: floor configs and level variety** (partly done; discuss the rest with the user first)
+- Done: spikes, items and chances placed in rooms, room variants, compact maps.
 - Extend `FloorConfig` (`src/state/floor.rs`): which enemies (or an enemy "budget"), which rooms,
   maybe a theme per floor. Floor 1: only the easiest enemies.
 - **Room tags** in the room JSON (difficulty, kind: normal/shop/treasure/exit), so the generator
-  can pick rooms per floor. The `disabled` flag (now skipped by the generator) might fold into
-  this.
-- **Random parts inside rooms** to multiply variety: editor tiles like "50% solid", "maybe an
-  enemy", "maybe a crate", resolved by the seeded RNG at generation.
-- More rooms. Hazards: the user **likes spikes** a lot; **water** maybe later (needs a decision on
-  water physics first); push blocks and breakable walls with secret rooms were also suggested.
+  can pick rooms per floor. The `disabled` flag might fold into this.
+- **Parked designs** (the user wants to read a plan first): **loops** in the map (connecting
+  rooms that end up next to each other) and **generated filler rooms** (L, T and + shaped
+  connectors). Pathfinding / reachability checks: not now (level design's job).
+- More rooms using the new tools (variants and chances). Hazards: **water** maybe later (needs a
+  decision on water physics first); push blocks and breakable walls with secret rooms were also
+  suggested.
+- A binary room format: later, if JSON gets slow or big.
 
 **Step 5: shop and upgrades** (not designed yet)
 - A shop room between floors: refill health, more max health, a better swing, throwables...
   Upgrades within a run first; permanent (meta) progression maybe later.
 
-## Smaller open items (from this session)
+**Tools that would help next**
+- Live tuning sliders in the debug window for constants under play-testing (needs a small
+  tuning struct that tests use with its defaults). Suggested, not agreed yet.
 
-- The exit door uses the start door's icon on the minimap (TODO in `minimap.rs`).
-- A "walking into the door" animation for the exit (the user wants it later).
-- The carried item is drawn while the player blinks invisible after being hurt.
-- The generator starts from the first enabled start room: r_008 (r_007 is disabled).
-- Pixel-perfect rendering (integer upscale of a low-res target) is a README TODO.
+## Smaller open items
+
+See `docs/known-issues.md`. The ones the user has mentioned wanting:
+- The exit door's own minimap icon, and a "walking into the door" animation for the exit.
+- Pixel-perfect rendering (integer upscale of a low-res target), a README TODO.
+- Throws start from a different spot than the held item (a few pixels' jump); open choice.
 
 ## How the user likes to work
 
@@ -76,3 +107,6 @@ Agreed order: 1) core loop, 2) combat feel, 3) enemy rework, 4) floor configs an
 - Thorough gameplay tests (edges, both directions, negative cases) that they can watch with
   `--watch`. Check visual changes with `capture` screenshots.
 - They play-test and come back with feedback; expect tuning rounds (particle amounts, knockback).
+- For a batch of agreed tasks: one branch, worktree and subagent per task, nothing committed
+  until they've play-tested, then a table of `cd <worktree> && cargo run` one-liners. Merging
+  afterwards: one branch at a time, rebased onto main in between.

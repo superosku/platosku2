@@ -20,15 +20,7 @@ const DROPPABLE: [ItemType; 3] = [ItemType::SmallStone, ItemType::LargeStone, It
 
 /// `rows` as is for facing right, mirrored for facing left.
 fn room(rows: &[&str], dir: Key) -> Room {
-    let rows: Vec<String> = rows
-        .iter()
-        .map(|r| match dir {
-            Key::Right => r.to_string(),
-            _ => r.chars().rev().collect(),
-        })
-        .collect();
-    let rows: Vec<&str> = rows.iter().map(|r| r.as_str()).collect();
-    Room::from_ascii(0, 0, &rows)
+    crate::common::room_facing(rows, dir)
 }
 
 /// +1 facing right, -1 facing left.
