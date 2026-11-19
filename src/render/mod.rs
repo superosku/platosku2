@@ -539,7 +539,7 @@ impl Renderer {
         self.draw_hud_text(&text, HUD_MARGIN + 6.0 * scale, y, scale, WHITE);
     }
 
-    /// The game over screen: the run's floor and coins, and how to restart.
+    /// The game over screen: the run's floor, coins and seed, and how to restart.
     /// It fades in over `GAME_OVER_FADE_TICKS`.
     fn draw_game_over(&mut self, hud: &Hud, ticks: u32, camera: &Camera) {
         let fade = (ticks as f32 / GAME_OVER_FADE_TICKS as f32).min(1.0);
@@ -563,8 +563,14 @@ impl Renderer {
             let x = (w * 0.5 - width * 0.5).round();
             self.draw_hud_sprite("coin", 0, x, y + scale, scale, white);
             self.draw_hud_text(&text, x + 6.0 * scale, y, scale, white);
+            y += 55.0;
         }
         let hint = [0.75, 0.75, 0.75, fade];
+        if let Some(seed) = hud.seed {
+            // Up to 25 characters ("SEED" and a u64): 303 px at scale 3.
+            y += 10.0;
+            self.draw_hud_text_centered(&format!("SEED {seed}"), w * 0.5, y, 3.0, hint);
+        }
         self.draw_hud_text_centered("PRESS Z", w * 0.5, h - 80.0, 3.0, hint);
     }
 
