@@ -25,7 +25,7 @@ pub enum BaseTile {
     Wood = 3,
 }
 
-#[derive(Serialize, Deserialize, Clone, Copy, Debug)]
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OverlayTile {
     None = 0,
     Ladder = 1,
