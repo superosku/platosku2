@@ -1,6 +1,4 @@
-use super::common::{
-    BaseTile, DoorDir, MapLike, OverlayInfo, OverlayTile, RoomDoor, new_tile_revision,
-};
+use super::common::{BaseTile, DoorDir, MapLike, OverlayInfo, OverlayTile, new_tile_revision};
 use super::room::Room;
 use crate::state::animation_handler::{AnimationConfig, AnimationConfigResult, AnimationHandler};
 use crate::state::common::BoundingBox;
@@ -115,6 +113,52 @@ impl MapDoor {
 /// How many times [`GameMap::new_random`] tries to attach a room.
 const MAX_ATTACH_ATTEMPTS: usize = 1000;
 
+/// The widest aspect ratio (long side / short side) of the map's bounding box
+/// that costs nothing in [`placement_cost`].
+const ASPECT_LIMIT: f32 = 2.0;
+/// The cost of each unit of aspect ratio beyond [`ASPECT_LIMIT`], in units of
+/// the map's area (1.0 = doubling the area).
+const ASPECT_PENALTY: f32 = 5.0;
+/// Placements that cost at most this much more than the cheapest are equally
+/// good: one of them is picked at random, for variety (0.05 = 5 % more area).
+const PLACEMENT_COST_TOLERANCE: f32 = 0.05;
+
+/// How bad it is for the map's bounding box to grow from `old_size` to
+/// `new_size` (width, height in tiles) by adding a room; lower is better.
+///
+/// The main cost is the growth of the area, relative to the old area, so a room
+/// placed inside the current bounding box costs nothing. The aspect ratio of
+/// the new bounding box doesn't matter between 1:2 and 2:1; beyond that, every
+/// unit of aspect ratio costs [`ASPECT_PENALTY`] times the old area, so a
+/// narrow map would rather grow a lot in its short direction than a little in
+/// its long one.
+fn placement_cost(old_size: (u32, u32), new_size: (u32, u32)) -> f32 {
+    let old_area = (old_size.0 * old_size.1) as f32;
+    let new_area = (new_size.0 * new_size.1) as f32;
+    let growth = (new_area - old_area) / old_area;
+    let (long, short) = (
+        new_size.0.max(new_size.1) as f32,
+        new_size.0.min(new_size.1) as f32,
+    );
+    let aspect = long / short;
+    growth + ASPECT_PENALTY * (aspect - ASPECT_LIMIT).max(0.0)
+}
+
+/// One way to attach a room to the map (see [`GameMap::placements_for`]).
+struct Placement {
+    /// Index of the room on the map it connects to.
+    existing_room: usize,
+    /// The door of that room, relative to it.
+    existing_door: (u32, u32),
+    /// The door of the new room, relative to it.
+    new_door: (u32, u32),
+    /// Where the new room goes.
+    pos: (i32, i32),
+    goes_up_down: bool,
+    /// See [`placement_cost`].
+    cost: f32,
+}
+
 pub struct GameMap {
     pub rooms: Vec<Room>,
     pub doors: Vec<MapDoor>,
@@ -221,11 +265,13 @@ impl GameMap {
     /// Generates a random map of about `room_count` rooms from `room_candidates`.
     ///
     /// The first candidate with a start door becomes the first room. Rooms
-    /// without a start or exit door are attached to random doors of the rooms
-    /// already placed, without overlapping them. If there are rooms with an
-    /// exit door, one of them is attached last (and not to the first room, if
-    /// possible), so the map has exactly one exit and nothing behind it. The
-    /// map can end up smaller if rooms don't fit (at most 1000 attempts).
+    /// without a start or exit door are picked at random and attached to doors
+    /// of the rooms already placed, without overlapping them, where they keep
+    /// the map compact and roughly square (see [`placement_cost`]). If there
+    /// are rooms with an exit door, one of them is attached last (and not to
+    /// the first room, if possible), so the map has exactly one exit and
+    /// nothing behind it. The map can end up smaller if rooms don't fit (at
+    /// most 1000 attempts).
     /// Disabled rooms ([`Room::disabled`], set in the editor) are never used.
     pub fn new_random(room_candidates: &[Room], rng: &mut GameRng, room_count: usize) -> GameMap {
         let room_candidates: Vec<&Room> = room_candidates
@@ -267,19 +313,21 @@ impl GameMap {
             room_count.saturating_sub(1)
         };
         let mut attempts = 0;
+        let mut failed = vec![false; normal_rooms.len()];
         while !normal_rooms.is_empty()
             && game_map.rooms.len() < normal_count
             && attempts < MAX_ATTACH_ATTEMPTS
+            && !failed.iter().all(|&f| f)
         {
             attempts += 1;
-            game_map.try_attach_room(&normal_rooms, false, rng);
+            game_map.try_attach_room(&normal_rooms, false, &mut failed, rng);
         }
-        if !exit_rooms.is_empty() {
-            while attempts < MAX_ATTACH_ATTEMPTS {
-                attempts += 1;
-                if game_map.try_attach_room(&exit_rooms, true, rng) {
-                    break;
-                }
+        let mut failed = vec![false; exit_rooms.len()];
+        while !exit_rooms.is_empty() && attempts < MAX_ATTACH_ATTEMPTS && !failed.iter().all(|&f| f)
+        {
+            attempts += 1;
+            if game_map.try_attach_room(&exit_rooms, true, &mut failed, rng) {
+                break;
             }
         }
 
@@ -287,116 +335,134 @@ impl GameMap {
         game_map
     }
 
-    /// Tries once to attach a random room from `candidates` to a random door of
-    /// a random room already on the map. With `avoid_first`, the first room is
-    /// not used (unless it's the only room). Returns whether a room was added.
+    /// Tries once to attach a room to the map: picks a room from `candidates`
+    /// at random (uniformly, so no kind of room is favoured), then finds every
+    /// valid placement for it (a free door of a room already on the map, a
+    /// matching door of the new room, and no overlap) and uses one of the
+    /// cheapest by [`placement_cost`], so the map stays compact and roughly
+    /// square. With `avoid_first`, the first room is not used (unless it's the
+    /// only room). Returns whether a room was added; it fails if the chosen
+    /// room fits nowhere, and then marks it in `failed` (which is cleared when
+    /// a room is added, since a new room brings new doors).
     fn try_attach_room(
         &mut self,
         candidates: &[Room],
         avoid_first: bool,
+        failed: &mut [bool],
         rng: &mut GameRng,
     ) -> bool {
+        if candidates.is_empty() {
+            return false;
+        }
+        let index = rng.random_range(0..candidates.len());
+        let new_room = &candidates[index];
+        let placements = self.placements_for(new_room, avoid_first);
+        let Some(best) = placements
+            .iter()
+            .map(|p| p.cost)
+            .min_by(|a, b| a.total_cmp(b))
+        else {
+            failed[index] = true;
+            return false;
+        };
+        failed.fill(false);
+        let near_best: Vec<&Placement> = placements
+            .iter()
+            .filter(|p| p.cost <= best + PLACEMENT_COST_TOLERANCE)
+            .collect();
+        let placement = near_best.choose(rng).unwrap();
+
+        let mut new_room = new_room.clone();
+        new_room.set_pos(placement.pos);
+        new_room.set_base_absolute(placement.new_door.0, placement.new_door.1, BaseTile::Empty);
+        new_room.update_overlays_cache();
+        let existing = &mut self.rooms[placement.existing_room];
+        existing.set_base_absolute(
+            placement.existing_door.0,
+            placement.existing_door.1,
+            BaseTile::Empty,
+        );
+        let door_world_pos = existing.rel_to_abs(placement.existing_door);
+
+        self.rooms.push(new_room);
+        self.doors.push(MapDoor::new(
+            door_world_pos.0,
+            door_world_pos.1,
+            placement.goes_up_down,
+        ));
+        true
+    }
+
+    /// Every valid way to attach `new_room` to the map, in a fixed order, with
+    /// its cost. A placement connects a door of a room on the map that isn't
+    /// used yet with an opposite door of `new_room`, and the new room may not
+    /// overlap the others (they may share wall tiles that are the same).
+    fn placements_for(&self, new_room: &Room, avoid_first: bool) -> Vec<Placement> {
         let lowest_index = if avoid_first && self.rooms.len() > 1 {
             1
         } else {
             0
         };
-        let random_existing_room_index = rng.random_range(lowest_index..self.rooms.len());
-        let random_existing_room = &self.rooms[random_existing_room_index];
-        if random_existing_room.get_doors().is_empty() {
-            return false;
+        let (bx, by, bw, bh) = self.get_bounds();
+        let mut placements = Vec::new();
+
+        for (existing_index, existing) in self.rooms.iter().enumerate().skip(lowest_index) {
+            for door in existing.get_doors() {
+                let door_world_pos = existing.rel_to_abs((door.x, door.y));
+                if self.is_door_at_i(door_world_pos.0, door_world_pos.1) {
+                    continue; // already leads to another room
+                }
+                for new_door in new_room.get_doors() {
+                    if new_door.dir != door.dir.opposite() {
+                        continue;
+                    }
+                    let pos = (
+                        door_world_pos.0 - new_door.x as i32,
+                        door_world_pos.1 - new_door.y as i32,
+                    );
+                    if pos == existing.get_pos() || !self.fits(new_room, pos) {
+                        continue;
+                    }
+                    let min_x = bx.min(pos.0);
+                    let min_y = by.min(pos.1);
+                    let max_x = (bx + bw).max(pos.0 + new_room.w as i32);
+                    let max_y = (by + bh).max(pos.1 + new_room.h as i32);
+                    placements.push(Placement {
+                        existing_room: existing_index,
+                        existing_door: (door.x, door.y),
+                        new_door: (new_door.x, new_door.y),
+                        pos,
+                        goes_up_down: matches!(new_door.dir, DoorDir::Up | DoorDir::Down),
+                        cost: placement_cost(
+                            (bw as u32, bh as u32),
+                            ((max_x - min_x) as u32, (max_y - min_y) as u32),
+                        ),
+                    });
+                }
+            }
         }
-        let random_door = random_existing_room.get_doors().choose(rng).unwrap();
-        let random_door_x = random_door.x;
-        let random_door_y = random_door.y;
-        let door_world_pos = random_existing_room.rel_to_abs((random_door.x, random_door.y));
+        placements
+    }
 
-        let Some(new_room) = candidates.choose(rng) else {
-            return false;
-        };
-        let mut random_new_room = new_room.clone();
-        let door_match_candidates: Vec<RoomDoor> = random_new_room
-            .get_doors()
-            .iter()
-            .filter(|door| match door.dir {
-                DoorDir::Down => random_door.dir == DoorDir::Up,
-                DoorDir::Up => random_door.dir == DoorDir::Down,
-                DoorDir::Left => random_door.dir == DoorDir::Right,
-                DoorDir::Right => random_door.dir == DoorDir::Left,
-            })
-            .cloned()
-            .collect();
-
-        if door_match_candidates.is_empty() {
-            return false;
-        }
-
-        let random_door_where_trying_to_connect = door_match_candidates.choose(rng).unwrap();
-        let new_door_world_pos = random_new_room.rel_to_abs((
-            random_door_where_trying_to_connect.x,
-            random_door_where_trying_to_connect.y,
-        ));
-
-        let door_goes_up_down = match random_door_where_trying_to_connect.dir {
-            DoorDir::Down => true,
-            DoorDir::Up => true,
-            DoorDir::Left => false,
-            DoorDir::Right => false,
-        };
-
-        let random_new_room_new_x =
-            random_new_room.get_pos().0 + (-new_door_world_pos.0 + door_world_pos.0);
-        let random_new_room_new_y =
-            random_new_room.get_pos().1 + (-new_door_world_pos.1 + door_world_pos.1);
-        random_new_room.set_pos((random_new_room_new_x, random_new_room_new_y));
-
-        if random_new_room.get_pos().0 == random_existing_room.get_pos().0
-            && random_new_room.get_pos().1 == random_existing_room.get_pos().1
-        {
-            return false;
-        }
-
-        for x in 0..random_new_room.w {
-            for y in 0..random_new_room.h {
-                let new_room_tile = random_new_room.get_absolute(x, y).0;
-                let (new_room_x, new_room_y) = random_new_room.get_pos();
-
-                for room in &self.rooms {
-                    let existing_tile = room.get_at(new_room_x + x as i32, new_room_y + y as i32).0;
-
-                    match (new_room_tile, existing_tile) {
-                        (BaseTile::NotPartOfRoom, _) => {}
-                        (_, BaseTile::NotPartOfRoom) => {}
-                        (tile1, tile2) => {
-                            if tile1 != tile2 {
-                                return false;
-                            }
-                        }
+    /// Whether `room`, moved to `pos`, overlaps no room on the map. Tiles
+    /// outside a room or the same in both rooms (shared walls) are fine.
+    fn fits(&self, room: &Room, pos: (i32, i32)) -> bool {
+        for existing in &self.rooms {
+            let (ex, ey) = existing.get_pos();
+            let overlap_x = ex.max(pos.0)..(ex + existing.w as i32).min(pos.0 + room.w as i32);
+            let overlap_y = ey.max(pos.1)..(ey + existing.h as i32).min(pos.1 + room.h as i32);
+            for x in overlap_x {
+                for y in overlap_y.clone() {
+                    let new_tile = room.get_absolute((x - pos.0) as u32, (y - pos.1) as u32).0;
+                    let existing_tile = existing.get_at(x, y).0;
+                    match (new_tile, existing_tile) {
+                        (BaseTile::NotPartOfRoom, _) | (_, BaseTile::NotPartOfRoom) => {}
+                        (a, b) if a == b => {}
+                        _ => return false,
                     }
                 }
             }
         }
-
-        random_new_room.set_base_absolute(
-            random_door_where_trying_to_connect.x,
-            random_door_where_trying_to_connect.y,
-            BaseTile::Empty,
-        );
-
-        self.rooms[random_existing_room_index].set_base_absolute(
-            random_door_x,
-            random_door_y,
-            BaseTile::Empty,
-        );
-
-        random_new_room.update_overlays_cache();
-
-        self.rooms.push(random_new_room);
-        self.doors.push(MapDoor::new(
-            door_world_pos.0,
-            door_world_pos.1,
-            door_goes_up_down,
-        ));
         true
     }
 
@@ -618,6 +684,43 @@ mod tests {
                 assert_eq!(room.w, 5, "seed {seed}: a disabled room was used");
             }
         }
+    }
+
+    #[test]
+    fn filling_the_bounding_box_beats_a_squarer_but_bigger_map() {
+        // A 3:2 map: staying the same size, or growing slightly, is much
+        // better than becoming 1:1 by growing.
+        let no_growth = placement_cost((30, 20), (30, 20));
+        let slight_growth = placement_cost((30, 20), (31, 20));
+        let square = placement_cost((30, 20), (30, 30));
+        assert_eq!(no_growth, 0.0);
+        assert!(slight_growth < 0.1, "{slight_growth}");
+        assert!(no_growth < slight_growth && slight_growth < square);
+        assert!(square > 5.0 * slight_growth, "{square} vs {slight_growth}");
+    }
+
+    #[test]
+    fn a_narrow_map_would_rather_grow_in_both_directions() {
+        // 1000x10 growing into 2000x20 is better than into 1010x10.
+        let both = placement_cost((1000, 10), (2000, 20));
+        let narrower = placement_cost((1000, 10), (1010, 10));
+        assert!(both < narrower, "{both} vs {narrower}");
+    }
+
+    #[test]
+    fn aspect_ratio_does_not_matter_between_1_2_and_2_1() {
+        // The same area growth costs the same, whatever the shape in range.
+        let wide = placement_cost((20, 20), (40, 20));
+        let tall = placement_cost((20, 20), (20, 40));
+        let square = placement_cost((20, 20), (28, 28)); // 784 tiles, 800 above
+        assert_eq!(wide, 1.0);
+        assert_eq!(tall, 1.0);
+        assert!(square < wide);
+        // Making a 2:1 map 1:1 doesn't help if it costs more area.
+        assert!(placement_cost((40, 20), (41, 20)) < placement_cost((40, 20), (40, 40)));
+        // Just beyond 2:1 costs more than the area alone.
+        let beyond = placement_cost((40, 20), (44, 20));
+        assert!(beyond > 0.1 + 0.5, "{beyond}");
     }
 
     #[test]
