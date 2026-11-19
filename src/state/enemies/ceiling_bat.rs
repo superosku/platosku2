@@ -306,6 +306,10 @@ impl Enemy for CeilingBat {
         vec![]
     }
 
+    fn kill(&mut self) {
+        self.health.current = 0;
+    }
+
     fn should_remove(&self) -> bool {
         self.health.is_empty()
     }

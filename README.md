@@ -44,8 +44,9 @@ This is my platformer game (prototype) written in rust.
    * [ ] Floor configs (enemies, rooms, themes per floor; now only the room count grows)
    * [ ] Exit door icon on the minimap
    * [x] Platforms (pressing down+jump drops you down)
+   * [x] Spikes (in floor pits; landing on them kills the player and enemies, walking in them is safe; also ladder + spikes)
    * [x] Minimap
-     * [x] Pixel-art room layout from a small tileset (walls, grass, ladders, platforms, start door)
+     * [x] Pixel-art room layout from a small tileset (walls, grass, ladders, platforms, start door, spikes)
      * [x] Red arrows point out of doors into rooms not yet visited
        * [x] They pulse on the big map (M), so they stand out
      * [ ] Player marker and room icons (coins, crates left)

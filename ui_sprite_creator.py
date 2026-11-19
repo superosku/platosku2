@@ -19,6 +19,8 @@ def process_atlas(out_name: str, in_name_override: str | None = None, index: int
         for f in
         data["frames"]
         if f["filename"] == f"{in_name} {index}.aseprite"
+        # A sprite with a single frame has no frame number.
+        or (index == 0 and f["filename"] == f"{in_name}.aseprite")
     ]
     if len(frames) != 1:
         breakpoint()
@@ -66,3 +68,4 @@ if __name__ == "__main__":
     process_atlas("door_right", "tiles", 4)
     process_atlas("door_down", "tiles", 5)
     process_atlas("door_left", "tiles", 6)
+    process_atlas("spikes")

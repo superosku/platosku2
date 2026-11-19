@@ -60,6 +60,8 @@ pub enum OpenOverlay {
     Platform,
     StartDoor,
     ExitDoor,
+    Spikes,
+    LadderSpikes,
 }
 
 /// A direction on the map.
@@ -152,6 +154,8 @@ pub fn minimap_cell(
         OverlayTile::Platform => return open(OpenOverlay::Platform),
         OverlayTile::StartDoor => return open(OpenOverlay::StartDoor),
         OverlayTile::ExitDoor => return open(OpenOverlay::ExitDoor),
+        OverlayTile::Spikes => return open(OpenOverlay::Spikes),
+        OverlayTile::LadderSpikes => return open(OpenOverlay::LadderSpikes),
         OverlayTile::None => {}
     }
     match base {
@@ -170,7 +174,7 @@ pub const CELL: usize = 4;
 /// ladder, platform and start door overlays, and the unexplored door highlight.
 /// Rows 3-5, columns 0-2: the "unexplored" patch drawn behind such a door
 /// (currently unused). Cell (5, 3): the door arrow, pointing right (mirrored
-/// or rotated for the other headings).
+/// or rotated for the other headings). Cell (3, 4): the spikes overlay.
 struct Tileset {
     image: image::RgbaImage,
 }
@@ -262,6 +266,11 @@ fn paint_cells(cells: &[MinimapCell], width: usize, height: usize) -> Vec<u8> {
                         OpenOverlay::Platform => paint(3, 2),
                         // TODO: an icon of its own for the exit door.
                         OpenOverlay::StartDoor | OpenOverlay::ExitDoor => paint(4, 2),
+                        OpenOverlay::Spikes => paint(3, 4),
+                        OpenOverlay::LadderSpikes => {
+                            paint(2, 2);
+                            paint(3, 4);
+                        }
                     }
                 }
             }
@@ -624,8 +633,8 @@ mod tests {
             20,
             &[
                 "#######", //
-                "#..H..#", //
-                "#..HW.#", //
+                "#..H.A#", //
+                "#..HWL#", //
                 "#S.--.#", //
                 "#######",
             ],
@@ -652,6 +661,8 @@ mod tests {
         assert_eq!(cell_at(&map, 3, 1, &[0]), open(OpenOverlay::Ladder));
         assert_eq!(cell_at(&map, 3, 3, &[0]), open(OpenOverlay::Platform));
         assert_eq!(cell_at(&map, 1, 3, &[0]), open(OpenOverlay::StartDoor));
+        assert_eq!(cell_at(&map, 5, 1, &[0]), open(OpenOverlay::Spikes));
+        assert_eq!(cell_at(&map, 5, 2, &[0]), open(OpenOverlay::LadderSpikes));
     }
 
     #[test]

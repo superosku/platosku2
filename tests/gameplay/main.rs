@@ -26,6 +26,7 @@ mod interactions;
 mod item_hits;
 mod particles;
 mod player;
+mod spikes;
 
 use libtest_mimic::{Arguments, Failed, Trial};
 use platosku2::sim;
@@ -45,7 +46,7 @@ macro_rules! tests {
 type TestList = Vec<(&'static str, fn())>;
 
 fn all_tests() -> Vec<(String, fn())> {
-    let modules: [(&str, TestList); 8] = [
+    let modules: [(&str, TestList); 9] = [
         ("player", player::tests()),
         ("interactions", interactions::tests()),
         ("floors", floors::tests()),
@@ -54,6 +55,7 @@ fn all_tests() -> Vec<(String, fn())> {
         ("enemies", enemies::tests()),
         ("item_hits", item_hits::tests()),
         ("dropping", dropping::tests()),
+        ("spikes", spikes::tests()),
     ];
     modules
         .into_iter()

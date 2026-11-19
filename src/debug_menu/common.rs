@@ -15,6 +15,7 @@ pub enum TileSelection {
     Platform,
     StartDoor,
     ExitDoor,
+    Spikes,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

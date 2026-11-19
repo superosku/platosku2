@@ -96,6 +96,9 @@ pub trait Enemy {
     fn draw(&self, out: &mut DrawList);
 
     fn should_remove(&self) -> bool;
+    /// Dies at once, whatever its health (e.g. on spikes). `Game` removes it
+    /// with a burst of particles.
+    fn kill(&mut self);
     fn get_health(&self) -> Health;
 
     fn should_render_health_bar(&self) -> bool {
