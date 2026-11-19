@@ -140,6 +140,9 @@ pub struct Game {
     /// Ticks since the game started. Only for presentation (the minimap's
     /// pulsing markers); game logic counts its own ticks.
     ticks: u64,
+    /// The seed the run started with (shown on the game over screen, so the
+    /// run can be reproduced with [`Game::new_with_seed`]). Presentation only.
+    pub seed: u64,
     /// Cosmetic particles, with their own random generator.
     pub particles: Particles,
 }
@@ -332,6 +335,7 @@ impl Game {
             buffered_swing: false,
             particles: Particles::new(builder.seed ^ PARTICLE_SEED_SALT),
             ticks: 0,
+            seed: builder.seed,
         }
     }
 
