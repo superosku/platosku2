@@ -1,0 +1,21 @@
+// Sets up items: the player carries a small stone and a large stone and a
+// coin lie ahead. Throw the stone at the large stone, then walk to the coin.
+seed 1
+map ascii
+############
+#..........#
+#..........#
+#S.........#
+############
+end
+carry small_stone
+item large_stone 6 3.5
+item coin 9 3.8
+
+snap start
+20
+1 swing
+40
+snap thrown
+130 right
+snap walked

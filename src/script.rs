@@ -17,6 +17,8 @@
 //! #######
 //! end
 //! player 3 5                       // player start position (default: the start door)
+//! carry small_stone                // what the player starts carrying (default: crate; or none)
+//! item large_stone 4 5             // an extra item centered at (4, 5) (tiles); repeatable
 //!
 //! 30 right          // hold exactly these keys for 30 ticks (1 tick = 1/60 s)
 //! 1 right jump      // keys: left right up down jump swing
@@ -27,6 +29,7 @@
 
 use crate::sim::{Key, Sim};
 use crate::state::game_state::{Game, MapSetup};
+use crate::state::item::ItemType;
 use crate::state::map_like::Room;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -50,6 +53,11 @@ pub struct Script {
     pub seed: u64,
     pub map: ScriptMap,
     pub player_pos: Option<(f32, f32)>,
+    /// What the player starts carrying: `None` (unset) the usual crate,
+    /// `Some(None)` nothing.
+    pub carry: Option<Option<ItemType>>,
+    /// Extra items: type and center in tiles.
+    pub items: Vec<(ItemType, f32, f32)>,
     pub steps: Vec<Step>,
 }
 
@@ -59,6 +67,8 @@ impl Script {
             seed: 0,
             map: ScriptMap::Random,
             player_pos: None,
+            carry: None,
+            items: Vec::new(),
             steps: Vec::new(),
         };
 
@@ -98,6 +108,30 @@ impl Script {
                             .map_err(|_| err(format!("bad number {v:?}")))
                     };
                     script.player_pos = Some((parse(x)?, parse(y)?));
+                }
+                "carry" => {
+                    let [name] = args[..] else {
+                        return Err(err(format!("usage: carry <{ITEM_NAMES}|none>")));
+                    };
+                    script.carry = Some(match name {
+                        "none" => None,
+                        _ => Some(
+                            parse_item(name)
+                                .ok_or_else(|| err(format!("unknown item {name:?}")))?,
+                        ),
+                    });
+                }
+                "item" => {
+                    let [name, x, y] = args[..] else {
+                        return Err(err(format!("usage: item <{ITEM_NAMES}> <x> <y>")));
+                    };
+                    let item_type =
+                        parse_item(name).ok_or_else(|| err(format!("unknown item {name:?}")))?;
+                    let parse = |v: &str| {
+                        v.parse::<f32>()
+                            .map_err(|_| err(format!("bad number {v:?}")))
+                    };
+                    script.items.push((item_type, parse(x)?, parse(y)?));
                 }
                 "map" => match args[..] {
                     ["random"] => script.map = ScriptMap::Random,
@@ -174,6 +208,14 @@ impl Script {
         if let Some((x, y)) = self.player_pos {
             builder = builder.player_pos(x, y);
         }
+        builder = match self.carry {
+            Some(Some(item_type)) => builder.carried_item(item_type),
+            Some(None) => builder.empty_handed(),
+            None => builder,
+        };
+        for &(item_type, x, y) in &self.items {
+            builder = builder.item(item_type, x, y);
+        }
         Ok(builder.build())
     }
 
@@ -187,6 +229,19 @@ impl Script {
             })
             .sum()
     }
+}
+
+/// The item names scripts use (`carry`, `item`).
+const ITEM_NAMES: &str = "crate|small_stone|large_stone|coin";
+
+fn parse_item(word: &str) -> Option<ItemType> {
+    Some(match word {
+        "crate" => ItemType::Box,
+        "small_stone" => ItemType::SmallStone,
+        "large_stone" => ItemType::LargeStone,
+        "coin" => ItemType::Coin,
+        _ => return None,
+    })
 }
 
 fn parse_key(word: &str) -> Option<Key> {
@@ -346,6 +401,64 @@ mod tests {
         let script = Script::parse("map room rooms/x.json\n").unwrap();
         assert!(matches!(script.map, ScriptMap::RoomFile(_, 0)));
         assert!(Script::parse("map room rooms/x.json variant x\n").is_err());
+    }
+
+    #[test]
+    fn sets_up_the_carried_item_and_extra_items() {
+        let script = Script::parse(
+            "map ascii\n#######\n#.....#\n#S....#\n#######\nend\n\
+             carry large_stone\n\
+             item coin 4 2\n\
+             item crate 5 2\n",
+        )
+        .unwrap();
+        assert_eq!(script.carry, Some(Some(ItemType::LargeStone)));
+        let game = script.build_game().unwrap();
+        let carried = game.player.item().map(|i| i.item_type());
+        assert_eq!(carried, Some(ItemType::LargeStone));
+        let items: Vec<_> = game
+            .items
+            .iter()
+            .map(|i| {
+                (
+                    i.item_type(),
+                    i.bb().x + i.bb().w / 2.0,
+                    i.bb().y + i.bb().h / 2.0,
+                )
+            })
+            .collect();
+        assert_eq!(
+            items,
+            vec![(ItemType::Coin, 4.0, 2.0), (ItemType::Box, 5.0, 2.0)]
+        );
+    }
+
+    #[test]
+    fn carry_none_empties_the_hands_and_the_default_is_a_crate() {
+        let room = "map ascii\n#####\n#S..#\n#####\nend\n";
+        let game = Script::parse(&format!("{room}carry none\n"))
+            .unwrap()
+            .build_game()
+            .unwrap();
+        assert!(game.player.item().is_none());
+        let game = Script::parse(room).unwrap().build_game().unwrap();
+        assert_eq!(
+            game.player.item().map(|i| i.item_type()),
+            Some(ItemType::Box)
+        );
+    }
+
+    #[test]
+    fn bad_item_lines_are_errors() {
+        for line in [
+            "carry rock",
+            "carry",
+            "item coin 1",
+            "item rock 1 2",
+            "item coin x 2",
+        ] {
+            assert!(Script::parse(line).is_err(), "{line}");
+        }
     }
 
     #[test]

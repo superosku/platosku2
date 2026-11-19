@@ -216,6 +216,11 @@ impl Player {
             .map_or((x, y), |x| (x, y))
     }
 
+    /// Empties the player's hands (for setting up games).
+    pub fn clear_item(&mut self) {
+        self.item = None;
+    }
+
     pub fn set_item(&mut self, item: Item) {
         self.item = Some(item);
     }
