@@ -538,8 +538,8 @@ impl Game {
     }
 
     /// What the renderer needs for drawing the minimap: the minimap's own
-    /// presentation state, the map, the current room, the visited rooms and
-    /// the tick count (for animation). `None` before the player has entered any
+    /// presentation state, the map, the items (for the room icons), the current
+    /// room, the visited rooms and the tick count (for animation). `None` before the player has entered any
     /// room.
     pub fn minimap_parts(&mut self) -> Option<(&mut Minimap, MinimapInput<'_>)> {
         let current_room_index = self.cur_room_index?;
@@ -547,6 +547,7 @@ impl Game {
             &mut self.minimap,
             MinimapInput {
                 map: &self.map,
+                items: &self.items,
                 current_room_index,
                 visited_rooms: &self.visited_rooms,
                 ticks: self.ticks,

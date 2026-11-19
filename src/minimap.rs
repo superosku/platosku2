@@ -1,9 +1,11 @@
 use crate::camera::Camera;
 use crate::render::{Renderer, UvRect};
+use crate::state::item::{Item, ItemType};
 use crate::state::map_like::{BaseTile, GameMap, MapLike};
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
+#[derive(Clone, Copy)]
 struct MinimapLocation {
     // top left in pixels
     x: f32,
@@ -117,6 +119,68 @@ pub fn unexplored_doors(map: &GameMap, visited_rooms: &HashSet<usize>) -> Vec<Un
                 y: door.y,
                 heading,
             })
+        })
+        .collect()
+}
+
+/// Something in a room, shown as an icon in the room's center on the big map.
+/// The order is the order the icons are drawn in, left to right.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum RoomIcon {
+    Exit,
+    Coin,
+    Crate,
+}
+
+impl RoomIcon {
+    /// Frame of the `minimap_icons` sprite.
+    fn frame(self) -> u32 {
+        match self {
+            RoomIcon::Coin => 0,
+            RoomIcon::Crate => 1,
+            RoomIcon::Exit => 2,
+        }
+    }
+}
+
+/// The icons of every visited room that has something to show, in room order,
+/// one icon per kind: the exit door, and coins and crates lying in the room
+/// (an item belongs to the room its center is in; the carried item isn't in
+/// `items`).
+pub fn room_icons(
+    map: &GameMap,
+    items: &[Item],
+    visited_rooms: &HashSet<usize>,
+) -> Vec<(usize, Vec<RoomIcon>)> {
+    let mut icons: Vec<Vec<RoomIcon>> = vec![Vec::new(); map.rooms.len()];
+    if let Some((x, y)) = map.exit_pos()
+        && let Some(index) = map.room_indices_at_i(x, y).next()
+    {
+        icons[index].push(RoomIcon::Exit);
+    }
+    for item in items {
+        let icon = match item.item_type() {
+            ItemType::Coin => RoomIcon::Coin,
+            ItemType::Box => RoomIcon::Crate,
+            _ => continue,
+        };
+        let bb = item.bb();
+        let (cx, cy) = (bb.x + bb.w * 0.5, bb.y + bb.h * 0.5);
+        if let Some(index) = map
+            .room_indices_at_i(cx.floor() as i32, cy.floor() as i32)
+            .next()
+        {
+            icons[index].push(icon);
+        }
+    }
+    icons
+        .into_iter()
+        .enumerate()
+        .filter(|(index, icons)| visited_rooms.contains(index) && !icons.is_empty())
+        .map(|(index, mut icons)| {
+            icons.sort();
+            icons.dedup();
+            (index, icons)
         })
         .collect()
 }
@@ -314,6 +378,8 @@ fn paint_markers(
 #[derive(Clone, Copy)]
 pub struct MinimapInput<'a> {
     pub map: &'a GameMap,
+    /// The items lying around, for the room icons.
+    pub items: &'a [Item],
     pub current_room_index: usize,
     pub visited_rooms: &'a HashSet<usize>,
     /// The game's tick count, for animation.
@@ -345,12 +411,30 @@ pub struct Minimap {
     /// The tick the big map was opened, while it is open. The markers pulse
     /// from then on.
     big_map_opened_at: Option<u64>,
+    /// Where the minimap is heading (`location` moves towards it).
+    target_location: Option<MinimapLocation>,
+    /// The room icons on the big map; empty while it is closed.
+    room_icons: Vec<(usize, Vec<RoomIcon>)>,
+    /// The tick the room icons started to fade in, while the big map is open.
+    room_icons_shown_at: Option<u64>,
 }
 
 /// Tiles shown around the visited rooms on the big map, so the markers behind
 /// their doors fit.
 const BIG_MAP_MARGIN: u32 = 1;
 const MINIMAP_LOCATION_LERP: f32 = 0.13;
+/// The room icons appear when the opening big map has grown to this fraction
+/// of its final size, so they don't show at the in-between sizes while it grows.
+const ROOM_ICONS_SHOW_AT_SIZE: f32 = 0.9;
+/// How long the room icons take to fade in (10 ticks: a quick fade, 1/6 s).
+const ROOM_ICONS_FADE_TICKS: u64 = 10;
+/// Width of a `minimap_icons` frame, in minimap pixels.
+const ROOM_ICON_SIZE: f32 = 7.0;
+/// Gap between the icons of a room, in minimap pixels.
+const ROOM_ICON_GAP: f32 = 1.0;
+/// Transparent tiles around the map in the minimap image, so clamped UVs show
+/// transparent at the edges.
+const IMAGE_PAD: i32 = 1;
 const MINIMAP_CENTER_LERP: f32 = 0.13;
 
 impl Minimap {
@@ -366,6 +450,9 @@ impl Minimap {
             location: None,
             ticks: 0,
             big_map_opened_at: None,
+            target_location: None,
+            room_icons: Vec::new(),
+            room_icons_shown_at: None,
         }
     }
 
@@ -462,6 +549,7 @@ impl Minimap {
             }
         };
 
+        self.target_location = Some(desired_location);
         self.location = Some(if let Some(location) = &self.location {
             minimap_location_mix(location, &desired_location, 1.0 - MINIMAP_LOCATION_LERP)
         } else {
@@ -478,6 +566,7 @@ impl Minimap {
     ) {
         let MinimapInput {
             map,
+            items,
             current_room_index,
             visited_rooms,
             ticks,
@@ -515,7 +604,25 @@ impl Minimap {
             current_size.1,
         );
 
+        self.room_icons = if draw_big {
+            room_icons(map, items, visited_rooms)
+        } else {
+            Vec::new()
+        };
+        let grown = match (&self.location, &self.target_location) {
+            (Some(location), Some(target)) => {
+                location.size >= target.size * ROOM_ICONS_SHOW_AT_SIZE
+            }
+            _ => false,
+        };
+        self.room_icons_shown_at = match (draw_big, self.room_icons_shown_at) {
+            (false, _) => None,
+            (true, None) if grown => Some(ticks),
+            (true, shown_at) => shown_at,
+        };
+
         self.draw_minimap(renderer);
+        self.draw_room_icons(renderer, map);
     }
 
     pub fn update_and_get_minimap_smooth_center(
@@ -554,8 +661,7 @@ impl Minimap {
         let map_width = map_width.min(1024);
         let map_height = map_height.min(1024);
 
-        // One pixel transparent padding around the map so clamped UVs show transparent at edges
-        const PAD: i32 = 1;
+        const PAD: i32 = IMAGE_PAD;
         let tex_w_pad = map_width + 2 * PAD;
         let tex_h_pad = map_height + 2 * PAD;
 
@@ -618,6 +724,54 @@ impl Minimap {
                 None => 1.0,
             };
             renderer.draw_minimap_image(x, y, size, size, uv, markers_alpha);
+        }
+    }
+
+    /// Draws the room icons over the big map, centered on their rooms, one
+    /// minimap pixel per icon pixel at the map's final size. They follow the
+    /// map while it settles and fade in over `ROOM_ICONS_FADE_TICKS`.
+    fn draw_room_icons(&self, renderer: &mut Renderer, map: &GameMap) {
+        let (Some(shown_at), Some(location), Some(target)) = (
+            self.room_icons_shown_at,
+            &self.location,
+            &self.target_location,
+        ) else {
+            return;
+        };
+        let fade = self.ticks.saturating_sub(shown_at) as f32 / ROOM_ICONS_FADE_TICKS as f32;
+        let color = [1.0, 1.0, 1.0, fade.min(1.0)];
+        let (image_w, image_h) = renderer.minimap_image_size();
+        let (image_w, image_h) = (image_w as f32, image_h as f32);
+        let (start_x, start_y, _, _) = map.get_bounds();
+        let origin = ((start_x - IMAGE_PAD) as f32, (start_y - IMAGE_PAD) as f32);
+        // Tile coordinates to the screen, via the image's UVs.
+        let to_screen = |tx: f32, ty: f32| {
+            let u = (tx - origin.0) * CELL as f32 / image_w;
+            let v = (ty - origin.1) * CELL as f32 / image_h;
+            (
+                location.x + (u - location.uv_base[0]) / location.uv_scale[0] * location.size,
+                location.y + (v - location.uv_base[1]) / location.uv_scale[1] * location.size,
+            )
+        };
+        // Screen pixels per minimap pixel once the map has settled (a whole
+        // number, see `update_minimap_size_and_location`).
+        let scale = target.size / (target.uv_scale[0] * image_w);
+        for (index, icons) in &self.room_icons {
+            let room = &map.rooms[*index];
+            let (x, y) = room.get_pos();
+            let (cx, cy) = to_screen(
+                x as f32 + room.w as f32 * 0.5,
+                y as f32 + room.h as f32 * 0.5,
+            );
+            let n = icons.len() as f32;
+            let width = (n * ROOM_ICON_SIZE + (n - 1.0) * ROOM_ICON_GAP) * scale;
+            let left = (cx - width * 0.5).round();
+            let top = (cy - ROOM_ICON_SIZE * scale * 0.5).round();
+            for (k, icon) in icons.iter().enumerate() {
+                let step = (ROOM_ICON_SIZE + ROOM_ICON_GAP) * scale;
+                let x = left + k as f32 * step;
+                renderer.draw_hud_sprite("minimap_icons", icon.frame(), x, top, scale, color);
+            }
         }
     }
 }
@@ -795,6 +949,67 @@ mod tests {
         assert_eq!(cell(4, 1, &[0, right], below), side_door(false));
         // Still hidden when neither room is visited.
         assert_eq!(cell(4, 0, &[below], below), MinimapCell::Hidden);
+    }
+
+    fn icons(map: &GameMap, items: &[Item], visited: &[usize]) -> Vec<(usize, Vec<RoomIcon>)> {
+        let visited: HashSet<usize> = visited.iter().copied().collect();
+        room_icons(map, items, &visited)
+    }
+
+    #[test]
+    fn room_icons_show_coins_and_crates_once_per_kind() {
+        let map = three_rooms();
+        let right = map.get_room_at_i(5, 1).unwrap().0;
+        let items = [
+            Item::new(2.5, 1.5, ItemType::Coin),
+            Item::new(3.5, 1.5, ItemType::Coin),
+            Item::new(1.5, 1.5, ItemType::Box),
+            Item::new(1.5, 1.5, ItemType::SmallStone),
+            Item::new(1.5, 1.5, ItemType::LargeStone),
+            Item::new(5.5, 1.5, ItemType::Coin),
+        ];
+        assert_eq!(
+            icons(&map, &items, &[0, right]),
+            vec![
+                (0, vec![RoomIcon::Coin, RoomIcon::Crate]),
+                (right, vec![RoomIcon::Coin])
+            ]
+        );
+        // Only stones: nothing to show.
+        assert_eq!(icons(&map, &items[3..5], &[0]), vec![]);
+        assert_eq!(icons(&map, &[], &[0, right]), vec![]);
+    }
+
+    #[test]
+    fn room_icons_only_show_in_visited_rooms() {
+        let map = three_rooms();
+        let right = map.get_room_at_i(5, 1).unwrap().0;
+        let items = [
+            Item::new(2.5, 1.5, ItemType::Coin),
+            Item::new(5.5, 1.5, ItemType::Box),
+        ];
+        assert_eq!(icons(&map, &items, &[0]), vec![(0, vec![RoomIcon::Coin])]);
+        assert_eq!(
+            icons(&map, &items, &[right]),
+            vec![(right, vec![RoomIcon::Crate])]
+        );
+        assert_eq!(icons(&map, &items, &[]), vec![]);
+    }
+
+    #[test]
+    fn the_exit_room_gets_the_exit_icon_first() {
+        let start = Room::from_ascii(0, 0, &["#####", "#S..>", "#####"]);
+        let exit = Room::from_ascii(0, 0, &["###", "<E#", "###"]);
+        let mut rng = GameRng::seed_from_u64(1);
+        let map = GameMap::new_random(&[start, exit], &mut rng, 2);
+        assert_eq!(map.rooms.len(), 2);
+        let exit_room = map.get_room_at_i(5, 1).unwrap().0;
+        let coin = [Item::new(5.5, 1.5, ItemType::Coin)];
+        assert_eq!(icons(&map, &coin, &[0]), vec![]);
+        assert_eq!(
+            icons(&map, &coin, &[0, exit_room]),
+            vec![(exit_room, vec![RoomIcon::Exit, RoomIcon::Coin])]
+        );
     }
 
     #[test]
