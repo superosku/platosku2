@@ -7,6 +7,8 @@ use crate::camera::MouseCoords;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum TileSelection {
+    /// Variants only: back to "no change" (the base tile).
+    Erase,
     NotPartOf,
     Clear,
     Stone,

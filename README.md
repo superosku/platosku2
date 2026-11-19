@@ -39,6 +39,8 @@ This is my platformer game (prototype) written in rust.
      * [x] Play the edited room as a real game (Play; R restarts with the chances rolled again, Edit goes back to the editor)
      * [x] Place items (crate, stones, coin) in the editor; there are no random items any more
      * [x] Every placed enemy and item has a spawn chance (right-click it in the editor: chance slider and Delete)
+     * [x] Room variants: alternative versions painted over a room (tiles, added doors and objects); the generator picks one version uniformly
+     * [ ] Room variants: show which tiles a variant paints with Empty more clearly, and an overview of all versions
    * [x] Door between rooms
    * [x] Floors: an exit room (added last, a dead end) with an exit door; Up in front of it goes to the next floor
    * [ ] Walking-into-the-door animation for the exit

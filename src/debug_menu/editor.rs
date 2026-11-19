@@ -5,7 +5,7 @@ use super::common::{
 };
 use crate::physics::EPS;
 use crate::state::game_state::{Editor, GameState, ObjectMenu};
-use crate::state::map_like::{DoorDir, MapLike, ObjectTemplate, ObjectTemplateType, Room};
+use crate::state::map_like::{DoorDir, ObjectTemplate, ObjectTemplateType, Room, RoomVariant};
 use crate::state::{BaseTile, OverlayTile};
 use egui::{Sense, Ui, Vec2};
 use egui_extras::{Column, TableBuilder};
@@ -16,73 +16,50 @@ use crate::camera::MouseCoords;
 
 impl GameStateDebugMenu for Editor {
     fn mouse_drawing(&mut self, coords: MouseCoords, debug_menu: &DebugMenu) {
-        let coords = coords.as_i();
-        if let EditorSelection::Tiles { selection } = &debug_menu.editor_selection {
-            match &selection {
-                TileSelection::NotPartOf => {
-                    self.map_mut()
-                        .set_base(coords.0, coords.1, BaseTile::NotPartOfRoom);
-                    self.map_mut()
-                        .set_overlay(coords.0, coords.1, OverlayTile::None);
-                }
-                TileSelection::Clear => {
-                    self.map_mut().set_base(coords.0, coords.1, BaseTile::Empty);
-                    self.map_mut()
-                        .set_overlay(coords.0, coords.1, OverlayTile::None);
-                }
-                TileSelection::Ladder => {
-                    self.map_mut().set_base(coords.0, coords.1, BaseTile::Empty);
-
-                    let tile_to_set = match self.map().get_at(coords.0, coords.1) {
-                        (_, OverlayTile::Platform) => OverlayTile::LadderPlatform,
-                        (_, OverlayTile::Spikes) => OverlayTile::LadderSpikes,
-                        _ => OverlayTile::Ladder,
-                    };
-
-                    self.map_mut().set_overlay(coords.0, coords.1, tile_to_set);
-                }
-                TileSelection::Platform => {
-                    self.map_mut().set_base(coords.0, coords.1, BaseTile::Empty);
-
-                    let tile_to_set = match self.map().get_at(coords.0, coords.1) {
-                        (_, OverlayTile::Ladder) => OverlayTile::LadderPlatform,
-                        _ => OverlayTile::Platform,
-                    };
-
-                    self.map_mut().set_overlay(coords.0, coords.1, tile_to_set);
-                }
-                TileSelection::Stone => {
-                    self.map_mut().set_base(coords.0, coords.1, BaseTile::Stone);
-                    self.map_mut()
-                        .set_overlay(coords.0, coords.1, OverlayTile::None);
-                }
-                TileSelection::Wood => {
-                    self.map_mut().set_base(coords.0, coords.1, BaseTile::Wood);
-                    self.map_mut()
-                        .set_overlay(coords.0, coords.1, OverlayTile::None);
-                }
-                TileSelection::StartDoor => {
-                    self.map_mut().set_base(coords.0, coords.1, BaseTile::Empty);
-                    self.map_mut()
-                        .set_overlay(coords.0, coords.1, OverlayTile::StartDoor);
-                }
-                TileSelection::ExitDoor => {
-                    self.map_mut().set_base(coords.0, coords.1, BaseTile::Empty);
-                    self.map_mut()
-                        .set_overlay(coords.0, coords.1, OverlayTile::ExitDoor);
-                }
-                TileSelection::Spikes => {
-                    self.map_mut().set_base(coords.0, coords.1, BaseTile::Empty);
-
-                    // On a ladder: both (a ladder down into a spike pit).
-                    let tile_to_set = match self.map().get_at(coords.0, coords.1) {
-                        (_, OverlayTile::Ladder) => OverlayTile::LadderSpikes,
-                        _ => OverlayTile::Spikes,
-                    };
-
-                    self.map_mut().set_overlay(coords.0, coords.1, tile_to_set);
-                }
-            }
+        let (x, y) = coords.as_i();
+        let EditorSelection::Tiles { selection } = &debug_menu.editor_selection else {
+            return;
+        };
+        // What the tool paints (base tile and overlay); `None` erases (variants only)
+        let overlay_now = self.map().get_at(x, y).1;
+        let paint = match selection {
+            TileSelection::NotPartOf => Some((BaseTile::NotPartOfRoom, OverlayTile::None)),
+            TileSelection::Clear => Some((BaseTile::Empty, OverlayTile::None)),
+            TileSelection::Ladder => Some((
+                BaseTile::Empty,
+                match overlay_now {
+                    OverlayTile::Platform => OverlayTile::LadderPlatform,
+                    OverlayTile::Spikes => OverlayTile::LadderSpikes,
+                    _ => OverlayTile::Ladder,
+                },
+            )),
+            TileSelection::Platform => Some((
+                BaseTile::Empty,
+                match overlay_now {
+                    OverlayTile::Ladder => OverlayTile::LadderPlatform,
+                    _ => OverlayTile::Platform,
+                },
+            )),
+            TileSelection::Stone => Some((BaseTile::Stone, OverlayTile::None)),
+            TileSelection::Wood => Some((BaseTile::Wood, OverlayTile::None)),
+            TileSelection::StartDoor => Some((BaseTile::Empty, OverlayTile::StartDoor)),
+            TileSelection::ExitDoor => Some((BaseTile::Empty, OverlayTile::ExitDoor)),
+            // On a ladder: both (a ladder down into a spike pit)
+            TileSelection::Spikes => Some((
+                BaseTile::Empty,
+                match overlay_now {
+                    OverlayTile::Ladder => OverlayTile::LadderSpikes,
+                    _ => OverlayTile::Spikes,
+                },
+            )),
+            TileSelection::Erase => None,
+        };
+        if self.variant().is_some() {
+            let (base, overlay) = (paint.map(|p| p.0), paint.map(|p| p.1));
+            self.edit_variant(|variant| variant.set(x, y, base, overlay));
+        } else if let Some((base, overlay)) = paint {
+            self.map_mut().set_base(x, y, base);
+            self.map_mut().set_overlay(x, y, overlay);
         }
     }
 
@@ -91,7 +68,7 @@ impl GameStateDebugMenu for Editor {
             EditorSelection::Objects { selection } => {
                 let template_type = match selection {
                     ObjectSelection::Remove => {
-                        self.room.object_templates.retain(|template| {
+                        self.objects_mut().retain(|template| {
                             let bb = template.get_bb();
                             !(coords.x > bb.x
                                 && coords.x < bb.x + bb.w
@@ -108,15 +85,15 @@ impl GameStateDebugMenu for Editor {
 
                 match (stage.snap_top, stage.snap_bottom) {
                     (false, false) => {
-                        self.room.add_object_template(template);
+                        self.objects_mut().push(template);
                     }
                     (_, true) => {
                         let x1 = bb.x as i32;
                         let x2 = (bb.x + bb.w) as i32;
                         let mut y = bb.y.floor() as i32;
 
-                        while !self.room.is_solid_at_tile(x1, y + 1)
-                            && !self.room.is_solid_at_tile(x2, y + 1)
+                        while !self.map().is_solid_at_tile(x1, y + 1)
+                            && !self.map().is_solid_at_tile(x2, y + 1)
                         {
                             y += 1;
                         }
@@ -127,15 +104,15 @@ impl GameStateDebugMenu for Editor {
                             template_type,
                         );
 
-                        self.room.add_object_template(new_template);
+                        self.objects_mut().push(new_template);
                     }
                     (true, _) => {
                         let x1 = bb.x as i32;
                         let x2 = (bb.x + bb.w) as i32;
                         let mut y = bb.y.floor() as i32;
 
-                        while !self.room.is_solid_at_tile(x1, y - 1)
-                            && !self.room.is_solid_at_tile(x2, y - 1)
+                        while !self.map().is_solid_at_tile(x1, y - 1)
+                            && !self.map().is_solid_at_tile(x2, y - 1)
                         {
                             y -= 1;
                         }
@@ -143,15 +120,24 @@ impl GameStateDebugMenu for Editor {
                         let new_template =
                             ObjectTemplate::new(coords.x, y as f32 + EPS, template_type);
 
-                        self.room.add_object_template(new_template);
+                        self.objects_mut().push(new_template);
                     }
                 }
             }
             EditorSelection::Doors { selection } => {
                 let coords = coords.as_i();
-                match selection {
-                    DoorSelection::Place(dir) => self.room.set_door(coords.0, coords.1, *dir),
-                    DoorSelection::Remove => self.room.remove_door(coords.0, coords.1),
+                let (x, y) = coords;
+                match (selection, self.variant()) {
+                    (DoorSelection::Place(dir), None) => self.room.set_door(x, y, *dir),
+                    (DoorSelection::Remove, None) => self.room.remove_door(x, y),
+                    // A variant adds doors (and removes its own); base doors
+                    // are removed by painting a tile over them
+                    (DoorSelection::Place(dir), Some(_)) => {
+                        self.edit_variant(|variant| variant.set_door(x, y, *dir))
+                    }
+                    (DoorSelection::Remove, Some(_)) => {
+                        self.edit_variant(|variant| variant.remove_door(x, y))
+                    }
                 }
             }
             EditorSelection::Tiles { .. } => {} // This one is handled in the drawing function
@@ -159,13 +145,27 @@ impl GameStateDebugMenu for Editor {
     }
 
     fn mouse_right_click(&mut self, coords: MouseCoords, screen: (f32, f32)) {
-        // The topmost (last drawn) object under the mouse, if any
-        let index = self.room.object_templates.iter().rposition(|template| {
-            let bb = template.get_bb();
-            coords.x > bb.x && coords.x < bb.x + bb.w && coords.y > bb.y && coords.y < bb.y + bb.h
-        });
-        self.object_menu = index.map(|index| ObjectMenu {
+        // The topmost (last drawn) object under the mouse, if any: the
+        // variant's objects are drawn over the base's
+        let under_mouse = |templates: &[ObjectTemplate]| {
+            templates.iter().rposition(|template| {
+                let bb = template.get_bb();
+                coords.x > bb.x
+                    && coords.x < bb.x + bb.w
+                    && coords.y > bb.y
+                    && coords.y < bb.y + bb.h
+            })
+        };
+        let in_variant = self
+            .current_variant()
+            .and_then(|variant| under_mouse(&variant.object_templates));
+        let found = match in_variant {
+            Some(index) => Some((index, true)),
+            None => under_mouse(&self.room.object_templates).map(|index| (index, false)),
+        };
+        self.object_menu = found.map(|(index, in_variant)| ObjectMenu {
             index,
+            in_variant,
             screen_pos: screen,
         });
     }
@@ -185,13 +185,27 @@ impl GameStateDebugMenu for Editor {
 }
 
 impl Editor {
+    /// The objects that placing and removing work on: the selected variant's,
+    /// or the base room's.
+    fn objects_mut(&mut self) -> &mut Vec<ObjectTemplate> {
+        self.objects_of_mut(self.variant().is_some())
+    }
+
+    /// The selected variant's objects (`in_variant`, if one is selected) or the base room's.
+    fn objects_of_mut(&mut self, in_variant: bool) -> &mut Vec<ObjectTemplate> {
+        match self.variant().filter(|_| in_variant) {
+            Some(index) => &mut self.room.variants[index].object_templates,
+            None => &mut self.room.object_templates,
+        }
+    }
+
     /// The right-click menu of a placed object: its chance and Delete. Open
     /// until closed, deleted or a click in the room.
     fn object_menu_window(&mut self, ctx: &egui::Context) {
         let Some(menu) = self.object_menu else {
             return;
         };
-        let Some(template) = self.room.object_templates.get_mut(menu.index) else {
+        let Some(template) = self.objects_of_mut(menu.in_variant).get_mut(menu.index) else {
             self.object_menu = None;
             return;
         };
@@ -215,26 +229,26 @@ impl Editor {
                 delete = ui.button("Delete").clicked();
             });
         if delete {
-            self.room.object_templates.remove(menu.index);
+            self.objects_of_mut(menu.in_variant).remove(menu.index);
         }
         if delete || !open {
             self.object_menu = None;
         }
     }
 
-    /// Playing the room as it is now (unsaved edits included), from the test
-    /// player's position, with a new random seed (so the chances are rolled
-    /// again every time).
+    /// Playing the room (the selected variant, if any) as it is now (unsaved
+    /// edits included), from the test player's position, with a new random
+    /// seed (so the chances are rolled again every time).
     fn room_play(&self) -> RoomPlay {
         let bb = self.player().bb;
-        RoomPlay::new(self.room.clone(), (bb.x, bb.y))
+        RoomPlay::new(self.room.resolve(self.variant()), (bb.x, bb.y))
     }
 
     /// Opens the room at `index` of the level list.
     fn open_room(&mut self, stage: &mut DebugMenu, index: usize) {
         let (file_name, room) = &stage.all_rooms[index];
         self.room = room.clone();
-        self.object_menu = None;
+        self.select_variant(None);
         stage.current_room_file = file_name.clone();
         self.player_mut().bb.x = self.room.get_center().0;
         self.player_mut().bb.y = self.room.get_center().1;
@@ -319,8 +333,13 @@ impl Editor {
                                     }
                                 }
                                 (LevelColumn::Name, _) => {
+                                    let name = match room.variants.len() {
+                                        0 => room_name(file_name).to_string(),
+                                        n => format!("{} (+{n})", room_name(file_name)),
+                                    };
                                     if ui
-                                        .selectable_label(is_current, room_name(file_name))
+                                        .selectable_label(is_current, name)
+                                        .on_hover_text("(+N): the room's variants")
                                         .clicked()
                                     {
                                         open = Some(index);
@@ -377,6 +396,7 @@ impl Editor {
                 self.room.h
             ));
         }
+        self.variant_controls(ui);
         ui.horizontal(|ui| {
             if !stage.current_room_file.is_empty() {
                 if ui.button("Save").clicked() {
@@ -407,7 +427,7 @@ impl Editor {
                     .map(|name| name.to_string_lossy().into_owned())
                     .unwrap_or_default();
                 self.room = new_room;
-                self.object_menu = None;
+                self.select_variant(None);
                 self.player_mut().bb.x = self.room.get_center().0;
                 self.player_mut().bb.y = self.room.get_center().1;
 
@@ -425,6 +445,64 @@ impl Editor {
 
         if reload_rooms {
             stage.reload_rooms();
+        }
+    }
+}
+
+impl Editor {
+    /// The version selector (Base, V1, V2, ...) and New, Duplicate and
+    /// Delete variant. Variants are saved with the room (Save).
+    fn variant_controls(&mut self, ui: &mut Ui) {
+        let current = self.variant();
+        let mut select: Option<Option<usize>> = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.label("Version:");
+            if ui
+                .selectable_label(current.is_none(), "Base")
+                .on_hover_text("The room itself")
+                .clicked()
+            {
+                select = Some(None);
+            }
+            for index in 0..self.room.variants.len() {
+                if ui
+                    .selectable_label(current == Some(index), format!("V{}", index + 1))
+                    .on_hover_text(format!(
+                        "Variant {}: changes painted over the base",
+                        index + 1
+                    ))
+                    .clicked()
+                {
+                    select = Some(Some(index));
+                }
+            }
+        });
+        ui.horizontal(|ui| {
+            if ui
+                .button("New variant")
+                .on_hover_text("A variant paints changes over the base room")
+                .clicked()
+            {
+                self.room.variants.push(RoomVariant::default());
+                select = Some(Some(self.room.variants.len() - 1));
+            }
+            if let Some(index) = current {
+                if ui.button("Duplicate").clicked() {
+                    let copy = self.room.variants[index].clone();
+                    self.room.variants.push(copy);
+                    select = Some(Some(self.room.variants.len() - 1));
+                }
+                if ui.button("Delete variant").clicked() {
+                    self.room.variants.remove(index);
+                    select = Some(None);
+                }
+            }
+        });
+        if current.is_some() {
+            ui.label("Base faded; the eraser brings back the base tile.");
+        }
+        if let Some(variant) = select {
+            self.select_variant(variant);
         }
     }
 }
@@ -457,8 +535,9 @@ fn remove_icon() -> Icon {
     egui::include_image!("../../assets/ui_sprites/remove.png")
 }
 
-fn tile_icons() -> [(TileSelection, Icon); 9] {
+fn tile_icons() -> [(TileSelection, Icon); 10] {
     [
+        (TileSelection::Erase, remove_icon()),
         (
             TileSelection::NotPartOf,
             egui::include_image!("../../assets/ui_sprites/not_part_of.png"),
@@ -584,7 +663,10 @@ fn tool_palette(ui: &mut Ui, stage: &mut DebugMenu) {
                 ui,
                 EditorSelection::Tiles { selection: tile },
                 icon,
-                format!("{tile:?}"),
+                match tile {
+                    TileSelection::Erase => "Erase a variant's tile (back to the base)".to_string(),
+                    _ => format!("{tile:?}"),
+                },
             );
         }
     });

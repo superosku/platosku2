@@ -2,6 +2,7 @@ use super::common::{
     BaseTile, DoorDir, MapLike, ObjectTemplate, ObjectTemplateType, OverlayInfo, OverlayTile,
     RoomDoor, Spawn, new_tile_revision,
 };
+use super::variant::RoomVariant;
 use crate::state::enemies::Enemy;
 use crate::state::item::Item;
 use crate::state::update_ctx::GameRng;
@@ -21,6 +22,10 @@ pub struct Room {
     pub object_templates: Vec<ObjectTemplate>,
     #[serde(default = "std::default::Default::default")]
     pub disabled: bool,
+    /// Alternative versions of the room (see [`Room::resolve`]). Not saved
+    /// when there are none, so room files without variants stay as they were.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<RoomVariant>,
 
     #[serde(skip, default)]
     all_overlays: Vec<OverlayInfo>,
@@ -45,6 +50,9 @@ impl Room {
         for t in &mut self.object_templates {
             t.translate(-diff_x as f32, -diff_y as f32);
         }
+        for variant in &mut self.variants {
+            variant.translate(-diff_x, -diff_y);
+        }
 
         self.x = pos.0;
         self.y = pos.1;
@@ -66,6 +74,7 @@ impl Room {
             object_templates: Vec::new(),
             all_overlays: Vec::new(),
             disabled: false,
+            variants: Vec::new(),
             tile_revision: new_tile_revision(),
         }
     }
