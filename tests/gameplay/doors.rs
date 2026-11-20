@@ -482,6 +482,52 @@ fn jumping_up_into_a_room_with_enemies_keeps_the_door_below_closed() {
     });
 }
 
+/// A closed door in the floor is level with the floor: the player walks over
+/// it both ways without dipping or getting stuck. The slime (walled in, so it
+/// stays put) keeps the door closed.
+fn walking_over_a_closed_floor_door() {
+    let mut sim = stacked_rooms(
+        &[
+            "#########", //
+            "#s#.....#", //
+            "###.....#", //
+            "#S......#", //
+            "#####v###", //
+        ],
+        &[
+            "#####^###", //
+            "#.......#", //
+            "#########", //
+        ],
+    );
+    sim.run_until(60, |g| g.player.is_on_ground())
+        .expect("never landed");
+    sim.run(1);
+    assert!(!door_is_open(&sim), "the slime keeps the door closed");
+    let floor = feet(&sim);
+    assert!((floor - 4.0).abs() < 0.01, "on the floor: {floor}");
+
+    // Walk right past the door, then left past it again.
+    for (key, done) in [(Key::Right, 6.5), (Key::Left, 2.0)] {
+        sim.press(key);
+        let mut ticks = 0;
+        loop {
+            let x = sim.player().bb.x;
+            if (key == Key::Right && x >= done) || (key == Key::Left && x <= done) {
+                break;
+            }
+            sim.run(1);
+            ticks += 1;
+            assert!(ticks < 120, "{key:?}: stuck at x = {}", sim.player().bb.x);
+            let feet = feet(&sim);
+            assert!((feet - floor).abs() < 0.01, "{key:?}: feet at {feet}");
+            assert!(sim.player().is_on_ground(), "{key:?}: left the ground");
+        }
+        sim.release(key);
+        assert!(!door_is_open(&sim));
+    }
+}
+
 /// The tests in this file, registered with the harness in main.rs.
 pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
@@ -497,5 +543,6 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         an_item_in_an_open_doorway_stays_put,
         falling_into_a_room_with_enemies_closes_the_door_above,
         jumping_up_into_a_room_with_enemies_keeps_the_door_below_closed,
+        walking_over_a_closed_floor_door,
     ]
 }

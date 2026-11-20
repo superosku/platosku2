@@ -32,6 +32,12 @@ impl AnimationConfig for DoorAnimationState {
     }
 }
 
+/// How far a floor door's (up/down) sprite is drawn above its tile: 2 px puts
+/// the top of the closed sprite (2 px down in its frame) level with the floor
+/// around it. Its solid box starts at the top of the tile too, so the player
+/// walks over a closed one like over the floor.
+pub const FLOOR_DOOR_RAISE: f32 = 2.0 / 16.0;
+
 pub struct MapDoor {
     pub x: i32,
     pub y: i32,
@@ -91,7 +97,8 @@ impl MapDoor {
         match self.goes_up_down {
             true => BoundingBox {
                 x: self.x as f32,
-                y: self.y as f32 + 3.0 / 16.0,
+                // Level with the floor (see FLOOR_DOOR_RAISE)
+                y: self.y as f32,
                 w: 1.0,
                 h: 1.0 - 6.0 / 16.0,
                 vy: 0.0,
@@ -106,6 +113,16 @@ impl MapDoor {
                 vx: 0.0,
             },
         }
+    }
+
+    /// The top-left corner of the door's sprite (one tile).
+    pub fn sprite_pos(&self) -> (f32, f32) {
+        let raise = if self.goes_up_down {
+            FLOOR_DOOR_RAISE
+        } else {
+            0.0
+        };
+        (self.x as f32, self.y as f32 - raise)
     }
 
     pub fn get_atlas_index(&self) -> u32 {

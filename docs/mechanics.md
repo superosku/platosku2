@@ -260,6 +260,10 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   input is ignored) to the nearest free spot in the current room: sideways at
   `DOOR_PUSH_SPEED` (about 12 ticks out of a side door), down at the falling speed, up with a
   small boost.
+- **Floor doors are level with the floor:** an up/down door's sprite is drawn `FLOOR_DOOR_RAISE`
+  higher (`MapDoor::sprite_pos`) and its solid box starts at the top of its tile (`MapDoor::bb`),
+  so the player walks over a closed one like over the floor. Side doors are centered in their
+  tile.
 - **Going up through a floor door** closes it for 120 ticks (`set_closed_for_frames`) even
   without enemies, so the player is pushed up and lands on it instead of falling back.
 - **Items in a doorway** are pushed out like the player, into the player's room at

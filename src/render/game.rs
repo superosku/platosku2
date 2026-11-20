@@ -59,7 +59,7 @@ impl DrawableGameState for Game {
 
     fn draw_world(&self, out: &mut DrawList) {
         for door in &self.map.doors {
-            let (x, y) = (door.x as f32, door.y as f32);
+            let (x, y) = door.sprite_pos();
             out.sprite(Sprite::new("door", door.get_atlas_index(), x, y, 1.0, 1.0));
         }
         for item in &self.items {
