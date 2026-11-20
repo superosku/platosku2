@@ -170,31 +170,42 @@ velocity (they teleport), so spikes can't kill them; they don't surface on spike
   same games as before chances existed), and `spawn` gives a `Spawn::Enemy` or `Spawn::Item`.
 - **Disabled rooms** are skipped by the map generator; the checkbox in the editor's level list
   toggles the flag (it saves only the flag to that room's file, never the edited room).
+- **A room's outside never changes.** Its size, shape and door slots are the base's, whatever
+  version is picked and whichever doors get connected, so the map generator can place it by
+  its base alone. Variants and door layers only change the inside (the content test
+  `variants_and_door_layers_stay_inside_the_room`: they paint only on the room's own tiles,
+  never `NotPartOfRoom`, never over a door).
 - **Variants** (`map_like/variant.rs`): `Room::variants: Vec<RoomVariant>` (JSON `"variants"`,
-  left out when empty). A variant is a tile grid with its own `x, y, w, h` (in the room file's
-  coordinates, like the room's `x, y` and its objects; it can reach outside the room) of
-  `Option<BaseTile>` / `Option<OverlayTile>` (`null` = no change), plus added
-  `doors: Vec<VariantDoor>` (world tile coordinates) and added `object_templates`.
-  `Room::resolve(Some(i))` makes the plain room of variant `i` (`None`: the base without
-  variants):
+  left out when empty): alternative versions of the inside, for variety. A `RoomVariant` is a
+  tile grid with its own `x, y, w, h` (in the room file's coordinates, like the room's `x, y`
+  and its objects) of `Option<BaseTile>` / `Option<OverlayTile>` (`null` = no change), plus
+  added `object_templates`. `Room::resolve(Some(i))` makes the room of variant `i` (`None`: the
+  base without variants):
   - a painted base tile replaces the base tile **and its overlay** (with the variant's overlay
     there, or none), so Stone over a ladder clears the ladder; an overlay alone replaces just the
-    overlay (`"None"` removes it); `Empty` clears, `NotPartOfRoom` cuts out (no overlay).
-  - The bounds are the base and variant grids together, shrunk to the room's tiles
-    (`resize_shrink`), so a variant can grow or shrink a room.
-  - Doors: the base's, except where the variant paints a base tile or has its own door, plus the
-    variant's; doors outside the resolved room are dropped.
+    overlay (`"None"` removes it); `Empty` clears.
+  - Cells painted outside the room are ignored; position, size and doors stay the base's.
   - Objects: the base's, then the variant's (a variant can't remove any).
-  - `Room::set_pos` moves the variants too. Example: `r_005.json` has one variant (a platform
-    with a wood block and a 50 % crate on it).
+- **Door layers** (`RoomDoor::layer`, a `RoomVariant`; JSON `"layer"` on the door, left out when
+  empty): what a door needs when it leads somewhere, e.g. the ladder and platforms up to a top
+  door. The base is the room with every door closed; a door's layer is painted (with the same
+  rules as a variant, after it) only when the door is connected (`Room::apply_door_layers`).
+  Side doors usually need none. One layer per door. Layers of different doors (and the variant)
+  may paint the same cells; the later one wins, and keeping them compatible is the level
+  designer's job (nothing checks reachability per combination).
+- `Room::set_pos` moves variants and door layers too. Examples: `r_005.json` has one variant (a
+  platform with a wood block and a 50 % crate on it); `r_006.json` and `r_016.json` have up
+  doors whose layers add the ladder and platform to reach them.
 
-  The format (`doors` and `object_templates` may be left out):
+  The format (`object_templates` may be left out):
   ```json
   "variants": [{ "x": 0, "y": 2, "w": 5, "h": 1,
     "base": [null, null, "Wood", null, null],
     "overlay": ["Platform", "Platform", null, "Platform", "Platform"],
-    "doors": [{ "x": 2, "y": 4, "dir": "Down" }],
     "object_templates": [{ "x": 2.25, "y": 1.375, "object_type": "Crate", "chance": 0.5 }] }]
+  "doors": [{ "x": 4, "y": 0, "dir": "Up",
+    "layer": { "x": 5, "y": -1, "w": 1, "h": 3, "base": [null, null, null],
+               "overlay": ["Ladder", "Ladder", "Ladder"] } }]
   ```
 
 ## Map generation (`state/map_like/game_map.rs`)
@@ -210,8 +221,12 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   too), `Room::choose_version` picks one of its versions (base or a variant) **uniformly** and
   resolves it, so a room with many variants isn't picked more often; a room without variants
   takes no random number. Rooms are classified (start, exit, normal) **by their base**; the
-  content test `variants_keep_the_start_and_exit_doors_of_their_room` makes every variant keep
-  them. Rooms on a `GameMap` have no variants.
+  content test `variants_keep_the_start_and_exit_doors_of_their_room` makes every variant (and
+  door layer) keep them. Rooms on a `GameMap` have no variants.
+- **Door layers last:** when every room is placed, `GameMap::apply_door_layers` paints each
+  room's layers of the doors that lead to another room (a `MapDoor` there) and drops the rest,
+  before the tiles are flattened and objects spawned. Placement never looks at layers, since
+  they can't change a room's outside.
 - **Compact placement:** all valid placements of the chosen version are listed
   (`placements_for`: a not yet used door of a placed room, an opposite door of the new room, no
   overlap; rooms may share identical wall tiles) and scored with
@@ -267,7 +282,7 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   TODO).
 - **Undo** (`state/edit_history.rs`): Cmd+Z (or Ctrl+Z) undoes, with Shift redoes (`main.rs`;
   not while egui has a text field focused). The history keeps whole copies of the room (up to
-  `MAX_UNDO`, 200 steps): each step is the room and the selected variant just before and just
+  `MAX_UNDO`, 200 steps): each step is the room and the selected layer (`Layer::Variant` or `Layer::Door`) just before and just
   after one edit. `Stage::draw` calls `GameStateDebugMenu::edit_checkpoint` every frame while no
   mouse button is held (neither in the world nor in egui), and `EditHistory::checkpoint` records
   a step when the room's content changed (`Room::same_content`, which ignores `disabled` and the
@@ -290,20 +305,29 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   at the click: a Chance slider 0-100 % and Delete; the object blinks white meanwhile). A left
   click in the room or the window's X closes it; the right button never paints tiles
   (`main.rs`). Objects below 100 % are drawn half transparent.
-- **Variants:** the room controls have a version selector (Base, V1, V2 ...;
-  `Editor::select_variant`) with New variant, Duplicate and Delete variant. With a variant
-  selected, `Editor::map()` is the resolved room (`Editor::view`, rebuilt by `edit_variant`), so
-  the tile mesh and the test player use it; `draw_world` dims every tile the variant doesn't
-  paint with a translucent black rect (over the base's overlay sprites, under the objects), draws
-  the base's doors and objects faded (base doors the variant removes are hidden) and the
-  variant's on top. Tile tools paint into the variant (both the base tile and the overlay, so
-  painting replaces the tile completely), the Erase tool (first in the Tiles row, variants only)
-  sets a cell back to "no change", and placing or removing objects and doors works on the
-  variant's (base doors are removed by painting a tile over them). The right-click menu finds
-  the variant's objects first, then the base's (`ObjectMenu::in_variant`).
-- **Playing a room:** Play puts a `RoomPlay` (`debug_menu/play.rs`: the selected version as it
+- **Variants and door layers** (`Editor::layer`: `None` for the base, `Layer::Variant(i)` or
+  `Layer::Door(i)`): the room controls have a version selector (Base, V1, V2 ...;
+  `Editor::select_variant`) with New variant, Duplicate and Delete variant. **Right-clicking a
+  door** (where no object is) starts editing its layer, and right-clicking it again goes back
+  to the base (`Editor::toggle_door_layer`); the selector then shows "Door ↑" selected. A
+  layer is cleared by erasing its tiles (Erase) and removing its objects. With a
+  layer selected, `Editor::map()` is the room with it applied (`Editor::view`, rebuilt by
+  `edit_layer`: a variant over the base, or the base with just that door's layer), so the tile
+  mesh and the test player use it; `draw_world` dims every tile the layer doesn't paint with a
+  translucent black rect (over the base's overlay sprites, under the objects), draws the base's
+  doors (except the edited door) and objects faded and the layer's on top. Doors that have a
+  layer get a yellow dot. Tile tools paint into the layer (both the base tile and the overlay, so
+  painting replaces the tile completely), the Erase tool (first in the Tiles row, layers only)
+  sets a cell back to "no change", and placing or removing objects works on the layer's. Doors
+  belong to the base: the Doors tool does nothing while a layer is selected. The right-click
+  menu finds the layer's objects first, then the base's (`ObjectMenu::in_variant`).
+- **Playing a room:** Play puts a `RoomPlay` (`debug_menu/play.rs`: the selected variant as it
   is now, unsaved edits included, the test player's position and a new random seed, printed as
-  `Playing the room, seed: N`; `RoomPlay::with_seed` replays a run) in
+  `Playing the room, seed: N`; each door is on or off half the time each, from the seed
+  (`RoomPlay::doors_on`), printed as `Doors on: Up (4, 0), ...`. A door that is on is built
+  like a connected one (`MapSetup::SingleRoomWithOpenDoors`,
+  `GameMap::from_single_room_with_open_doors`): an open doorway (leading nowhere), a `MapDoor`
+  that closes while the room has enemies, and the door's layer; a door that is off stays wall; `RoomPlay::with_seed` replays a run) in
   `DebugMenu::play_request`. `Stage` takes it, builds the game (`RoomPlay::build_game`: a
   `SingleRoom` game with all the rules) and keeps the `Editor` in `Stage::playing` meanwhile.
   The Debug window then shows only **Edit** (back to the same editor, room and
@@ -334,7 +358,8 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   is the current room (`GameMap::room_indices_at_i`). `paint_cells` draws a `CELL`-sized cell
   per tile from `assets/minimap_tiles.png`.
   Walls get an edge (grass on top) on each side facing open space. **Unexplored doors**
-  (`unexplored_doors`: a visited room on one side, an unvisited one on the other) get a red arrow
+  (`unexplored_doors`: a visited room on one side, an unvisited one on the other; a door with no
+  room behind it, as in a room played from the editor, gets none) get a red arrow
   on a separate marker layer (`paint_markers`) in the hidden tile just behind the door, pointing
   into the unvisited room (one tileset cell; `Tileset::paint_turned` mirrors or rotates it). The
   big map leaves a `BIG_MAP_MARGIN` so the arrows fit. The markers are static on the corner map

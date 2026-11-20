@@ -74,7 +74,9 @@ Agreed order: 1) core loop, 2) combat feel, 3) enemy rework, 4) floor configs an
 reworked enemy; worm, bat, slime and burrower are still the old ones.
 
 **Step 4: floor configs and level variety** (partly done; discuss the rest with the user first)
-- Done: spikes, items and chances placed in rooms, room variants, compact maps.
+- Done: spikes, items and chances placed in rooms, room variants, compact maps, door layers
+  (a room's outside is fixed; a connected door adds its own tiles and objects, e.g. the ladder
+  to a top door; variants only change the inside).
 - Extend `FloorConfig` (`src/state/floor.rs`): which enemies (or an enemy "budget"), which rooms,
   maybe a theme per floor. Floor 1: only the easiest enemies.
 - **Room tags** in the room JSON (difficulty, kind: normal/shop/treasure/exit), so the generator

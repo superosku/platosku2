@@ -270,11 +270,33 @@ impl GameMap {
     }
 
     /// A map that consists of just one room (no doors to other rooms).
-    pub fn from_single_room(mut room: Room) -> GameMap {
+    pub fn from_single_room(room: Room) -> GameMap {
+        GameMap::from_single_room_with_open_doors(room, &[])
+    }
+
+    /// A map of one room whose doors `open_doors` (indexes in its doors) are
+    /// open as if they led to other rooms: an empty tile with a map door
+    /// (which closes while the room has enemies) and the door's layer, like
+    /// a connected door on a generated map. The doorway leads nowhere.
+    pub fn from_single_room_with_open_doors(mut room: Room, open_doors: &[usize]) -> GameMap {
+        let mut doors = Vec::new();
+        for &index in open_doors {
+            let Some(door) = room.get_doors().get(index) else {
+                continue;
+            };
+            let (rx, ry, dir) = (door.x, door.y, door.dir);
+            room.set_base_absolute(rx, ry, BaseTile::Empty);
+            let (x, y) = room.rel_to_abs((rx, ry));
+            doors.push(MapDoor::new(
+                x,
+                y,
+                matches!(dir, DoorDir::Up | DoorDir::Down),
+            ));
+        }
         room.update_overlays_cache();
         let mut game_map = GameMap {
             rooms: vec![room],
-            doors: Vec::new(),
+            doors,
             all_overlays: Vec::new(),
             x: 0,
             y: 0,
@@ -284,6 +306,7 @@ impl GameMap {
             base: Vec::new(),
             tile_revision: 0,
         };
+        game_map.apply_door_layers();
         game_map.rebuild_tile_cache();
         game_map
     }
@@ -302,6 +325,7 @@ impl GameMap {
     /// Each time a room is picked, one of its versions (the base or a
     /// variant) is picked uniformly; rooms are classified (start, exit or
     /// normal) by their base, and every version must keep that (content test).
+    /// When the map is done, the layers of the connected doors are painted.
     pub fn new_random(room_candidates: &[Room], rng: &mut GameRng, room_count: usize) -> GameMap {
         let room_candidates: Vec<&Room> = room_candidates
             .iter()
@@ -360,8 +384,28 @@ impl GameMap {
             }
         }
 
+        game_map.apply_door_layers();
         game_map.rebuild_tile_cache();
         game_map
+    }
+
+    /// Paints each room's door layers for the doors that lead to another
+    /// room (see [`Room::apply_door_layers`]). Called once the map's
+    /// connections are final; the rooms' outsides don't change, so this
+    /// can't affect the placement.
+    fn apply_door_layers(&mut self) {
+        for index in 0..self.rooms.len() {
+            let room = &self.rooms[index];
+            let connected: Vec<bool> = room
+                .get_doors()
+                .iter()
+                .map(|door| {
+                    let (x, y) = room.rel_to_abs((door.x, door.y));
+                    self.is_door_at_i(x, y)
+                })
+                .collect();
+            self.rooms[index].apply_door_layers(|door| connected[door]);
+        }
     }
 
     /// Tries once to attach a room to the map: picks a room from `candidates`
@@ -799,6 +843,62 @@ mod tests {
         for count in counts {
             let share = count as f32 / total as f32;
             assert!((0.29..0.38).contains(&share), "{counts:?}");
+        }
+    }
+
+    #[test]
+    #[ignore = "known bug: the exit room sometimes fits nowhere (about 1 map in 12 with 6 rooms)"]
+    fn every_map_has_an_exit() {
+        let rooms: Vec<Room> = Room::load_rooms_from_folder()
+            .into_iter()
+            .map(|(_, room)| room)
+            .collect();
+        let missing: Vec<u64> = (0..300)
+            .filter(|&seed| {
+                GameMap::new_random(&rooms, &mut GameRng::seed_from_u64(seed), 6)
+                    .exit_pos()
+                    .is_none()
+            })
+            .collect();
+        assert!(missing.is_empty(), "no exit with seeds {missing:?}");
+    }
+
+    #[test]
+    fn only_connected_doors_get_their_layers() {
+        // The start room's up door can't connect (no room has a down door);
+        // its right door always does
+        let mut start = Room::from_ascii(
+            0,
+            0,
+            &[
+                "##^##", //
+                "#...#", //
+                "#S..>", //
+                "#####", //
+            ],
+        );
+        let up = start.door_at(2, 0).unwrap();
+        let right = start.door_at(4, 2).unwrap();
+        start
+            .door_layer_mut(up)
+            .unwrap()
+            .set(2, 1, None, Some(OverlayTile::Ladder));
+        start
+            .door_layer_mut(right)
+            .unwrap()
+            .set(3, 1, None, Some(OverlayTile::Platform));
+        let candidates = [start, Room::from_ascii(0, 0, &["#####", "<...>", "#####"])];
+        for seed in 0..20 {
+            let map = GameMap::new_random(&candidates, &mut GameRng::seed_from_u64(seed), 3);
+            let first = &map.rooms[0];
+            let (x, y) = first.get_pos();
+            assert!(first.is_platform_at(x + 3, y + 1), "seed {seed}");
+            assert!(!first.is_ladder_at(x + 2, y + 1), "seed {seed}");
+            assert!(
+                map.is_platform_at(x + 3, y + 1),
+                "in the flattened tiles too"
+            );
+            assert!(first.get_doors().iter().all(|d| d.layer.is_empty()));
         }
     }
 

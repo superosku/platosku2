@@ -8,4 +8,4 @@ pub use common::{
 };
 pub use game_map::GameMap;
 pub use room::Room;
-pub use variant::{RoomVariant, VariantDoor};
+pub use variant::RoomVariant;

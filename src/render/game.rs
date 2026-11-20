@@ -5,7 +5,7 @@ use crate::camera::Camera;
 use crate::state::BaseTile;
 use crate::state::GameState;
 use crate::state::draw::{DrawList, Sprite};
-use crate::state::game_state::{Editor, Game};
+use crate::state::game_state::{Editor, Game, Layer};
 use crate::state::map_like::DoorDir;
 
 /// What the HUD shows, besides the player's health bar and the minimap.
@@ -144,6 +144,8 @@ impl DrawableGameState for Game {
 const EDITOR_BASE_ALPHA: f32 = 0.4;
 /// The dark drawn over the tiles a variant doesn't change.
 const EDITOR_BASE_DIM: [f32; 4] = [0.0, 0.0, 0.0, 0.45];
+/// The dot on editor doors that have a layer (added when connected).
+const EDITOR_DOOR_LAYER_DOT: [f32; 4] = [1.0, 0.8, 0.2, 1.0];
 
 /// The editor's arrow sprite for a room-to-room door.
 fn editor_door_sprite(dir: DoorDir, x: i32, y: i32) -> Sprite {
@@ -158,9 +160,9 @@ fn editor_door_sprite(dir: DoorDir, x: i32, y: i32) -> Sprite {
 
 impl DrawableGameState for Editor {
     fn draw_world(&self, out: &mut DrawList) {
-        let variant = self.current_variant();
-        // With a variant: the tiles are the resolved room; the ones the
-        // variant doesn't change (the base) are dimmed
+        let variant = self.current_layer();
+        // With a variant or door layer: the tiles are the resolved room; the
+        // ones the layer doesn't change (the base) are dimmed
         if let Some(variant) = variant {
             let (x, y, w, h) = self.map().get_bounds();
             for ty in y..y + h as i32 {
@@ -177,17 +179,22 @@ impl DrawableGameState for Editor {
             1.0
         };
 
+        // Doors: faded while a layer is edited, except the door whose layer
+        // it is; a dot on the doors that have a layer
         let room_pos = self.room.get_pos();
-        for door in self.room.get_doors() {
+        for (index, door) in self.room.get_doors().iter().enumerate() {
             let x = room_pos.0 + door.x as i32;
             let y = room_pos.1 + door.y as i32;
-            if variant.is_some_and(|variant| variant.removes_base_door(x, y)) {
-                continue;
+            let selected = self.layer() == Some(Layer::Door(index));
+            let mut sprite = editor_door_sprite(door.dir, x, y);
+            if !selected {
+                sprite.alpha = base_alpha;
             }
-            out.sprite(editor_door_sprite(door.dir, x, y).with_alpha(base_alpha));
-        }
-        for door in variant.iter().flat_map(|variant| &variant.doors) {
-            out.sprite(editor_door_sprite(door.dir, door.x, door.y));
+            out.sprite(sprite);
+            if !door.layer.is_empty() {
+                let (x, y) = (x as f32 + 0.375, y as f32 + 0.375);
+                out.rect(x, y, 0.25, 0.25, EDITOR_DOOR_LAYER_DOT);
+            }
         }
 
         // Placed enemies and items: see-through if they may not appear, white

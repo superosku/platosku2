@@ -1,21 +1,22 @@
 //! The level editor's undo and redo: whole copies of the room, taken after
 //! each finished edit (see [`EditHistory::checkpoint`]).
 
+use super::game_state::Layer;
 use super::map_like::Room;
 
 /// How many edits can be undone.
 pub const MAX_UNDO: usize = 200;
 
-/// The room and the selected variant at one point of the history.
+/// The room and the selected layer (variant or door layer) at one point of the history.
 #[derive(Clone)]
 pub struct Snapshot {
     pub room: Room,
-    pub variant: Option<usize>,
+    pub layer: Option<Layer>,
 }
 
 /// One edit: the state just before it and just after it. Undo goes back to
-/// `before` and redo to `after`, each with the variant selected then, so the
-/// edit is shown where it was made (also after selecting other variants
+/// `before` and redo to `after`, each with the layer selected then, so the
+/// edit is shown where it was made (also after selecting other layers
 /// meanwhile). Rooms are small, so keeping both copies is cheap.
 struct Step {
     before: Snapshot,
@@ -29,35 +30,35 @@ struct Step {
 pub struct EditHistory {
     undo: Vec<Step>,
     redo: Vec<Step>,
-    /// The state after the last committed edit, with the variant selected now.
+    /// The state after the last committed edit, with the layer selected now.
     current: Snapshot,
 }
 
 impl EditHistory {
     /// A history starting at `room`, with nothing to undo.
-    pub fn new(room: &Room, variant: Option<usize>) -> EditHistory {
+    pub fn new(room: &Room, layer: Option<Layer>) -> EditHistory {
         EditHistory {
             undo: Vec::new(),
             redo: Vec::new(),
             current: Snapshot {
                 room: room.clone(),
-                variant,
+                layer,
             },
         }
     }
 
     /// Commits the room as it is now. If its content changed since the last
     /// checkpoint, that's one undo step (and the redo stack is dropped).
-    /// Otherwise only the selected variant is remembered: selecting a variant
+    /// Otherwise only the selected layer is remembered: selecting a layer
     /// isn't an edit.
-    pub fn checkpoint(&mut self, room: &Room, variant: Option<usize>) {
+    pub fn checkpoint(&mut self, room: &Room, layer: Option<Layer>) {
         if room.same_content(&self.current.room) {
-            self.current.variant = variant;
+            self.current.layer = layer;
             return;
         }
         let after = Snapshot {
             room: room.clone(),
-            variant,
+            layer,
         };
         let before = std::mem::replace(&mut self.current, after.clone());
         self.undo.push(Step { before, after });

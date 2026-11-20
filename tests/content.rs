@@ -10,19 +10,26 @@ fn all_rooms() -> Vec<(String, Room)> {
 }
 
 /// Every version of every room (the base and each variant), resolved, named
-/// `r_NNN.json` (base) or `r_NNN.json variant N`.
+/// `r_NNN.json` (base) or `r_NNN.json variant N`, each also with all its
+/// door layers applied (`... all doors`), as if every door were connected.
 fn all_versions() -> Vec<(String, Room)> {
     all_rooms()
         .into_iter()
         .flat_map(|(name, room)| {
             (0..room.version_count())
-                .map(|version| {
+                .flat_map(|version| {
                     let variant = version.checked_sub(1);
                     let name = match variant {
                         None => name.clone(),
                         Some(i) => format!("{name} variant {}", i + 1),
                     };
-                    (name, room.resolve(variant))
+                    let resolved = room.resolve(variant);
+                    let mut all_doors = resolved.clone();
+                    all_doors.apply_door_layers(|_| true);
+                    [
+                        (name.clone(), resolved),
+                        (format!("{name} all doors"), all_doors),
+                    ]
                 })
                 .collect::<Vec<_>>()
         })
@@ -119,18 +126,65 @@ fn no_room_has_both_a_start_and_an_exit_door() {
 }
 
 /// The generator classifies a room by its base (start, exit or normal), so
-/// every variant must keep the base's start and exit doors.
+/// every variant and door layer must keep the base's start and exit doors.
 #[test]
 fn variants_keep_the_start_and_exit_doors_of_their_room() {
     for (name, room) in all_rooms() {
-        for i in 0..room.variants.len() {
-            let variant = room.resolve(Some(i));
+        let base = room.resolve(None);
+        for (version, resolved) in all_versions()
+            .into_iter()
+            .filter(|(version, _)| version.starts_with(&name))
+        {
             assert_eq!(
-                (variant.get_start_pos(), variant.get_exit_pos()),
-                (room.get_start_pos(), room.get_exit_pos()),
-                "{name} variant {}: start or exit door differs from the base",
-                i + 1
+                (resolved.get_start_pos(), resolved.get_exit_pos()),
+                (base.get_start_pos(), base.get_exit_pos()),
+                "{version}: start or exit door differs from the base"
             );
+        }
+    }
+}
+
+/// Variants and door layers only change the inside of a room: they paint
+/// only on the room's own tiles, never cut tiles out of it and never paint
+/// over a door. So the room looks the same from outside whatever version is
+/// picked and whichever doors get connected.
+#[test]
+fn variants_and_door_layers_stay_inside_the_room() {
+    use platosku2::state::BaseTile;
+    for (name, room) in all_rooms() {
+        let doors: Vec<(i32, i32)> = room
+            .get_doors()
+            .iter()
+            .map(|door| room.rel_to_abs((door.x, door.y)))
+            .collect();
+        let variants = room
+            .variants
+            .iter()
+            .enumerate()
+            .map(|(i, v)| (format!("variant {}", i + 1), v));
+        let layers = room.get_doors().iter().map(|door| {
+            (
+                format!("door {:?} at ({}, {})", door.dir, door.x, door.y),
+                &door.layer,
+            )
+        });
+        for (what, layer) in variants.chain(layers) {
+            for (x, y) in layer.painted_cells() {
+                let base = room.get_relative(x, y).map(|t| t.0);
+                assert!(
+                    matches!(base, Some(t) if t != BaseTile::NotPartOfRoom),
+                    "{name} {what}: paints ({x}, {y}) outside the room"
+                );
+                assert_ne!(
+                    layer.get(x, y).0,
+                    Some(BaseTile::NotPartOfRoom),
+                    "{name} {what}: cuts ({x}, {y}) out of the room"
+                );
+                assert!(
+                    !doors.contains(&(x, y)),
+                    "{name} {what}: paints over the door at ({x}, {y})"
+                );
+            }
         }
     }
 }

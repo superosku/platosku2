@@ -10,7 +10,8 @@ cargo run --example capture -- --editor rooms/r_005.json --variant 1 --menu 0 --
 ```
 
 Look at the PNGs: tiles, doors (arrows), enemy and item spawn icons, objects below 100 % half
-transparent, a variant over its faded base, the object with an open menu highlighted. Compare
+transparent, a variant over its faded base, the object with an open menu highlighted, a yellow
+dot on doors with a layer (door layers themselves aren't captured yet; check them by hand). Compare
 with a capture of the old code when the change shouldn't alter the look (see "Rendering
 refactors" in `CLAUDE.md`).
 
@@ -30,6 +31,11 @@ refactors" in `CLAUDE.md`).
 - **Level table:** columns line up, sorting by a header and again reverses it, the enabled
   checkbox saves only the flag, the open room stays open while sorting.
 - **Variants:** New / Duplicate / Delete, the selector switches the view, Erase only in a
-  variant, painting over a base door removes it.
-- **Play:** starts at the test player, R restarts with the chances rolled again, Edit returns to
-  the same room with unsaved edits intact.
+  variant or door layer; the Doors tool does nothing in one.
+- **Door layers:** right-clicking a door shows the base faded and "Door ↑" in the selector,
+  painting and objects go into the layer, right-clicking the same door again (or selecting
+  Base) goes back, another door switches to its layer; a door with a layer has a yellow dot;
+  erasing all its tiles removes the dot; undo returns to the layer the edit was made in.
+- **Play:** starts at the test player, R restarts with the chances and the doors rolled again
+  (`Doors on: ...` in the log); doors that are on are open doorways with their layer, and
+  close while the room has enemies; Edit returns to the same room with unsaved edits intact.
