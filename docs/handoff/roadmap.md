@@ -84,6 +84,9 @@ reworked enemy; worm, bat, slime and burrower are still the old ones.
 - **Parked designs** (the user wants to read a plan first): **loops** in the map (connecting
   rooms that end up next to each other) and **generated filler rooms** (L, T and + shaped
   connectors). Pathfinding / reachability checks: not now (level design's job).
+- **Parked idea: sub rooms** (agreed as a good idea, not scheduled): back doors into the
+  background that lead to a pocket room off the main map (treasure, challenge) or a tunnel that
+  comes out in a hidden part of another room. See `docs/handoff/sub-rooms.md`.
 - More rooms using the new tools (variants and chances). Hazards: **water** maybe later (needs a
   decision on water physics first); push blocks and breakable walls with secret rooms were also
   suggested.

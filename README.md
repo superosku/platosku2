@@ -48,6 +48,7 @@ This is my platformer game (prototype) written in rust.
    * [x] Door between rooms
    * [x] Floors: an exit room (added last, a dead end) with an exit door; Up in front of it goes to the next floor
    * [ ] Walking-into-the-door animation for the exit
+   * [ ] Sub rooms (idea, parked): back doors into a hidden room or a tunnel off the main map (`docs/handoff/sub-rooms.md`)
    * [ ] Floor configs (enemies, rooms, themes per floor; now only the room count grows)
    * [x] Exit door icon on the minimap
    * [x] Platforms (pressing down+jump drops you down)
