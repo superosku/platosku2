@@ -53,6 +53,9 @@ impl Room {
         for variant in &mut self.variants {
             variant.translate(-diff_x, -diff_y);
         }
+        for door in &mut self.doors {
+            door.layer.translate(-diff_x, -diff_y);
+        }
 
         self.x = pos.0;
         self.y = pos.1;
@@ -148,7 +151,7 @@ impl Room {
                             '^' => DoorDir::Up,
                             _ => DoorDir::Down,
                         };
-                        room.doors.push(RoomDoor { x: rx, y: ry, dir });
+                        room.doors.push(RoomDoor::new(rx, ry, dir));
                         (BaseTile::Stone, OverlayTile::None)
                     }
                     'b' | 's' | 'w' | 'u' | 'c' => {
@@ -489,15 +492,26 @@ impl Room {
         }
     }
 
+    /// Places a door at (x, y). A door already there gets the new direction
+    /// and keeps its layer.
     pub fn set_door(&mut self, x: i32, y: i32, dir: DoorDir) {
         if let Some(rel_pos) = self.abs_to_rel((x, y)) {
-            self.remove_door(x, y);
-            self.doors.push(RoomDoor {
-                x: rel_pos.0,
-                y: rel_pos.1,
-                dir,
-            });
+            match self.doors.iter_mut().find(|d| (d.x, d.y) == rel_pos) {
+                Some(door) => door.dir = dir,
+                None => self.doors.push(RoomDoor::new(rel_pos.0, rel_pos.1, dir)),
+            }
         }
+    }
+
+    /// The index (in [`Room::get_doors`]) of the door at (x, y), if any.
+    pub fn door_at(&self, x: i32, y: i32) -> Option<usize> {
+        let rel_pos = self.abs_to_rel((x, y))?;
+        self.doors.iter().position(|d| (d.x, d.y) == rel_pos)
+    }
+
+    /// The layer of door `index` (see [`RoomDoor::layer`]).
+    pub fn door_layer_mut(&mut self, index: usize) -> Option<&mut RoomVariant> {
+        self.doors.get_mut(index).map(|door| &mut door.layer)
     }
 
     pub fn remove_door(&mut self, x: i32, y: i32) {
@@ -850,11 +864,7 @@ mod tests {
         println!("Doors: {:?}", room.get_doors());
         assert_eq!(
             room.get_doors()[0].clone(),
-            RoomDoor {
-                x: 0,
-                y: 1,
-                dir: DoorDir::Left
-            }
+            RoomDoor::new(0, 1, DoorDir::Left)
         );
     }
 }

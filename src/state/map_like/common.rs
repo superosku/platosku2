@@ -2,7 +2,7 @@ use crate::state::common::BoundingBox;
 use crate::state::draw::Sprite;
 use crate::state::enemies::{Bat, Burrower, CeilingBat, Enemy, Slime, Worm};
 use crate::state::item::{Item, ItemType};
-use crate::state::map_like::Room;
+use crate::state::map_like::{Room, RoomVariant};
 use crate::state::update_ctx::GameRng;
 use rand::{Rng, SeedableRng};
 use serde::{Deserialize, Serialize};
@@ -125,11 +125,29 @@ impl DoorDir {
     }
 }
 
-#[derive(Serialize, Deserialize, Clone, Debug, Eq, PartialEq)]
+/// A door slot of a room: where the map generator may connect another room
+/// (`x`, `y` relative to the room's top-left). Unconnected doors stay walls.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct RoomDoor {
     pub x: u32,
     pub y: u32,
     pub dir: DoorDir,
+    /// Tiles and objects added to the room only when this door is connected
+    /// (e.g. the ladder up to a top door; see [`Room::apply_door_layers`]).
+    /// Not saved when empty, so doors without one look as they always did.
+    #[serde(default, skip_serializing_if = "RoomVariant::is_empty")]
+    pub layer: RoomVariant,
+}
+
+impl RoomDoor {
+    pub fn new(x: u32, y: u32, dir: DoorDir) -> RoomDoor {
+        RoomDoor {
+            x,
+            y,
+            dir,
+            layer: RoomVariant::default(),
+        }
+    }
 }
 
 /// What a room's object template spawns: an enemy or an item. New

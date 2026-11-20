@@ -1,19 +1,23 @@
-//! Room variants: alternative versions of a room, painted on top of its base
-//! layout (see [`Room::resolve`]).
+//! Room variants and door layers: changes painted on top of a room's base
+//! layout. A variant is an alternative version of the room's inside (see
+//! [`Room::resolve`]); a door layer is added when its door is connected (see
+//! [`Room::apply_door_layers`]). Neither changes the room's outside: its size,
+//! shape and doors stay the same, so the map generator can rely on them.
 
-use super::common::{BaseTile, DoorDir, MapLike, ObjectTemplate, OverlayTile};
+use super::common::{BaseTile, ObjectTemplate, OverlayTile};
 use super::room::Room;
 use serde::{Deserialize, Serialize};
 
-/// Changes painted on top of a room. Its tile grid can be anywhere relative to
-/// the room (also outside it, to grow the room). Every cell is `None` (no
-/// change: the base shows through) or a tile that replaces the base one. See
-/// [`Room::resolve`] for the rules.
+/// Changes painted on top of a room: a variant or a door layer. Its tile
+/// grid covers just the painted cells. Every cell is `None` (no change: the
+/// base shows through) or a tile that replaces the base one. Cells outside
+/// the room are ignored, so the room never grows. See [`merge_tile`] for the
+/// rules.
 ///
-/// Coordinates (`x`, `y`, doors, objects) are in the same tile coordinates
-/// as the room's own position and its objects, so the offset from the base
-/// room is `x - room.x`.
-#[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
+/// Coordinates (`x`, `y`, objects) are in the same tile coordinates as the
+/// room's own position and its objects, so the offset from the base room is
+/// `x - room.x`.
+#[derive(Serialize, Deserialize, Clone, Default, PartialEq, Debug)]
 pub struct RoomVariant {
     x: i32,
     y: i32,
@@ -21,20 +25,9 @@ pub struct RoomVariant {
     h: u32,
     base: Vec<Option<BaseTile>>,
     overlay: Vec<Option<OverlayTile>>,
-    /// Doors to other rooms added by the variant.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub doors: Vec<VariantDoor>,
-    /// Enemies and items added by the variant (world coordinates, like the room's).
+    /// Enemies and items added (world coordinates, like the room's).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub object_templates: Vec<ObjectTemplate>,
-}
-
-/// A door added by a variant, in world tile coordinates.
-#[derive(Serialize, Deserialize, Clone, Copy, Debug, Eq, PartialEq)]
-pub struct VariantDoor {
-    pub x: i32,
-    pub y: i32,
-    pub dir: DoorDir,
 }
 
 impl RoomVariant {
@@ -130,34 +123,27 @@ impl RoomVariant {
         self.overlay = overlay;
     }
 
-    /// Adds a door at (x, y), replacing one the variant had there.
-    pub fn set_door(&mut self, x: i32, y: i32, dir: DoorDir) {
-        self.remove_door(x, y);
-        self.doors.push(VariantDoor { x, y, dir });
-    }
-
-    /// Removes the variant's door at (x, y) (base doors are removed by painting a tile over them).
-    pub fn remove_door(&mut self, x: i32, y: i32) {
-        self.doors.retain(|door| (door.x, door.y) != (x, y));
-    }
-
     /// Moves everything by (dx, dy) tiles (when the room is moved).
     pub fn translate(&mut self, dx: i32, dy: i32) {
         self.x += dx;
         self.y += dy;
-        for door in &mut self.doors {
-            door.x += dx;
-            door.y += dy;
-        }
         for template in &mut self.object_templates {
             template.translate(dx as f32, dy as f32);
         }
     }
 
-    /// Whether a base door at (x, y) is removed: the variant paints a base
-    /// tile there, or adds its own door there.
-    pub fn removes_base_door(&self, x: i32, y: i32) -> bool {
-        self.get(x, y).0.is_some() || self.doors.iter().any(|d| (d.x, d.y) == (x, y))
+    /// Whether it changes nothing: no painted tiles and no objects.
+    pub fn is_empty(&self) -> bool {
+        (self.w == 0 || self.h == 0) && self.object_templates.is_empty()
+    }
+
+    /// The painted cells (x, y), row by row.
+    pub fn painted_cells(&self) -> Vec<(i32, i32)> {
+        (0..self.h as i32)
+            .flat_map(|ry| (0..self.w as i32).map(move |rx| (rx, ry)))
+            .map(|(rx, ry)| (self.x + rx, self.y + ry))
+            .filter(|&(x, y)| self.is_painted(x, y))
+            .collect()
     }
 }
 
@@ -186,71 +172,58 @@ impl Room {
         1 + self.variants.len()
     }
 
-    /// One version of the room as a plain room without variants: `None` is
-    /// the base, `Some(i)` is `variants[i]` (the base if there is no such
-    /// variant). The rules:
+    /// One version of the room as a room without variants: `None` is the
+    /// base, `Some(i)` is `variants[i]` painted over it (the base if there is
+    /// no such variant). The rules:
     /// - Tiles: where the variant has nothing painted, the base tile shows. A
     ///   painted base tile replaces the base tile *and* its overlay (with the
     ///   variant's overlay there, or none). A painted overlay alone replaces
-    ///   just the overlay. `Empty` clears a tile, `NotPartOfRoom` cuts it out
-    ///   of the room.
-    /// - Bounds: the base and variant grids together, shrunk to the tiles
-    ///   that are part of the room, so a variant can grow or shrink a room.
-    /// - Doors: the base doors, except where the variant paints a base tile
-    ///   (or has its own door), plus the variant's doors. Doors that end up
-    ///   outside the room are dropped.
+    ///   just the overlay. `Empty` clears a tile.
+    /// - The room keeps its position, size and doors (with their layers);
+    ///   cells painted outside the room are ignored.
     /// - Objects: the base's, then the variant's.
     pub fn resolve(&self, variant: Option<usize>) -> Room {
         let mut resolved = self.clone();
         resolved.variants.clear();
-        let Some(variant) = variant.and_then(|i| self.variants.get(i)) else {
-            return resolved;
-        };
-
-        let (bx, by, bw, bh) = (self.get_pos().0, self.get_pos().1, self.w, self.h);
-        let (vx, vy, vw, vh) = variant.get_bounds();
-        let (mut x0, mut y0, mut x1, mut y1) = (bx, by, bx + bw as i32, by + bh as i32);
-        if vw > 0 && vh > 0 {
-            (x0, y0) = (x0.min(vx), y0.min(vy));
-            (x1, y1) = (x1.max(vx + vw as i32), y1.max(vy + vh as i32));
+        if let Some(variant) = variant.and_then(|i| self.variants.get(i)) {
+            resolved.paint(variant);
         }
-        let (w, h) = ((x1 - x0) as u32, (y1 - y0) as u32);
+        resolved
+    }
 
-        let mut room = Room::new_empty(x0, y0, w, h, BaseTile::NotPartOfRoom, OverlayTile::None);
-        let mut any_part_of_room = false;
-        for ry in 0..h {
-            for rx in 0..w {
-                let (x, y) = (x0 + rx as i32, y0 + ry as i32);
-                let base = self
-                    .get_relative(x, y)
-                    .unwrap_or((BaseTile::NotPartOfRoom, OverlayTile::None));
-                let (b, o) = merge_tile(base, variant.get(x, y));
-                any_part_of_room |= b != BaseTile::NotPartOfRoom;
-                room.set_base_absolute(rx, ry, b);
-                room.set_overlay_absolute(rx, ry, o);
+    /// Paints a variant or door layer over the room (see [`Room::resolve`]).
+    fn paint(&mut self, layer: &RoomVariant) {
+        for (x, y) in layer.painted_cells() {
+            if let Some(base) = self.get_relative(x, y) {
+                let (b, o) = merge_tile(base, layer.get(x, y));
+                let (rx, ry) = ((x - self.get_pos().0) as u32, (y - self.get_pos().1) as u32);
+                self.set_base_absolute(rx, ry, b);
+                self.set_overlay_absolute(rx, ry, o);
             }
         }
+        self.object_templates
+            .extend(layer.object_templates.iter().cloned());
+        self.update_overlays_cache();
+    }
 
-        let base_doors = self.get_doors().iter().filter_map(|door| {
-            let (x, y) = self.rel_to_abs((door.x, door.y));
-            (!variant.removes_base_door(x, y)).then_some((x, y, door.dir))
-        });
-        let variant_doors = variant.doors.iter().map(|door| (door.x, door.y, door.dir));
-        for (x, y, dir) in base_doors.chain(variant_doors) {
-            if room.get_at(x, y).0 != BaseTile::NotPartOfRoom {
-                room.set_door(x, y, dir);
+    /// Paints the layers of the doors `connected` says yes to (by index in
+    /// [`Room::get_doors`]), in the doors' order, and then drops every
+    /// door's layer: the map generator calls it once the room's connections
+    /// are final.
+    pub fn apply_door_layers(&mut self, connected: impl Fn(usize) -> bool) {
+        let layers: Vec<RoomVariant> = self
+            .get_doors()
+            .iter()
+            .map(|door| door.layer.clone())
+            .collect();
+        for (index, layer) in layers.iter().enumerate() {
+            if connected(index) {
+                self.paint(layer);
+            }
+            if let Some(layer) = self.door_layer_mut(index) {
+                *layer = RoomVariant::default();
             }
         }
-
-        room.object_templates = self.object_templates.clone();
-        room.object_templates
-            .extend(variant.object_templates.iter().cloned());
-        room.disabled = self.disabled;
-        if any_part_of_room {
-            room.resize_shrink();
-        }
-        room.update_overlays_cache();
-        room
     }
 
     /// A uniformly random version of the room (the base or a variant),
@@ -269,7 +242,7 @@ impl Room {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::state::map_like::common::{ObjectTemplateType, RoomDoor};
+    use crate::state::map_like::common::{DoorDir, MapLike, ObjectTemplateType};
     use crate::state::update_ctx::GameRng;
     use rand::{Rng, SeedableRng};
 
@@ -354,87 +327,88 @@ mod tests {
     }
 
     #[test]
-    fn not_part_of_room_cuts_and_the_room_shrinks() {
+    fn a_variant_never_changes_the_size_or_the_doors() {
         let mut room = base_room();
-        // Cut the whole left column out
-        for y in 20..24 {
-            variant(&mut room).set(10, y, Some(BaseTile::NotPartOfRoom), None);
-        }
-        let r = resolved(&room);
-        assert_eq!((r.get_pos(), r.w, r.h), ((11, 20), 4, 4));
-        assert_eq!(r.get_at(10, 21).0, BaseTile::NotPartOfRoom);
-        // The door and the ladder keep their world positions
-        assert_eq!(r.get_doors()[0].dir, DoorDir::Right);
-        assert_eq!(
-            r.rel_to_abs((r.get_doors()[0].x, r.get_doors()[0].y)),
-            (14, 21)
-        );
-        assert!(r.is_ladder_at(12, 22));
-        // Cutting a single inner tile keeps the size
-        let mut room = base_room();
-        variant(&mut room).set(11, 21, Some(BaseTile::NotPartOfRoom), None);
-        let r = resolved(&room);
-        assert_eq!((r.get_pos(), r.w, r.h), ((10, 20), 5, 4));
-        assert_eq!(r.get_at(11, 21).0, BaseTile::NotPartOfRoom);
-    }
-
-    #[test]
-    fn a_larger_variant_grows_the_room_also_up_and_left() {
-        let mut room = base_room();
+        // Painted outside the room: ignored
         variant(&mut room).set(8, 18, Some(BaseTile::Stone), None);
         variant(&mut room).set(16, 21, Some(BaseTile::Wood), None);
-        assert_eq!(room.variants[0].get_bounds(), (8, 18, 9, 4));
+        // Painted over the door: the tile changes, the door stays
+        variant(&mut room).set(14, 21, Some(BaseTile::Wood), None);
         let r = resolved(&room);
-        assert_eq!((r.get_pos(), r.w, r.h), ((8, 18), 9, 6));
-        assert_eq!(r.get_at(8, 18).0, BaseTile::Stone);
-        assert_eq!(r.get_at(16, 21).0, BaseTile::Wood);
-        assert_eq!(
-            r.get_at(9, 18).0,
-            BaseTile::NotPartOfRoom,
-            "neither painted"
-        );
-        assert_eq!(r.get_at(10, 20).0, BaseTile::Stone, "the base");
+        assert_eq!((r.get_pos(), r.w, r.h), ((10, 20), 5, 4));
+        assert_eq!(r.get_at(14, 21).0, BaseTile::Wood);
+        assert_eq!(r.get_doors(), room.get_doors());
         assert!(r.is_ladder_at(12, 22));
-        assert_eq!(r.get_start_pos(), None);
-        let door = &r.get_doors()[0];
-        assert_eq!(r.rel_to_abs((door.x, door.y)), (14, 21));
+    }
+
+    /// The base room with an up door at (12, 20) whose layer is a ladder
+    /// at (13, 21), and the right door's layer a crate.
+    fn room_with_door_layers() -> Room {
+        let mut room = base_room();
+        room.set_door(12, 20, DoorDir::Up);
+        let up = room.door_at(12, 20).unwrap();
+        room.door_layer_mut(up)
+            .unwrap()
+            .set(13, 21, None, Some(OverlayTile::Ladder));
+        let right = room.door_at(14, 21).unwrap();
+        room.door_layer_mut(right)
+            .unwrap()
+            .object_templates
+            .push(ObjectTemplate::new(13.0, 22.0, ObjectTemplateType::Crate));
+        room
     }
 
     #[test]
-    fn a_painted_tile_removes_a_base_door_and_variant_doors_are_added() {
-        let mut room = base_room();
-        variant(&mut room).set(14, 21, Some(BaseTile::Stone), None);
-        assert!(resolved(&room).get_doors().is_empty());
+    fn door_layers_are_painted_only_for_connected_doors() {
+        let room = room_with_door_layers();
+        let up = room.door_at(12, 20).unwrap();
+        let right = room.door_at(14, 21).unwrap();
+        let has_crate = |r: &Room| r.has_enemy(ObjectTemplateType::Crate);
 
-        variant(&mut room).set_door(12, 23, DoorDir::Down);
-        let r = resolved(&room);
-        let doors: Vec<(i32, i32, DoorDir)> = r
-            .get_doors()
-            .iter()
-            .map(|d| {
-                let (x, y) = r.rel_to_abs((d.x, d.y));
-                (x, y, d.dir)
-            })
-            .collect();
-        assert_eq!(doors, vec![(12, 23, DoorDir::Down)]);
-        // The base keeps its door
-        assert_eq!(
-            room.get_doors(),
-            &vec![RoomDoor {
-                x: 4,
-                y: 1,
-                dir: DoorDir::Right
-            }]
-        );
+        let mut none = room.clone();
+        none.apply_door_layers(|_| false);
+        assert!(!none.is_ladder_at(13, 21));
+        assert!(!has_crate(&none));
+
+        let mut only_up = room.clone();
+        only_up.apply_door_layers(|i| i == up);
+        assert!(only_up.is_ladder_at(13, 21));
+        assert!(!has_crate(&only_up));
+
+        let mut only_right = room.clone();
+        only_right.apply_door_layers(|i| i == right);
+        assert!(!only_right.is_ladder_at(13, 21));
+        assert!(has_crate(&only_right));
+
+        // The doors and the size stay; the layers are dropped once applied
+        for r in [&none, &only_up, &only_right] {
+            assert_eq!((r.get_pos(), r.w, r.h), ((10, 20), 5, 4));
+            assert_eq!(r.get_doors().len(), 2);
+            assert!(r.get_doors().iter().all(|d| d.layer.is_empty()));
+        }
+        // The room itself still has them
+        assert!(!room.get_doors()[up].layer.is_empty());
     }
 
     #[test]
-    fn a_variant_door_replaces_a_base_door_at_the_same_place() {
-        let mut room = base_room();
-        variant(&mut room).set_door(14, 21, DoorDir::Up);
-        let r = resolved(&room);
-        assert_eq!(r.get_doors().len(), 1);
-        assert_eq!(r.get_doors()[0].dir, DoorDir::Up);
+    fn door_layers_survive_resolving_a_variant() {
+        let mut room = room_with_door_layers();
+        variant(&mut room).set(11, 21, Some(BaseTile::Wood), None);
+        let mut r = resolved(&room);
+        r.apply_door_layers(|_| true);
+        assert_eq!(r.get_at(11, 21).0, BaseTile::Wood);
+        assert!(r.is_ladder_at(13, 21));
+    }
+
+    #[test]
+    fn placing_a_door_again_keeps_its_layer() {
+        let mut room = room_with_door_layers();
+        room.set_door(12, 20, DoorDir::Left);
+        let up = room.door_at(12, 20).unwrap();
+        assert_eq!(room.get_doors()[up].dir, DoorDir::Left);
+        assert!(!room.get_doors()[up].layer.is_empty());
+        room.remove_door(12, 20);
+        assert_eq!(room.door_at(12, 20), None);
     }
 
     #[test]
@@ -474,18 +448,22 @@ mod tests {
     }
 
     #[test]
-    fn set_pos_moves_the_variants_too() {
+    fn set_pos_moves_the_variants_and_door_layers_too() {
         let mut room = base_room();
         variant(&mut room).set(11, 21, Some(BaseTile::Wood), None);
-        variant(&mut room).set_door(12, 23, DoorDir::Down);
         variant(&mut room)
             .object_templates
             .push(ObjectTemplate::new(13.0, 21.0, ObjectTemplateType::Coin));
+        let right = room.door_at(14, 21).unwrap();
+        room.door_layer_mut(right)
+            .unwrap()
+            .set(13, 22, None, Some(OverlayTile::Platform));
         room.set_pos((0, 0));
-        let r = resolved(&room);
+        let mut r = resolved(&room);
+        r.apply_door_layers(|_| true);
         assert_eq!(r.get_pos(), (0, 0));
         assert_eq!(r.get_at(1, 1).0, BaseTile::Wood);
-        assert!(r.has_door(DoorDir::Down));
+        assert!(r.is_platform_at(3, 2), "the door layer moved too");
         assert_eq!(r.object_templates[1].get_bb().x, 3.0);
     }
 
@@ -519,21 +497,21 @@ mod tests {
     }
 
     #[test]
-    fn a_room_without_variants_saves_as_before() {
+    fn a_room_without_variants_or_door_layers_saves_as_before() {
         let room = Room::from_ascii(0, 0, &["###", "#s>", "###"]);
         let json = serde_json::to_string(&room).unwrap();
         assert!(!json.contains("variants"), "{json}");
+        assert!(!json.contains("layer"), "{json}");
         let loaded: Room = serde_json::from_str(&json).unwrap();
         assert!(loaded.variants.is_empty());
     }
 
     #[test]
-    fn variants_round_trip_through_json() {
-        let mut room = base_room();
+    fn variants_and_door_layers_round_trip_through_json() {
+        let mut room = room_with_door_layers();
         variant(&mut room).set(11, 21, Some(BaseTile::Empty), Some(OverlayTile::Platform));
         variant(&mut room).set(12, 21, None, Some(OverlayTile::Ladder));
-        variant(&mut room).set(13, 21, Some(BaseTile::NotPartOfRoom), None);
-        variant(&mut room).set_door(12, 23, DoorDir::Down);
+        variant(&mut room).set(13, 21, Some(BaseTile::Wood), None);
         variant(&mut room)
             .object_templates
             .push(ObjectTemplate::new(13.0, 21.0, ObjectTemplateType::Bat).with_chance(0.3));
@@ -547,5 +525,13 @@ mod tests {
         );
         // Unpainted cells are null
         assert!(json.contains("null"), "{json}");
+        assert!(json.contains("layer"), "{json}");
+        let (mut a, mut b) = (a, b);
+        a.apply_door_layers(|_| true);
+        b.apply_door_layers(|_| true);
+        assert_eq!(
+            serde_json::to_string(&a).unwrap(),
+            serde_json::to_string(&b).unwrap()
+        );
     }
 }

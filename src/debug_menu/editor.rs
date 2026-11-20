@@ -4,7 +4,7 @@ use super::common::{
     TileSelection, door_sides,
 };
 use crate::physics::EPS;
-use crate::state::game_state::{Editor, GameState, ObjectMenu};
+use crate::state::game_state::{Editor, GameState, Layer, ObjectMenu};
 use crate::state::map_like::{DoorDir, ObjectTemplate, ObjectTemplateType, Room, RoomVariant};
 use crate::state::{BaseTile, OverlayTile};
 use egui::{Sense, Ui, Vec2};
@@ -56,9 +56,9 @@ impl GameStateDebugMenu for Editor {
         };
         let overlay_now = self.map().get_at(x, y).1;
         let paint = tile_paint(*selection, overlay_now);
-        if self.variant().is_some() {
+        if self.layer().is_some() {
             let (base, overlay) = (paint.map(|p| p.0), paint.map(|p| p.1));
-            self.edit_variant(|variant| variant.set(x, y, base, overlay));
+            self.edit_layer(|layer| layer.set(x, y, base, overlay));
         } else if let Some((base, overlay)) = paint {
             self.map_mut().set_base(x, y, base);
             self.map_mut().set_overlay(x, y, overlay);
@@ -129,16 +129,12 @@ impl GameStateDebugMenu for Editor {
             EditorSelection::Doors { selection } => {
                 let coords = coords.as_i();
                 let (x, y) = coords;
-                match (selection, self.variant()) {
-                    (DoorSelection::Place(dir), None) => self.room.set_door(x, y, *dir),
-                    (DoorSelection::Remove, None) => self.room.remove_door(x, y),
-                    // A variant adds doors (and removes its own); base doors
-                    // are removed by painting a tile over them
-                    (DoorSelection::Place(dir), Some(_)) => {
-                        self.edit_variant(|variant| variant.set_door(x, y, *dir))
-                    }
-                    (DoorSelection::Remove, Some(_)) => {
-                        self.edit_variant(|variant| variant.remove_door(x, y))
+                // Doors belong to the base: variants and door layers can't
+                // change them
+                if self.layer().is_none() {
+                    match selection {
+                        DoorSelection::Place(dir) => self.room.set_door(x, y, *dir),
+                        DoorSelection::Remove => self.room.remove_door(x, y),
                     }
                 }
             }
@@ -148,7 +144,7 @@ impl GameStateDebugMenu for Editor {
 
     fn mouse_right_click(&mut self, coords: MouseCoords, screen: (f32, f32)) {
         // The topmost (last drawn) object under the mouse, if any: the
-        // variant's objects are drawn over the base's
+        // layer's objects are drawn over the base's
         let under_mouse = |templates: &[ObjectTemplate]| {
             templates.iter().rposition(|template| {
                 let bb = template.get_bb();
@@ -159,8 +155,8 @@ impl GameStateDebugMenu for Editor {
             })
         };
         let in_variant = self
-            .current_variant()
-            .and_then(|variant| under_mouse(&variant.object_templates));
+            .current_layer()
+            .and_then(|layer| under_mouse(&layer.object_templates));
         let found = match in_variant {
             Some(index) => Some((index, true)),
             None => under_mouse(&self.room.object_templates).map(|index| (index, false)),
@@ -170,6 +166,13 @@ impl GameStateDebugMenu for Editor {
             in_variant,
             screen_pos: screen,
         });
+        // No object there: a door toggles editing its layer
+        if self.object_menu.is_none() {
+            let (x, y) = coords.as_i();
+            if let Some(door) = self.room.door_at(x, y) {
+                self.toggle_door_layer(door);
+            }
+        }
     }
 
     fn close_object_menu(&mut self) -> bool {
@@ -225,18 +228,18 @@ impl GameStateDebugMenu for Editor {
 }
 
 impl Editor {
-    /// The objects that placing and removing work on: the selected variant's,
-    /// or the base room's.
+    /// The objects that placing and removing work on: the selected layer's
+    /// (variant or door layer), or the base room's.
     fn objects_mut(&mut self) -> &mut Vec<ObjectTemplate> {
-        self.objects_of_mut(self.variant().is_some())
+        self.objects_of_mut(true)
     }
 
-    /// The selected variant's objects (`in_variant`, if one is selected) or the base room's.
+    /// The selected layer's objects (`in_variant`, if one is selected) or the base room's.
     fn objects_of_mut(&mut self, in_variant: bool) -> &mut Vec<ObjectTemplate> {
-        match self.variant().filter(|_| in_variant) {
-            Some(index) => &mut self.room.variants[index].object_templates,
-            None => &mut self.room.object_templates,
+        if in_variant && self.layer().is_some() {
+            return self.layer_objects_mut().expect("a layer is selected");
         }
+        &mut self.room.object_templates
     }
 
     /// The right-click menu of a placed object: its chance and Delete. Open
@@ -278,7 +281,8 @@ impl Editor {
 
     /// Playing the room (the selected variant, if any) as it is now (unsaved
     /// edits included), from the test player's position, with a new random
-    /// seed (so the chances are rolled again every time).
+    /// seed (so the chances and the connected doors are rolled again every
+    /// time).
     fn room_play(&self) -> RoomPlay {
         let bb = self.player().bb;
         RoomPlay::new(self.room.resolve(self.variant()), (bb.x, bb.y))
@@ -493,6 +497,10 @@ impl Editor {
     /// Delete variant. Variants are saved with the room (Save).
     fn variant_controls(&mut self, ui: &mut Ui) {
         let current = self.variant();
+        let door_layer = match self.layer() {
+            Some(Layer::Door(i)) => self.room.get_doors().get(i).map(|door| door.dir),
+            _ => None,
+        };
         let mut select: Option<Option<usize>> = None;
         ui.horizontal_wrapped(|ui| {
             ui.label("Version:");
@@ -514,6 +522,11 @@ impl Editor {
                 {
                     select = Some(Some(index));
                 }
+            }
+            if let Some(dir) = door_layer {
+                let _ = ui
+                    .selectable_label(true, format!("Door {}", door_arrow(dir)))
+                    .on_hover_text("The layer added when this door is connected");
             }
         });
         ui.horizontal(|ui| {
@@ -537,8 +550,12 @@ impl Editor {
                 }
             }
         });
-        if current.is_some() {
+        if door_layer.is_some() {
+            ui.label("Door layer: added when the door is connected. Right-click the door again to stop; Erase clears.");
+        } else if current.is_some() {
             ui.label("Base faded; the eraser brings back the base tile.");
+        } else {
+            ui.label("Right-click a door to edit its layer (again to stop).");
         }
         if let Some(variant) = select {
             self.select_variant(variant);
@@ -547,6 +564,16 @@ impl Editor {
 }
 
 type Icon = egui::ImageSource<'static>;
+
+/// An arrow for a door's direction, for labels.
+fn door_arrow(dir: DoorDir) -> &'static str {
+    match dir {
+        DoorDir::Left => "←",
+        DoorDir::Right => "→",
+        DoorDir::Up => "↑",
+        DoorDir::Down => "↓",
+    }
+}
 
 /// A room's name in the editor: its file name without `.json`.
 fn room_name(file_name: &str) -> &str {

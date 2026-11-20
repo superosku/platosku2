@@ -28,6 +28,15 @@ fixed.
 - The 3-wide pit in r_015 is a tight jump.
 
 ## Map and rooms
+- **The exit room sometimes fits nowhere** (about 1 map in 12 with 6 rooms, fewer with more):
+  the map then has no exit and is one room short. Already on `main` before door layers; the test
+  `every_map_has_an_exit` (ignored) pins it, and the floor test allows that case.
+- **`r_019.json`'s right door at (0, 1) doesn't lead out of the room**, which fails three content
+  tests (`doors_face_out_of_the_room`, `map_generation_works_for_many_seeds`,
+  `every_room_is_used_about_equally_often`). Came with the room on `main`.
+- **Door layers aren't checked for reachability**: with some doors on, a layer could block
+  another door's way (e.g. a ladder in a jump's path). That's the level designer's job; Play
+  rolls the doors so combinations get tried.
 - **All doors of the map close together**, not just the current room's. Only the current
   room is lit, so it doesn't show.
 - **The generator starts from the first enabled room with a start door:** r_008 now (r_007, the

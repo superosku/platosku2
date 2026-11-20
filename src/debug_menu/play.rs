@@ -2,9 +2,13 @@
 //! button). `Stage` (`main.rs`) keeps the editor while the room is played and
 //! switches back to it on Edit.
 
-use crate::state::game_state::Game;
+use crate::state::GameRng;
+use crate::state::game_state::{Game, MapSetup};
 use crate::state::map_like::Room;
-use rand::Rng;
+use rand::{Rng, SeedableRng};
+
+/// Mixed into a played room's seed for picking which doors are on.
+const DOOR_SEED_SALT: u64 = 0x444f_4f52_5341_4c54;
 
 /// A room played from the editor: a single-room game with all the game rules
 /// (enemies from the room's templates, damage, doors, particles), the player
@@ -12,8 +16,9 @@ use rand::Rng;
 /// plays as designed.
 ///
 /// Every start (Play, R, Z after game over) gets a new random seed, so objects
-/// with a chance below 100 % are rolled again each time. The seed is printed,
-/// and [`RoomPlay::with_seed`] plays a run again.
+/// with a chance below 100 % are rolled again each time, and so are the doors:
+/// each door is on (as if connected, with its layer) or off at random. The
+/// seed is printed, and [`RoomPlay::with_seed`] plays a run again.
 #[derive(Clone)]
 pub struct RoomPlay {
     pub room: Room,
@@ -25,7 +30,7 @@ pub struct RoomPlay {
 impl RoomPlay {
     /// Playing `room` with a new random seed (printed).
     pub fn new(room: Room, player_pos: (f32, f32)) -> RoomPlay {
-        RoomPlay::with_seed(room, player_pos, random_seed())
+        RoomPlay::with_seed(room, player_pos, random_seed()).logged()
     }
 
     pub fn with_seed(room: Room, player_pos: (f32, f32), seed: u64) -> RoomPlay {
@@ -39,20 +44,66 @@ impl RoomPlay {
     /// The same room and position with a new random seed (printed): a restart
     /// that rolls the chances again.
     pub fn rerolled(&self) -> RoomPlay {
-        self.reseeded(random_seed())
+        self.reseeded(random_seed()).logged()
+    }
+
+    /// Prints the doors that are on (UI output, with the seed's line).
+    fn logged(self) -> RoomPlay {
+        if !self.room.get_doors().is_empty() {
+            println!("Doors on: {}", self.describe_doors_on());
+        }
+        self
     }
 
     pub fn reseeded(&self, seed: u64) -> RoomPlay {
         RoomPlay::with_seed(self.room.clone(), self.player_pos, seed)
     }
 
+    /// Which of the room's doors are on (by index in its doors), half the
+    /// time each, from the seed.
+    pub fn doors_on(&self) -> Vec<bool> {
+        let mut rng = GameRng::seed_from_u64(self.seed ^ DOOR_SEED_SALT);
+        self.room
+            .get_doors()
+            .iter()
+            .map(|_| rng.random_bool(0.5))
+            .collect()
+    }
+
+    /// The room with the doors that are on open, as on a generated map:
+    /// an open doorway, a map door that closes while there are enemies, and
+    /// the door's layer.
     pub fn build_game(&self) -> Game {
         let (x, y) = self.player_pos;
+        let open_doors: Vec<usize> = (self.doors_on().into_iter().enumerate())
+            .filter_map(|(i, on)| on.then_some(i))
+            .collect();
         Game::builder()
             .seed(self.seed)
-            .single_room(self.room.clone())
+            .map(MapSetup::SingleRoomWithOpenDoors(
+                Box::new(self.room.clone()),
+                open_doors,
+            ))
             .player_pos(x, y)
             .build()
+    }
+
+    /// The doors that are on, for the log: e.g. `Up (4, 0), Right (9, 3)`.
+    fn describe_doors_on(&self) -> String {
+        let on = self.doors_on();
+        let doors: Vec<String> = self
+            .room
+            .get_doors()
+            .iter()
+            .zip(on)
+            .filter(|(_, on)| *on)
+            .map(|(door, _)| format!("{:?} ({}, {})", door.dir, door.x, door.y))
+            .collect();
+        if doors.is_empty() {
+            "none".to_string()
+        } else {
+            doors.join(", ")
+        }
     }
 }
 
@@ -145,6 +196,63 @@ mod tests {
             (30..=70).contains(&with_crate),
             "the 50 % crate appeared in {with_crate} of 100 games"
         );
+    }
+
+    #[test]
+    fn every_start_turns_doors_on_at_random_with_their_layers() {
+        use crate::state::map_like::{MapLike, OverlayTile};
+        let mut room = Room::from_ascii(
+            0,
+            0,
+            &[
+                "###^####", //
+                "#......#", //
+                "#......>", //
+                "########", //
+            ],
+        );
+        let up = room.door_at(3, 0).unwrap();
+        room.door_layer_mut(up)
+            .unwrap()
+            .set(3, 1, None, Some(OverlayTile::Ladder));
+        let play = RoomPlay::with_seed(room, (1.0, 2.0), 0);
+        let mut seen = [0, 0];
+        for seed in 0..100 {
+            let play = play.reseeded(seed);
+            let on = play.doors_on();
+            assert_eq!(on, play.doors_on(), "the same seed, the same doors");
+            let game = play.build_game();
+            assert_eq!(game.map.is_ladder_at(3, 1), on[up], "seed {seed}");
+            // An open door is an open doorway with a map door; a closed one a wall
+            for (door, (x, y)) in on.iter().zip([(3, 0), (7, 2)]) {
+                assert_eq!(game.map.is_solid_at_tile(x, y), !door, "seed {seed}");
+                assert_eq!(game.map.is_door_at_i(x, y), *door, "seed {seed}");
+            }
+            seen[on[up] as usize] += 1;
+        }
+        assert!(seen.iter().all(|&n| (30..=70).contains(&n)), "{seen:?}");
+    }
+
+    #[test]
+    fn an_open_door_closes_while_the_room_has_enemies() {
+        let room = Room::from_ascii(
+            0,
+            0,
+            &[
+                "########", //
+                "#....s.>", //
+                "########", //
+            ],
+        );
+        // A seed that turns the door on
+        let play = (0..)
+            .map(|seed| RoomPlay::with_seed(room.clone(), (1.0, 1.0), seed))
+            .find(|play| play.doors_on()[0])
+            .unwrap();
+        let mut game = play.build_game();
+        assert!(game.map.doors[0].is_open(), "open at the start");
+        game.update(&Default::default(), &crate::sound_handler::NullSound);
+        assert!(!game.map.doors[0].is_open(), "closed: the slime is alive");
     }
 
     #[test]

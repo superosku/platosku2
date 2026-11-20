@@ -83,9 +83,33 @@
     "Stone",
     "Stone",
     "Stone",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "NotPartOfRoom",
     "NotPartOfRoom"
   ],
   "overlay": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
     "None",
     "None",
     "None",
@@ -173,7 +197,7 @@
   ],
   "x": -7,
   "y": -2,
-  "h": 7,
+  "h": 8,
   "w": 12,
   "doors": [
     {
@@ -195,6 +219,192 @@
       "x": 11,
       "y": 4,
       "dir": "Right"
+    },
+    {
+      "x": 3,
+      "y": 0,
+      "dir": "Up",
+      "layer": {
+        "x": -5,
+        "y": -1,
+        "w": 5,
+        "h": 4,
+        "base": [
+          "Empty",
+          null,
+          null,
+          null,
+          null,
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          "Wood",
+          "Empty",
+          null,
+          null,
+          null,
+          null,
+          "Empty",
+          null,
+          null,
+          null,
+          null
+        ],
+        "overlay": [
+          "Ladder",
+          null,
+          null,
+          null,
+          null,
+          "LadderPlatform",
+          "Platform",
+          "Platform",
+          "Platform",
+          "None",
+          "Ladder",
+          null,
+          null,
+          null,
+          null,
+          "Ladder",
+          null,
+          null,
+          null,
+          null
+        ],
+        "object_templates": [
+          {
+            "x": -0.6351321,
+            "y": -0.58321154,
+            "object_type": "SmallStone"
+          }
+        ]
+      }
+    },
+    {
+      "x": 5,
+      "y": 0,
+      "dir": "Up",
+      "layer": {
+        "x": -5,
+        "y": -1,
+        "w": 5,
+        "h": 4,
+        "base": [
+          "Empty",
+          null,
+          null,
+          null,
+          null,
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          "Wood",
+          "Empty",
+          null,
+          null,
+          null,
+          null,
+          "Empty",
+          null,
+          null,
+          null,
+          null
+        ],
+        "overlay": [
+          "Ladder",
+          null,
+          null,
+          null,
+          null,
+          "LadderPlatform",
+          "Platform",
+          "Platform",
+          "Platform",
+          "None",
+          "Ladder",
+          null,
+          null,
+          null,
+          null,
+          "Ladder",
+          null,
+          null,
+          null,
+          null
+        ],
+        "object_templates": [
+          {
+            "x": -0.6351321,
+            "y": -0.58321154,
+            "object_type": "SmallStone"
+          }
+        ]
+      }
+    },
+    {
+      "x": 4,
+      "y": 0,
+      "dir": "Up",
+      "layer": {
+        "x": -5,
+        "y": -1,
+        "w": 5,
+        "h": 4,
+        "base": [
+          "Empty",
+          null,
+          null,
+          null,
+          null,
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          "Wood",
+          "Empty",
+          null,
+          null,
+          null,
+          null,
+          "Empty",
+          null,
+          null,
+          null,
+          null
+        ],
+        "overlay": [
+          "Ladder",
+          null,
+          null,
+          null,
+          null,
+          "LadderPlatform",
+          "Platform",
+          "Platform",
+          "Platform",
+          "None",
+          "Ladder",
+          null,
+          null,
+          null,
+          null,
+          "Ladder",
+          null,
+          null,
+          null,
+          null
+        ],
+        "object_templates": [
+          {
+            "x": -0.6351321,
+            "y": -0.58321154,
+            "object_type": "SmallStone"
+          }
+        ]
+      }
     }
   ],
   "object_templates": [
@@ -216,80 +426,6 @@
   ],
   "disabled": false,
   "variants": [
-    {
-      "x": -5,
-      "y": -1,
-      "w": 5,
-      "h": 4,
-      "base": [
-        "Empty",
-        null,
-        null,
-        null,
-        null,
-        "Empty",
-        "Empty",
-        "Empty",
-        "Empty",
-        "Wood",
-        "Empty",
-        null,
-        null,
-        null,
-        null,
-        "Empty",
-        null,
-        null,
-        null,
-        null
-      ],
-      "overlay": [
-        "Ladder",
-        null,
-        null,
-        null,
-        null,
-        "LadderPlatform",
-        "Platform",
-        "Platform",
-        "Platform",
-        "None",
-        "Ladder",
-        null,
-        null,
-        null,
-        null,
-        "Ladder",
-        null,
-        null,
-        null,
-        null
-      ],
-      "doors": [
-        {
-          "x": -4,
-          "y": -2,
-          "dir": "Up"
-        },
-        {
-          "x": -2,
-          "y": -2,
-          "dir": "Up"
-        },
-        {
-          "x": -3,
-          "y": -2,
-          "dir": "Up"
-        }
-      ],
-      "object_templates": [
-        {
-          "x": -0.6351321,
-          "y": -0.58321154,
-          "object_type": "SmallStone"
-        }
-      ]
-    },
     {
       "x": -2,
       "y": 4,
@@ -318,80 +454,6 @@
         "None",
         "None",
         "None"
-      ]
-    },
-    {
-      "x": -5,
-      "y": -1,
-      "w": 5,
-      "h": 4,
-      "base": [
-        "Empty",
-        null,
-        null,
-        null,
-        null,
-        "Empty",
-        "Empty",
-        "Empty",
-        "Empty",
-        "Wood",
-        "Empty",
-        null,
-        null,
-        null,
-        null,
-        "Empty",
-        null,
-        null,
-        null,
-        null
-      ],
-      "overlay": [
-        "Ladder",
-        null,
-        null,
-        null,
-        null,
-        "LadderPlatform",
-        "Platform",
-        "Platform",
-        "Platform",
-        "None",
-        "Ladder",
-        null,
-        null,
-        null,
-        null,
-        "Ladder",
-        null,
-        null,
-        null,
-        null
-      ],
-      "doors": [
-        {
-          "x": -4,
-          "y": -2,
-          "dir": "Up"
-        },
-        {
-          "x": -2,
-          "y": -2,
-          "dir": "Up"
-        },
-        {
-          "x": -3,
-          "y": -2,
-          "dir": "Up"
-        }
-      ],
-      "object_templates": [
-        {
-          "x": -0.6351321,
-          "y": -0.58321154,
-          "object_type": "SmallStone"
-        }
       ]
     }
   ]

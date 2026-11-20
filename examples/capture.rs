@@ -232,7 +232,7 @@ fn capture_editor(args: &Args, renderer: &mut Renderer, target: TextureId) -> Re
             editor.select_variant(version.checked_sub(1));
             if let Some(index) = args.menu {
                 let in_variant = version > 0;
-                let count = match editor.current_variant() {
+                let count = match editor.current_layer() {
                     Some(variant) => variant.object_templates.len(),
                     None => editor.room.object_templates.len(),
                 };
