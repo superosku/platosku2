@@ -358,7 +358,8 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   is the current room (`GameMap::room_indices_at_i`). `paint_cells` draws a `CELL`-sized cell
   per tile from `assets/minimap_tiles.png`.
   Walls get an edge (grass on top) on each side facing open space. **Unexplored doors**
-  (`unexplored_doors`: a visited room on one side, an unvisited one on the other) get a red arrow
+  (`unexplored_doors`: a visited room on one side, an unvisited one on the other; a door with no
+  room behind it, as in a room played from the editor, gets none) get a red arrow
   on a separate marker layer (`paint_markers`) in the hidden tile just behind the door, pointing
   into the unvisited room (one tileset cell; `Tileset::paint_turned` mirrors or rotates it). The
   big map leaves a `BIG_MAP_MARGIN` so the arrows fit. The markers are static on the corner map

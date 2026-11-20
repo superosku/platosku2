@@ -96,11 +96,16 @@ pub struct UnexploredDoor {
 }
 
 /// Every door with a visited room on one side and an unvisited one on the
-/// other, in the map's door order.
+/// other, in the map's door order. A door with no room behind it (a room
+/// played from the editor) has nothing to explore.
 pub fn unexplored_doors(map: &GameMap, visited_rooms: &HashSet<usize>) -> Vec<UnexploredDoor> {
     let is_visited = |x, y| {
         map.get_room_at_i(x, y)
             .is_some_and(|(index, _)| visited_rooms.contains(&index))
+    };
+    let is_unvisited = |x, y| {
+        map.get_room_at_i(x, y)
+            .is_some_and(|(index, _)| !visited_rooms.contains(&index))
     };
     map.doors
         .iter()
@@ -112,7 +117,7 @@ pub fn unexplored_doors(map: &GameMap, visited_rooms: &HashSet<usize>) -> Vec<Un
             };
             let heading = headings.into_iter().find(|heading| {
                 let (dx, dy) = heading.offset();
-                !is_visited(door.x + dx, door.y + dy) && is_visited(door.x - dx, door.y - dy)
+                is_unvisited(door.x + dx, door.y + dy) && is_visited(door.x - dx, door.y - dy)
             })?;
             Some(UnexploredDoor {
                 x: door.x,
@@ -911,6 +916,17 @@ mod tests {
             .collect();
         doors.sort_by_key(|&(x, y, _)| (y, x));
         doors
+    }
+
+    #[test]
+    fn a_door_that_leads_nowhere_gets_no_marker() {
+        // A room played from the editor with its right door open: nothing
+        // is behind it, so there's nothing to explore (an arrow there would
+        // be outside the image and smear across the screen)
+        let room = Room::from_ascii(0, 0, &["#####", "#S..>", "#####"]);
+        let map = GameMap::from_single_room_with_open_doors(room, &[0]);
+        assert_eq!(map.doors.len(), 1);
+        assert_eq!(doors(&map, &[0]), vec![]);
     }
 
     #[test]
