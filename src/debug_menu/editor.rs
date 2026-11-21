@@ -290,9 +290,9 @@ impl Editor {
     }
 
     /// Playing the room (the selected variant, if any) as it is now (unsaved
-    /// edits included), from the test player's position, with a new random
-    /// seed (so the chances and the connected doors are rolled again every
-    /// time).
+    /// edits included), with a new random seed (so the chances, the connected
+    /// doors and the door the player starts at are rolled again every time).
+    /// The test player's position is where they start if no door is on.
     fn room_play(&self) -> RoomPlay {
         let bb = self.player().bb;
         RoomPlay::new(self.room.resolve(self.variant()), (bb.x, bb.y))
@@ -488,7 +488,7 @@ impl Editor {
 
             if ui
                 .button("Play")
-                .on_hover_text("Play this room as a game, from the test player's position")
+                .on_hover_text("Play this room as a game, from one of its open doors (random)")
                 .clicked()
             {
                 self.autosave(stage);

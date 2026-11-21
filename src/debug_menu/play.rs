@@ -4,25 +4,31 @@
 
 use crate::state::GameRng;
 use crate::state::game_state::{Game, MapSetup};
+use crate::state::map_like::common::RoomDoor;
 use crate::state::map_like::{DoorDir, MapLike, Room};
 use rand::{Rng, SeedableRng};
 
 /// Mixed into a played room's seed for picking which doors are on.
 const DOOR_SEED_SALT: u64 = 0x444f_4f52_5341_4c54;
+/// Mixed into a played room's seed for picking the door the player starts at.
+const START_SEED_SALT: u64 = 0x5354_4152_5444_4f52;
 
 /// A room played from the editor: a single-room game with all the game rules
-/// (enemies from the room's templates, damage, doors, particles), the player
-/// at the editor's test player position and the room's items, so the room
-/// plays as designed.
+/// (enemies from the room's templates, damage, doors, particles) and the
+/// room's items, so the room plays as designed.
 ///
 /// Every start (Play, R, Z after game over) gets a new random seed, so objects
 /// with a chance below 100 % are rolled again each time, and so are the doors:
 /// each door is on (as if connected, with its layer) or off at random. The
-/// seed is printed, and [`RoomPlay::with_seed`] plays a run again.
+/// player starts just inside one of the doors that are on, picked from the
+/// seed too, as if they had walked in; with no door on they start at the
+/// editor's test player position. The seed is printed, and
+/// [`RoomPlay::with_seed`] plays a run again.
 #[derive(Clone)]
 pub struct RoomPlay {
     pub room: Room,
-    /// Top-left of the player's bounding box, in tiles.
+    /// Top-left of the player's bounding box, in tiles, when no door is on
+    /// (the editor's test player position).
     pub player_pos: (f32, f32),
     pub seed: u64,
 }
@@ -74,7 +80,7 @@ impl RoomPlay {
     /// an open doorway, a map door that closes while there are enemies, and
     /// the door's layer.
     pub fn build_game(&self) -> Game {
-        let (x, y) = self.player_pos;
+        let (x, y) = self.start_pos();
         let open_doors: Vec<usize> = (self.doors_on().into_iter().enumerate())
             .filter_map(|(i, on)| on.then_some(i))
             .collect();
@@ -86,6 +92,22 @@ impl RoomPlay {
             ))
             .player_pos(x, y)
             .build()
+    }
+
+    /// Where the player starts: just inside one of the doors that are on (see
+    /// [`inside_door`]), picked from the seed, or the test player's position
+    /// when no door is on (or none has room to stand next to it).
+    pub fn start_pos(&self) -> (f32, f32) {
+        let doors = self.room.get_doors();
+        let spots: Vec<(f32, f32)> = (self.doors_on().into_iter().enumerate())
+            .filter(|&(_, on)| on)
+            .filter_map(|(i, _)| inside_door(&self.room, &doors[i]))
+            .collect();
+        if spots.is_empty() {
+            return self.player_pos;
+        }
+        let mut rng = GameRng::seed_from_u64(self.seed ^ START_SEED_SALT);
+        spots[rng.random_range(0..spots.len())]
     }
 
     /// The doors that are on, for the log: e.g. `Up (4, 0), Right (9, 3)`.
@@ -196,24 +218,29 @@ pub fn room_start_pos(room: &Room) -> (f32, f32) {
     if let Some((x, y)) = room.get_start_pos() {
         return (x as f32, y as f32);
     }
+    let first = room.get_doors().iter().min_by_key(|d| (d.x, d.y));
+    first
+        .and_then(|door| inside_door(room, door))
+        .unwrap_or_else(|| room.get_center())
+}
+
+/// Where the player stands as if they had just walked in through `door`: on
+/// the floor of the tile inside it, a little in from its left (falling there
+/// from the tile's bottom). `None` when the player doesn't fit there (played
+/// alone, a door can be a wall).
+fn inside_door(room: &Room, door: &RoomDoor) -> Option<(f32, f32)> {
     const PLAYER_W: f32 = 9.0 / 16.0;
     const PLAYER_H: f32 = 13.0 / 16.0;
     let (rx, ry) = room.get_pos();
-    let first = room.get_doors().iter().min_by_key(|d| (d.x, d.y));
-    let inside = first.map(|door| {
-        let (dx, dy) = match door.dir {
-            DoorDir::Left => (1, 0),
-            DoorDir::Right => (-1, 0),
-            DoorDir::Up => (0, 1),
-            DoorDir::Down => (0, -1),
-        };
-        let (tx, ty) = (rx + door.x as i32 + dx, ry + door.y as i32 + dy);
-        // Standing at the bottom of the tile, a little in from its left.
-        (tx as f32 + 0.2, ty as f32 + 1.0 - PLAYER_H - 0.0001)
-    });
-    inside
-        .filter(|&(x, y)| !room.overlaps_solid(x, y, PLAYER_W, PLAYER_H))
-        .unwrap_or_else(|| room.get_center())
+    let (dx, dy) = match door.dir {
+        DoorDir::Left => (1, 0),
+        DoorDir::Right => (-1, 0),
+        DoorDir::Up => (0, 1),
+        DoorDir::Down => (0, -1),
+    };
+    let (tx, ty) = (rx + door.x as i32 + dx, ry + door.y as i32 + dy);
+    let (x, y) = (tx as f32 + 0.2, ty as f32 + 1.0 - PLAYER_H - 0.0001);
+    (!room.overlaps_solid(x, y, PLAYER_W, PLAYER_H)).then_some((x, y))
 }
 
 #[cfg(test)]
@@ -411,6 +438,39 @@ mod tests {
         for query in ["r_025", "25", "240", "x"] {
             assert_eq!(find_room(&rooms, query), None, "{query}");
         }
+    }
+
+    #[test]
+    fn a_played_room_starts_the_player_at_one_of_the_open_doors() {
+        // A door on each side; the editor's test player is in the middle.
+        let room = Room::from_ascii(
+            0,
+            0,
+            &[
+                "#######", //
+                "#.....#", //
+                "<.....>", //
+                "#######", //
+            ],
+        );
+        let play = RoomPlay::with_seed(room, (3.0, 1.0), 0);
+        // How often the player started by the left and by the right door.
+        let mut by = [0, 0];
+        for seed in 0..100 {
+            let play = play.reseeded(seed);
+            let on = play.doors_on();
+            let x = play.build_game().player().bb.x;
+            match (on[0], on[1]) {
+                (false, false) => assert_eq!(x, 3.0, "no door open: where the editor had them"),
+                (true, false) => assert!(x > 1.0 && x < 2.0, "left door only: {x}"),
+                (false, true) => assert!(x > 5.0 && x < 6.0, "right door only: {x}"),
+                (true, true) => {
+                    assert!((x > 1.0 && x < 2.0) || (x > 5.0 && x < 6.0), "{x}");
+                    by[(x > 3.0) as usize] += 1;
+                }
+            }
+        }
+        assert!(by.iter().all(|&n| n > 5), "both doors get picked: {by:?}");
     }
 
     #[test]

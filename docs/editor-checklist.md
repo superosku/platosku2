@@ -36,6 +36,7 @@ refactors" in `CLAUDE.md`).
   painting and objects go into the layer, right-clicking the same door again (or selecting
   Base) goes back, another door switches to its layer; a door with a layer has a yellow dot;
   erasing all its tiles removes the dot; undo returns to the layer the edit was made in.
-- **Play:** starts at the test player, R restarts with the chances and the doors rolled again
+- **Play:** starts just inside one of the doors that are on (the test player's position when none
+  is), R restarts with the chances, the doors and the start door rolled again
   (`Doors on: ...` in the log); doors that are on are open doorways with their layer, and
   close while the room has enemies; Edit returns to the same room with unsaved edits intact.

@@ -404,10 +404,11 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
 - **Playing a room from the command line:** `cargo run -- r_016 [--variant N] [--seed N]`
   (`debug_menu/play.rs`: `parse_args`, `find_room` takes `r_016`, `16` or `r_016.json`) opens the
   editor on the room and plays it at once, the same as opening it and pressing Play: Edit, Play
-  and R work as usual and edits are autosaved to the room's file. The player (and the editor's
-  test player, so Play starts there too) stands where they would after walking in
-  (`room_start_pos`): at the start door, or just inside the first door (leftmost, then highest;
-  played alone the doors are walls), or in the center. `--seed` keeps that seed on every start
+  and R work as usual and edits are autosaved to the room's file. The editor's test player stands
+  where they would after walking in (`room_start_pos`): at the start door, or just inside the
+  first door (leftmost, then highest; played alone the doors are walls), or in the center. Play
+  itself starts the player just inside one of the doors that are on, picked from the seed
+  (`RoomPlay::start_pos`), and only uses the test player's position when no door is on. `--seed` keeps that seed on every start
   instead of rolling a new one. A wrong room name or variant prints the room list and exits
   before the window opens.
 - **Enemy states:** the Debug window's "Show enemy states" (in a game, and while playing a room)

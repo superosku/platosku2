@@ -38,7 +38,7 @@ This is my platformer game (prototype) written in rust.
  * Map
    * [x] Map editor
      * [x] Tool palette (tiles, enemies, doors) and a sortable level table (start/exit door, door sides and enemy type columns)
-     * [x] Play the edited room as a real game (Play; R restarts with the chances rolled again, Edit goes back to the editor)
+     * [x] Play the edited room as a real game (Play starts at a random open door; R restarts with the chances and doors rolled again, Edit goes back to the editor)
      * [x] Place items (crate, stones, coin) in the editor; there are no random items any more
      * [x] Every placed enemy and item has a spawn chance (right-click it in the editor: chance slider and Delete)
      * [x] Autosave the open room (when opening another room, New room, Play, switching to Game and quitting; only if it changed)

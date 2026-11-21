@@ -392,8 +392,8 @@ impl EventHandler for Stage {
 }
 
 /// Opens the editor on the room `start` names and plays it (`cargo run --
-/// r_016`). The editor's test player stands at the room's first door, so the
-/// Play button starts there too. Exits with the room list if there is no such
+/// r_016`). The editor's test player stands at the room's first door (Play starts
+/// at a random open door instead, if any). Exits with the room list if there is no such
 /// room.
 fn start_room(debug_menu: &mut DebugMenu, start: &StartRoom) -> PlayingRoom {
     let Some(index) = find_room(&debug_menu.all_rooms, &start.room) else {
