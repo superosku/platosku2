@@ -1,11 +1,15 @@
-//! The wall spitter: swells up (the tell) and spits a seed straight ahead
-//! on a steady beat; a carried item blocks seeds, and a crate breaks.
+//! The ceiling spitter: swells up (the tell) and spits a seed down on a
+//! steady beat, aimed at the player within a cone around straight down. The
+//! aim is fixed when the swell starts, so moving during it dodges the seed.
 
 use crate::common::*;
 use platosku2::sim::{Key, Sim};
-use platosku2::state::enemies::spitter::{SPIT_EVERY_TICKS, SWELL_TICKS};
+use platosku2::state::enemies::spitter::{
+    MAX_AIM_SLOPE, SEED_SPEED, SPIT_EVERY_TICKS, SWELL_TICKS,
+};
 use platosku2::state::game_state::Game;
-use platosku2::state::item::ItemType;
+use platosku2::state::item::{Item, ItemType};
+use platosku2::state::map_like::Room;
 
 const PX: f32 = 1.0 / 16.0;
 const PLAYER_W: f32 = 9.0 * PX;
@@ -13,71 +17,75 @@ const PLAYER_H: f32 = 13.0 * PX;
 const ROOM_W: f32 = 20.0;
 /// Standing on the floor at y 7.
 const ON_FLOOR_Y: f32 = 7.0 - PLAYER_H - 0.0001;
+/// The spitter's tile is 10 (right way round); it hangs centered in it.
+const SPITTER_CENTER_X: f32 = 10.5;
 
-/// A spitter on the right wall, just above the floor.
+/// A spitter hanging from the ceiling in the middle.
 const ROOM: &[&str] = &[
     "####################",
+    "#.........p........#",
     "#..................#",
     "#..................#",
     "#..................#",
     "#..................#",
     "#..................#",
-    "#.................p#",
     "####################",
 ];
 
-fn sim_at(dir: Key, x: f32, carry: Option<ItemType>) -> Sim {
-    let builder = Game::builder()
-        .single_room(room_facing(ROOM, dir))
-        .player_pos(mirror_x(x, PLAYER_W, ROOM_W, dir), ON_FLOOR_Y);
-    let builder = match carry {
-        Some(item) => builder.carried_item(item),
-        None => builder.empty_handed(),
-    };
-    Sim::from_builder(builder)
+/// A sim with the player standing on the floor `offset` tiles to the right
+/// of the spitter (mirrored for `Key::Left`).
+fn sim_at(dir: Key, offset: f32) -> Sim {
+    let x = SPITTER_CENTER_X + offset - PLAYER_W / 2.0;
+    Sim::from_builder(
+        Game::builder()
+            .single_room(room_facing(ROOM, dir))
+            .player_pos(mirror_x(x, PLAYER_W, ROOM_W, dir), ON_FLOOR_Y)
+            .empty_handed(),
+    )
 }
 
-fn seeds(game: &Game) -> usize {
+fn seeds(game: &Game) -> Vec<&Item> {
     game.items
         .iter()
         .filter(|i| i.item_type() == ItemType::Seed)
-        .count()
+        .collect()
+}
+
+/// The velocity of the first seed to appear, as (vx, vy), with vx turned
+/// the same way for both directions (positive: towards the player's side).
+fn first_seed_velocity(sim: &mut Sim, dir: Key) -> (f32, f32) {
+    sim.run_until(2 * SPIT_EVERY_TICKS, |g| !seeds(g).is_empty())
+        .expect("a seed should come");
+    let bb = *seeds(&sim.game)[0].bb();
+    let side = if dir == Key::Right { 1.0 } else { -1.0 };
+    (bb.vx * side, bb.vy)
 }
 
 /// A new seed appears every `SPIT_EVERY_TICKS`, each after `SWELL_TICKS`
-/// of swelling; seeds vanish at the far wall.
+/// of swelling; seeds vanish when they land.
 fn spitter_spits_on_a_steady_beat() {
-    // The player falls to the floor far left, where seeds stop at them.
-    // Seeds take about 3 s across the room, so a few fly at once.
-    let mut sim = Sim::from_builder(
-        Game::builder()
-            .single_room(room_facing(ROOM, Key::Right))
-            .player_pos(2.0, 1.0)
-            .empty_handed(),
-    );
+    // The player stays up out of the way (far to the side, on a ledge-free
+    // floor they would be hit): standing far right, seeds land on the floor.
+    let mut sim = sim_at(Key::Right, 8.0);
     let mut spits = Vec::new();
     let mut states = Vec::new();
     let mut most = 0;
     let mut tick = 0;
-    let mut seen = Vec::new();
     sim.run_observing(5 * SPIT_EVERY_TICKS, |g| {
         tick += 1;
         states.push(g.enemies[0].debug_state());
+        let mouth_y = g.enemies[0].bb().y + g.enemies[0].bb().h + 0.15;
         // A seed is new if it is right at the spitter's mouth.
-        let x = g.enemies[0].bb().x;
-        for item in &g.items {
-            if item.item_type() == ItemType::Seed
-                && (item.bb().x - (x - 0.15 - 2.0 * PX)).abs() < 0.01
-                && !seen.contains(&tick)
-            {
-                seen.push(tick);
-                spits.push(tick);
-            }
+        if seeds(g)
+            .iter()
+            .any(|s| (s.bb().center().y - mouth_y).abs() < 0.001)
+        {
+            spits.push(tick);
         }
-        most = most.max(seeds(g));
+        most = most.max(seeds(g).len());
     });
-    // They don't pile up: each vanishes at the end of the room.
-    assert!(most <= 3, "{most} seeds at once");
+    // They don't pile up: each lands before the next is spat.
+    assert!(most <= 2, "{most} seeds at once");
     assert!(spits.len() >= 3, "{spits:?}");
     for w in spits.windows(2) {
         assert_eq!(w[1] - w[0], SPIT_EVERY_TICKS, "{spits:?}");
@@ -92,83 +100,115 @@ fn spitter_spits_on_a_steady_beat() {
     }
 }
 
-/// A player standing in the seeds' way is hit, on the same tick both ways.
-fn a_seed_hits_a_standing_player() {
+/// It hangs from the ceiling, centered in its tile (the same either way
+/// round), whatever height its tile is at.
+fn it_hangs_from_the_ceiling() {
+    let mut centers = Vec::new();
+    for dir in [Key::Right, Key::Left] {
+        let mut sim = sim_at(dir, 6.0);
+        sim.run(5);
+        let bb = *sim.game.enemies[0].bb();
+        assert!((bb.y - 1.0).abs() < 0.001, "{dir:?}: at the ceiling");
+        centers.push(mirror_x(bb.center().x, 0.0, ROOM_W, dir));
+    }
+    assert!((centers[0] - centers[1]).abs() < 0.001, "{centers:?}");
+    assert!((centers[0] - SPITTER_CENTER_X).abs() < 0.001, "{centers:?}");
+
+    // In a lower tile of the same column it still goes up to the ceiling.
+    let low = Room::from_ascii(0, 0, &["#####", "#...#", "#...#", "#.p.#", "#####"]);
+    let mut sim = Sim::from_builder(Game::builder().single_room(low).player_pos(1.2, 2.0));
+    sim.run(5);
+    assert!((sim.game.enemies[0].bb().y - 1.0).abs() < 0.001);
+}
+
+/// A player right under it gets the seed straight down, and is hit by it,
+/// on the same tick both ways round.
+fn a_seed_goes_straight_down_on_a_player_below() {
     let mut hits = Vec::new();
     for dir in [Key::Right, Key::Left] {
-        let mut sim = sim_at(dir, 6.0, None);
+        let mut sim = sim_at(dir, 0.0);
+        let (vx, vy) = first_seed_velocity(&mut sim, dir);
+        assert!(vx.abs() < 0.0001, "{dir:?}: vx {vx}");
+        assert!((vy - SEED_SPEED).abs() < 0.0001, "{dir:?}: vy {vy}");
+
+        let mut sim = sim_at(dir, 0.0);
         let full = sim.player().health.current;
         let t = sim
             .run_until(3 * SPIT_EVERY_TICKS, |g| g.player.health.current < full)
             .unwrap_or_else(|| panic!("{dir:?}: the seed should hit"));
         assert_eq!(sim.player().health.current, full - 1, "{dir:?}");
-        let player = sim.player().bb;
         assert!(
-            !sim.game
-                .items
+            seeds(&sim.game)
                 .iter()
-                .any(|i| i.item_type() == ItemType::Seed && i.overlaps(&player)),
-            "{dir:?}: the seed is gone"
+                .all(|s| !s.overlaps(&sim.player().bb))
         );
         hits.push(t);
     }
     assert_eq!(hits[0], hits[1], "mirrored");
 }
 
-/// Jumping as the seed comes avoids it.
-fn jumping_over_a_seed_avoids_it() {
+/// A player a little to the side gets the seed angled towards them.
+fn a_seed_is_aimed_at_a_player_inside_the_cone() {
+    let mut velocities = Vec::new();
     for dir in [Key::Right, Key::Left] {
-        let mut sim = sim_at(dir, 6.0, None);
-        let full = sim.player().health.current;
-        sim.run_until(3 * SPIT_EVERY_TICKS, |g| {
-            g.items.iter().any(|i| {
-                i.item_type() == ItemType::Seed
-                    && (i.bb().center().x - g.player.bb.get_center().x).abs() < 1.5
-            })
-        })
-        .unwrap();
-        sim.press(Key::Jump).run(25).release(Key::Jump).run(40);
-        assert_eq!(sim.player().health.current, full, "{dir:?}: jumped it");
+        let mut sim = sim_at(dir, 1.0);
+        let (vx, vy) = first_seed_velocity(&mut sim, dir);
+        let slope = vx / vy;
+        assert!(slope > 0.1 && slope < MAX_AIM_SLOPE, "{dir:?}: {slope}");
+        velocities.push((vx, vy));
     }
+    assert_eq!(velocities[0], velocities[1], "mirrored");
 }
 
-/// Facing the spitter, a carried stone blocks the seed and stays; a
-/// carried crate blocks it and breaks open.
-fn a_carried_item_blocks_seeds() {
+/// A player far to the side gets the seed at the edge of the cone, not
+/// aimed at them, and it still flies at `SEED_SPEED`.
+fn the_aim_stops_at_the_edge_of_the_cone() {
+    let mut velocities = Vec::new();
     for dir in [Key::Right, Key::Left] {
-        for (carry, kept) in [(ItemType::SmallStone, true), (ItemType::Box, false)] {
-            let mut sim = sim_at(dir, 6.0, Some(carry));
-            sim.tap(dir).run(1);
-            let full = sim.player().health.current;
-            let coins = |g: &Game| {
-                g.items
-                    .iter()
-                    .filter(|i| i.item_type() == ItemType::Coin)
-                    .count()
-            };
-            if kept {
-                // Several seeds come and go; the stone stops them all.
-                sim.run(4 * SPIT_EVERY_TICKS);
-            } else {
-                sim.run_until(3 * SPIT_EVERY_TICKS, |g| coins(g) > 0)
-                    .unwrap_or_else(|| panic!("{dir:?}: the crate should break"));
-                assert!(coins(&sim.game) >= 3, "{dir:?}: the crate broke open");
-            }
-            assert_eq!(
-                sim.player().health.current,
-                full,
-                "{dir:?} {carry:?}: blocked"
-            );
-            assert_eq!(sim.player().item().is_some(), kept, "{dir:?} {carry:?}");
-        }
+        let mut sim = sim_at(dir, 6.0);
+        let (vx, vy) = first_seed_velocity(&mut sim, dir);
+        assert!(
+            (vx / vy - MAX_AIM_SLOPE).abs() < 0.001,
+            "{dir:?}: slope {}",
+            vx / vy
+        );
+        let speed = (vx * vx + vy * vy).sqrt();
+        assert!((speed - SEED_SPEED).abs() < 0.0001, "{dir:?}: {speed}");
+        velocities.push((vx, vy));
+    }
+    assert_eq!(velocities[0], velocities[1], "mirrored");
+}
+
+/// The aim is fixed when the swell starts: a player who walks off during
+/// the swell is missed by a seed that was aimed at where they stood.
+fn moving_during_the_swell_dodges_the_seed() {
+    for dir in [Key::Right, Key::Left] {
+        let mut sim = sim_at(dir, 0.0);
+        let full = sim.player().health.current;
+        sim.run_until(3 * SPIT_EVERY_TICKS, |g| {
+            g.enemies[0].debug_state() == "swelling"
+        })
+        .expect("it should start to swell");
+        // Walk away to the player's right (mirrored by `dir`).
+        sim.press(dir)
+            .run_until(2 * SPIT_EVERY_TICKS, |g| !seeds(g).is_empty())
+            .expect("a seed should come");
+        // Its aim is where the player was: straight down.
+        let bb = *seeds(&sim.game)[0].bb();
+        assert!(bb.vx.abs() < 0.0001, "{dir:?}: vx {}", bb.vx);
+        sim.run_until(SPIT_EVERY_TICKS, |g| seeds(g).is_empty())
+            .expect("the seed should land");
+        assert_eq!(sim.player().health.current, full, "{dir:?}: dodged");
     }
 }
 
 pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
         spitter_spits_on_a_steady_beat,
-        a_seed_hits_a_standing_player,
-        jumping_over_a_seed_avoids_it,
-        a_carried_item_blocks_seeds,
+        it_hangs_from_the_ceiling,
+        a_seed_goes_straight_down_on_a_player_below,
+        a_seed_is_aimed_at_a_player_inside_the_cone,
+        the_aim_stops_at_the_edge_of_the_cone,
+        moving_during_the_swell_dodges_the_seed,
     ]
 }

@@ -16,6 +16,8 @@ pub struct Sprite {
     pub h: f32,
     /// Mirrored horizontally.
     pub flip: bool,
+    /// Mirrored vertically (upside down).
+    pub flip_y: bool,
     /// 0 = invisible, 1 = opaque.
     pub alpha: f32,
     /// How white the sprite is drawn: 0 = normal, 1 = a white silhouette
@@ -33,6 +35,7 @@ impl Sprite {
             w,
             h,
             flip: false,
+            flip_y: false,
             alpha: 1.0,
             flash: 0.0,
         }
@@ -54,6 +57,10 @@ impl Sprite {
 
     pub fn flipped(self, flip: bool) -> Sprite {
         Sprite { flip, ..self }
+    }
+
+    pub fn flipped_y(self, flip_y: bool) -> Sprite {
+        Sprite { flip_y, ..self }
     }
 
     pub fn with_alpha(self, alpha: f32) -> Sprite {

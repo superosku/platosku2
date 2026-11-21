@@ -646,7 +646,7 @@ impl Renderer {
                     sprite.y * TILE_SIZE,
                     sprite.w * TILE_SIZE,
                     sprite.h * TILE_SIZE,
-                    uv.flipped_x(sprite.flip),
+                    uv.flipped_x(sprite.flip).flipped_y(sprite.flip_y),
                     // Above 1 is the flash (see the sprite shader).
                     {
                         let c = 1.0 + sprite.flash;
