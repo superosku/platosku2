@@ -70,8 +70,9 @@ Agreed order: 1) core loop, 2) combat feel, 3) enemy rework, 4) floor configs an
 
 ## Next steps
 
-**Step 3: enemy rework.** See `docs/handoff/enemy-rework.md`. The ceiling bat is the first
-reworked enemy; worm, bat, slime and burrower are still the old ones.
+**Step 3: enemy rework.** See `docs/handoff/enemy-rework.md`. Done on `main`: ceiling bat,
+slime, burrower. The worm and bat reworks and six new enemies are on branch `enemy-rework-wip`,
+waiting for play-testing (one commit per enemy).
 
 **Step 4: floor configs and level variety** (partly done; discuss the rest with the user first)
 - Done: spikes, items and chances placed in rooms, room variants, compact maps, door layers

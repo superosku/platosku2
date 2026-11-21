@@ -4,7 +4,7 @@
 
 use crate::state::GameRng;
 use crate::state::game_state::{Game, MapSetup};
-use crate::state::map_like::Room;
+use crate::state::map_like::{DoorDir, MapLike, Room};
 use rand::{Rng, SeedableRng};
 
 /// Mixed into a played room's seed for picking which doors are on.
@@ -113,6 +113,107 @@ fn random_seed() -> u64 {
     let seed: u64 = rand::rng().random();
     println!("Playing the room, seed: {}", seed);
     seed
+}
+
+/// A room to play straight away, from the command line:
+///
+///     cargo run -- r_016                # the room (also `16` or `r_016.json`)
+///     cargo run -- r_016 --variant 2    # its second variant
+///     cargo run -- r_016 --seed 123     # the same rolls on every start
+///
+/// The game opens the editor on the room and plays it from its first door;
+/// Edit, Play and R work as usual, and edits are saved to the room's file.
+#[derive(Debug, PartialEq)]
+pub struct StartRoom {
+    /// What was asked for (matched by [`find_room`]).
+    pub room: String,
+    /// The variant (1 is the first; `None`: the base room).
+    pub variant: Option<usize>,
+    /// A seed kept on every start (Play and R) instead of a new random one.
+    pub seed: Option<u64>,
+}
+
+pub const USAGE: &str = "usage: cargo run -- [ROOM [--variant N] [--seed N]]
+  ROOM: a room in rooms/, e.g. r_016, 16 or r_016.json";
+
+/// Parses the game's arguments (without the program name): `None` for a
+/// normal game.
+pub fn parse_args(args: &[String]) -> Result<Option<StartRoom>, String> {
+    let mut room = None;
+    let mut variant = None;
+    let mut seed = None;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let mut number = |what: &str| -> Result<u64, String> {
+            let value = args.next().ok_or(format!("{what} needs a number"))?;
+            value
+                .parse()
+                .map_err(|_| format!("{what}: '{value}' is not a number"))
+        };
+        match arg.as_str() {
+            "--variant" => {
+                let n = number("--variant")?;
+                if n == 0 {
+                    return Err("--variant: the first variant is 1".into());
+                }
+                variant = Some(n as usize);
+            }
+            "--seed" => seed = Some(number("--seed")?),
+            "-h" | "--help" => return Err(String::new()),
+            other if other.starts_with('-') => return Err(format!("unknown option '{other}'")),
+            other if room.is_none() => room = Some(other.to_string()),
+            other => return Err(format!("one room at a time ('{other}')")),
+        }
+    }
+    match room {
+        Some(room) => Ok(Some(StartRoom {
+            room,
+            variant,
+            seed,
+        })),
+        None if variant.is_some() || seed.is_some() => Err("which room?".into()),
+        None => Ok(None),
+    }
+}
+
+/// The index in `rooms` (file name, room) of the room `query` names: its file
+/// name with or without `.json` (`r_016`), or just its number (`16`, `016`).
+pub fn find_room(rooms: &[(String, Room)], query: &str) -> Option<usize> {
+    let query = query.trim_end_matches(".json");
+    let number = query.trim_start_matches("r_").parse::<u32>().ok();
+    rooms.iter().position(|(file, _)| {
+        let name = file.trim_end_matches(".json");
+        name == query
+            || number.is_some_and(|n| name.trim_start_matches("r_").parse::<u32>() == Ok(n))
+    })
+}
+
+/// Where the player starts in `room`, as if they had just walked in: at its
+/// start door if it has one, otherwise a tile inside its first door (the
+/// leftmost, then the highest; played alone, a door can be a wall), falling
+/// to the floor from there, otherwise in its center.
+pub fn room_start_pos(room: &Room) -> (f32, f32) {
+    if let Some((x, y)) = room.get_start_pos() {
+        return (x as f32, y as f32);
+    }
+    const PLAYER_W: f32 = 9.0 / 16.0;
+    const PLAYER_H: f32 = 13.0 / 16.0;
+    let (rx, ry) = room.get_pos();
+    let first = room.get_doors().iter().min_by_key(|d| (d.x, d.y));
+    let inside = first.map(|door| {
+        let (dx, dy) = match door.dir {
+            DoorDir::Left => (1, 0),
+            DoorDir::Right => (-1, 0),
+            DoorDir::Up => (0, 1),
+            DoorDir::Down => (0, -1),
+        };
+        let (tx, ty) = (rx + door.x as i32 + dx, ry + door.y as i32 + dy);
+        // Standing at the bottom of the tile, a little in from its left.
+        (tx as f32 + 0.2, ty as f32 + 1.0 - PLAYER_H - 0.0001)
+    });
+    inside
+        .filter(|&(x, y)| !room.overlaps_solid(x, y, PLAYER_W, PLAYER_H))
+        .unwrap_or_else(|| room.get_center())
 }
 
 #[cfg(test)]
@@ -261,5 +362,89 @@ mod tests {
         let seeds: Vec<u64> = (0..5).map(|_| play.rerolled().seed).collect();
         assert!(seeds.iter().all(|&s| s != play.seed), "{seeds:?}");
         assert!(seeds.windows(2).all(|w| w[0] != w[1]), "{seeds:?}");
+    }
+
+    fn args(s: &str) -> Vec<String> {
+        s.split_whitespace().map(String::from).collect()
+    }
+
+    #[test]
+    fn parses_the_room_and_its_options() {
+        assert_eq!(parse_args(&args("")), Ok(None), "a normal game");
+        assert_eq!(
+            parse_args(&args("r_024 --variant 2 --seed 7")),
+            Ok(Some(StartRoom {
+                room: "r_024".into(),
+                variant: Some(2),
+                seed: Some(7),
+            }))
+        );
+        assert_eq!(
+            parse_args(&args("--seed 7 24")).unwrap().unwrap().room,
+            "24",
+            "options before the room"
+        );
+        for bad in [
+            "r_024 --variant",
+            "r_024 --variant x",
+            "r_024 --variant 0",
+            "r_024 --speed 2",
+            "r_024 r_025",
+            "--seed 7",
+        ] {
+            assert!(parse_args(&args(bad)).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn finds_a_room_by_name_or_number() {
+        let room = || Room::new_boxed(0, 0, 5, 5);
+        let rooms = vec![
+            ("r_002.json".to_string(), room()),
+            ("r_024.json".to_string(), room()),
+            ("r_124.json".to_string(), room()),
+        ];
+        for query in ["r_024", "r_024.json", "24", "024"] {
+            assert_eq!(find_room(&rooms, query), Some(1), "{query}");
+        }
+        assert_eq!(find_room(&rooms, "124"), Some(2));
+        for query in ["r_025", "25", "240", "x"] {
+            assert_eq!(find_room(&rooms, query), None, "{query}");
+        }
+    }
+
+    #[test]
+    fn the_player_starts_at_the_first_door() {
+        // Doors on both sides; the left one first. The player stands on the
+        // floor next to it.
+        let room = Room::from_ascii(
+            0,
+            0,
+            &[
+                "#######", //
+                "#.....#", //
+                "<.....>", //
+                "#######", //
+            ],
+        );
+        // In from the left door (a wall while the room is played alone).
+        let (x, y) = room_start_pos(&room);
+        assert!(x > 1.0 && x < 1.5, "next to the left door: {x}");
+        assert!(y > 2.0 && y < 2.3, "standing on the floor: {y}");
+    }
+
+    #[test]
+    fn the_player_starts_at_the_start_door() {
+        let room = Room::from_ascii(
+            0,
+            0,
+            &[
+                "#######", //
+                "#....S#", //
+                "<.....#", //
+                "#######", //
+            ],
+        );
+        assert_eq!(room_start_pos(&room), (5.0, 1.0));
     }
 }

@@ -1,6 +1,7 @@
 use crate::physics::integrate_kinematic;
 use crate::sound_handler::Sound;
 use crate::state::draw::{DrawList, Sprite};
+use crate::state::enemies::Enemy;
 use crate::state::map_like::MapLike;
 use crate::state::particles::Effect;
 use crate::state::update_ctx::{GameRng, UpdateCtx};
@@ -27,6 +28,12 @@ impl ItemType {
         ItemType::Box,
         ItemType::GreenProjectile,
     ];
+
+    /// An enemy's shot: it hurts the player on touch (through the hurtbox),
+    /// disappears when it hits anything, and isn't knocked or thrown.
+    pub fn is_projectile(self) -> bool {
+        matches!(self, ItemType::GreenProjectile)
+    }
 
     /// The atlas sprite. Items are drawn over their box exactly, so the box
     /// must be as big as the sprite (or its pixels end up a different size).
@@ -134,12 +141,19 @@ pub struct Item {
     /// player: it can't hurt the player (or hit other items, if thrown)
     /// before that.
     clear_of_player: bool,
+    /// Stops dead on its next landing instead of bouncing and sliding (a
+    /// stone thrown by an enemy: it lands where it was aimed).
+    stops_on_landing: bool,
 }
 
 pub enum ItemInteractionResult {
     RemoveItem,
     IncreaseScore, // TODO: Add amount to increase by
-    SpawnItem { item: Item },
+    SpawnItem {
+        item: Item,
+    },
+    /// The item turns into this enemy (e.g. a curled-up enemy uncurling).
+    SpawnEnemy(Box<dyn Enemy>),
     PlayerGotHit,
     Effect(Effect),
 }
@@ -151,7 +165,9 @@ impl Item {
     }
 
     pub fn can_hit_enemy(&self) -> bool {
-        if let ItemType::GreenProjectile = self.item_type {
+        // Enemy shots, and stones an enemy threw (until they land), don't
+        // hit enemies: the thrower would hit itself.
+        if self.item_type.is_projectile() || self.stops_on_landing {
             return false;
         }
         self.bb.vx.abs() > 0.001 || self.bb.vy.abs() > 0.001
@@ -207,6 +223,7 @@ impl Item {
             knock_cooldown: 0,
             broken_towards: None,
             clear_of_player: true,
+            stops_on_landing: false,
         }
     }
 
@@ -217,7 +234,7 @@ impl Item {
     /// them, like a thrown one: the caller follows a knock with
     /// `update_clear_of`, which clears it again at once if it isn't touching.
     pub fn knock(&mut self, vx: f32, vy: f32) -> bool {
-        if self.knock_cooldown > 0 || self.item_type == ItemType::GreenProjectile {
+        if self.knock_cooldown > 0 || self.item_type.is_projectile() {
             return false;
         }
         self.bb.vx = vx;
@@ -241,6 +258,21 @@ impl Item {
     /// Hard enough to break a crate it hits: flying sideways, or falling fast.
     pub fn breaks_crates(&self) -> bool {
         self.is_flying() || (self.can_hit_enemy() && self.bb.vy >= CRATE_BREAK_MIN_FALL_VY)
+    }
+
+    /// The `index`th coin popping out of something (e.g. a crate)
+    /// at `(x, y)` with velocity `(vx, vy)`: collectable after
+    /// `SPAWNED_COIN_PICKUP_DELAY`, each further one a little later.
+    pub fn popped_coin(x: f32, y: f32, vx: f32, vy: f32, index: u32) -> Item {
+        let mut coin = Item::new_with_velocity(x, y, vx, vy, ItemType::Coin);
+        coin.pickup_delay = SPAWNED_COIN_PICKUP_DELAY + index * SPAWNED_COIN_PICKUP_STAGGER;
+        coin
+    }
+
+    /// The item stops dead when it next lands (see `stops_on_landing`).
+    pub fn stop_on_landing(mut self) -> Self {
+        self.stops_on_landing = true;
+        self
     }
 
     /// The player just threw or dropped this item: it can't hurt them until
@@ -400,9 +432,7 @@ impl Item {
 
         let res = integrate_kinematic(map, &self.bb, true);
 
-        if res.on_something()
-            && let ItemType::GreenProjectile = self.item_type
-        {
+        if res.on_something() && self.item_type.is_projectile() {
             return vec![ItemInteractionResult::RemoveItem];
         }
 
@@ -412,7 +442,11 @@ impl Item {
         if res.on_left || res.on_right {
             self.bb.vx = 0.0; // On right/left hits stop x movenment
         }
-        if res.on_top || res.on_bottom {
+        if res.on_bottom && self.stops_on_landing {
+            self.stops_on_landing = false;
+            self.bb.vx = 0.0;
+            self.bb.vy = 0.0;
+        } else if res.on_top || res.on_bottom {
             self.bb.vy = -old_vy * 0.4;
             if self.bb.vy.abs() < 0.04 {
                 // Bouncing stops if almost stopped
@@ -475,14 +509,13 @@ impl Item {
             // a small hop of varying height.
             let vy = ctx.rng.random_range(COIN_POP_VY.clone());
             let vx = forward * ctx.rng.random_range(COIN_POP_FORWARD_VX.clone());
-            let mut coin = Item::new_with_velocity(
+            let coin = Item::popped_coin(
                 self.bb.x + self.bb.w * 0.5,
                 self.bb.y + self.bb.h * 0.5,
                 vx,
                 vy,
-                ItemType::Coin,
+                i,
             );
-            coin.pickup_delay = SPAWNED_COIN_PICKUP_DELAY + i * SPAWNED_COIN_PICKUP_STAGGER;
             results.push(ItemInteractionResult::SpawnItem { item: coin })
         }
         ctx.sound.play(Sound::Clink);

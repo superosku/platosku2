@@ -81,22 +81,22 @@
     {
       "x": 0,
       "y": 1,
-      "dir": "Right"
+      "dir": "Left"
     },
     {
       "x": 0,
       "y": 3,
-      "dir": "Right"
+      "dir": "Left"
     },
     {
       "x": 5,
       "y": 1,
-      "dir": "Left"
+      "dir": "Right"
     },
     {
       "x": 5,
       "y": 3,
-      "dir": "Left"
+      "dir": "Right"
     }
   ],
   "object_templates": [],

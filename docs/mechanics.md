@@ -133,6 +133,43 @@ are what was measured when a feature was written; re-measure before relying on t
   still gets hit. A swing or stomp sends it home; a **thrown item** makes it swoop at the player
   at once (`Provoked`: after the hit's knockback, no tell, no range or sight check; long swoops
   are slowed to `SWOOP_MAX_VX`). Contact damage also while hanging.
+- **Slime** (`enemies/slime.rs`, ASCII `s`, `HEALTH` health: many hits): teaches timing. Sits
+  still (`FIRST_IDLE_TICKS` at first, so tests can place the player next to it), always turned to
+  look at the player. A player further than `ATTACK_RANGE_X` away it approaches casually: little
+  hops of `STEP_DISTANCE` with no tell, `STEP_IDLE_TICKS` apart. Within range it attacks: crouches
+  for `CROUCH_TICKS` (the tell: the squash frames lean back, the eyes on the way it will go), then
+  a quick low hop, always the same: `HOP_DISTANCE` (two tiles) forward at a steady `HOP_VX`,
+  `HOP_VY` up (about 5 px high), then sits for `IDLE_TICKS`. It doesn't hop where it would land in
+  spikes or more than `SAFE_DROP` tiles lower (`hop_lands_safely`; a wall in the way cuts the hop
+  short): it sits on instead. 1 contact damage; an attack hop that hurts the player **bounces
+  back** a little off them (`BOUNCE_SPEED` of the hop's speed, `Enemy::hit_player`). Sitting or stepping, **every swing
+  hits it** (once: `Game` lets a swing hit an enemy once, by `HitFeedback::hit_by_swing` and
+  `Player::swing_count`; its `IMMUNITY_TICKS` only hold off thrown items), and hits **don't hold
+  off its attack**: its wait is shortened by the ticks a hit freezes it (`HIT_FROZEN_TICKS`:
+  hitstop and knockback, when its update doesn't run). From the **crouch to the landing** of an
+  attack (crouching, hopping, bouncing back) `blocks_hit` shrugs off every hit (clink, no damage,
+  no knockback) and the hop goes on. No randomness. Test room: r_022.
+- **Burrower** (`enemies/burrower.rs`, ASCII `u`, `HEALTH` health): keep an eye on the ground. A fixed
+  cycle: digging underground (dirt flies, the tell; `FIRST_DIGGING_TICKS` at its own spot, then
+  `DIGGING_TICKS`), coming up quickly (`COMING_UP_TICKS`, its animation), spitting a
+  `GreenProjectile` at the player (aimed at where they stand), wiggling for `WIGGLE_TICKS`, going
+  back down its hole and staying hidden for a moment (`HIDDEN_TICKS`). Then it moves underground
+  to a random floor spot in its room (on stone, not wood, with `SURFACE_HEADROOM` free tiles
+  above it; one-way platforms don't count) `SURFACE_MIN_DX` to `SURFACE_MAX_DX` to the side of the
+  player and about on their level, **at least `MIN_MOVE` from where it went down**, so it never
+  comes up right under the player, never in the same hole twice, and can't be waited out far
+  away. With no such spot (a player against a wall has few) it takes one of the closest further
+  away (if there is none at all: somewhere random nearby). It can be hit only while out; a hit
+  sends it down. Not knocked back. Test room: r_023.
+- **A carried item blocks enemy shots** (the burrower's spit and other enemy projectiles,
+  `Player::held_item_box`, checked in `Game::update` before the item moves): a clink, the shot is
+  gone, and a carried crate breaks open (`Item::handle_being_swung`), its coins flying the way the
+  shot went.
+- Enemy interfaces used by these (in `enemies/common.rs`): `debug_state` (tests),
+  `blocks_hit` (blocked thrown items bounce back, `BLOCKED_ITEM_BOUNCE`), `hit_player` (its touch
+  just hurt the player), `take_item_form`, `carried_form`, `notice_items` / `take_item` /
+  `take_dropped_items`, `keeps_doors_closed`, and the results `ThrowItem`, `PickUpItem`, `SpawnEnemy`. Shared helpers:
+  `line_of_sight`, `ledge_ahead`, `safe_landing`, `hop_lands_safely`, `floor_continues`.
 - The other enemies and their ideas for the rework: `docs/handoff/enemy-rework.md`.
 
 ## Spikes (`state/spikes.rs`)
@@ -337,6 +374,15 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   The Debug window then shows only **Edit** (back to the same editor, room and
   `current_room_file` unchanged) and **Restart (R)**. R and Z after game over restart with a
   **new seed** (`RoomPlay::rerolled`), so every start rolls the objects' chances again.
+- **Playing a room from the command line:** `cargo run -- r_016 [--variant N] [--seed N]`
+  (`debug_menu/play.rs`: `parse_args`, `find_room` takes `r_016`, `16` or `r_016.json`) opens the
+  editor on the room and plays it at once, the same as opening it and pressing Play: Edit, Play
+  and R work as usual and edits are autosaved to the room's file. The player (and the editor's
+  test player, so Play starts there too) stands where they would after walking in
+  (`room_start_pos`): at the start door, or just inside the first door (leftmost, then highest;
+  played alone the doors are walls), or in the center. `--seed` keeps that seed on every start
+  instead of rolling a new one. A wrong room name or variant prints the room list and exits
+  before the window opens.
 
 ## Rendering details
 

@@ -2,8 +2,9 @@ use miniquad::*;
 
 use egui_miniquad as egui_mq;
 use platosku2::camera::Camera;
+use platosku2::debug_menu::play::{USAGE, find_room, parse_args, room_start_pos};
 use platosku2::debug_menu::{
-    DebugMenu, EditorSelection, GameStateDebugMenu, RoomPlay, TileSelection,
+    DebugMenu, EditorSelection, GameStateDebugMenu, RoomPlay, StartRoom, TileSelection,
 };
 use platosku2::render::{DrawableGameState, Renderer};
 use platosku2::sound_handler::SoundHandler;
@@ -30,6 +31,8 @@ struct Stage {
     /// Set while a room from the editor is being played (`state` is then that
     /// game).
     playing: Option<PlayingRoom>,
+    /// `--seed`: every start of a played room (Play, R) uses this seed.
+    fixed_seed: Option<u64>,
     renderer: Renderer,
     camera: Camera,
 
@@ -47,12 +50,22 @@ struct Stage {
 }
 
 impl Stage {
-    fn new(width: i32, height: i32) -> Stage {
+    /// A normal game, or with `playing` (`cargo run -- r_016`) that room
+    /// played from the editor.
+    fn new(
+        width: i32,
+        height: i32,
+        debug_menu: DebugMenu,
+        playing: Option<PlayingRoom>,
+        fixed_seed: Option<u64>,
+    ) -> Stage {
         println!("Stage new");
 
         let mut renderer = Renderer::new();
-        let state = Box::new(Game::new());
-        // let state = Box::new(Editor::new());
+        let state: Box<dyn FullGameState> = match &playing {
+            Some(PlayingRoom { play, .. }) => Box::new(play.build_game()),
+            None => Box::new(Game::new()),
+        };
 
         let egui_mq = egui_mq::EguiMq::new(&mut *renderer.ctx);
         egui_extras::install_image_loaders(egui_mq.egui_ctx());
@@ -61,7 +74,8 @@ impl Stage {
             egui_mq,
             sound_handler: SoundHandler::new(),
             state,
-            playing: None,
+            playing,
+            fixed_seed,
             renderer,
             last_time: date::now(),
             updates: 0,
@@ -71,7 +85,7 @@ impl Stage {
             time_spent_drawing: 0.0,
             time_spent_updating: 0.0,
             mouse_pressed: false,
-            debug_menu: DebugMenu::new(),
+            debug_menu,
             input: InputState::default(),
             camera: Camera::new(0.0, 0.0, 2.0, width as f32, height as f32),
         }
@@ -81,7 +95,10 @@ impl Stage {
     /// chances are rolled again).
     fn restart_room(&mut self) {
         if let Some(playing) = &mut self.playing {
-            playing.play = playing.play.rerolled();
+            playing.play = match self.fixed_seed {
+                Some(seed) => playing.play.reseeded(seed),
+                None => playing.play.rerolled(),
+            };
             self.state = Box::new(playing.play.build_game());
         }
     }
@@ -217,7 +234,10 @@ impl EventHandler for Stage {
                     });
             });
 
-        if let Some(play) = self.debug_menu.play_request.take() {
+        if let Some(mut play) = self.debug_menu.play_request.take() {
+            if let Some(seed) = self.fixed_seed {
+                play = play.reseeded(seed);
+            }
             let game = Box::new(play.build_game());
             let editor = std::mem::replace(&mut self.state, game);
             self.playing = Some(PlayingRoom { editor, play });
@@ -363,7 +383,73 @@ impl EventHandler for Stage {
     }
 }
 
+/// Opens the editor on the room `start` names and plays it (`cargo run --
+/// r_016`). The editor's test player stands at the room's first door, so the
+/// Play button starts there too. Exits with the room list if there is no such
+/// room.
+fn start_room(debug_menu: &mut DebugMenu, start: &StartRoom) -> PlayingRoom {
+    let Some(index) = find_room(&debug_menu.all_rooms, &start.room) else {
+        eprintln!("No room '{}' in rooms/. The rooms:", start.room);
+        let names: Vec<&str> = debug_menu
+            .all_rooms
+            .iter()
+            .map(|(file, _)| file.trim_end_matches(".json"))
+            .collect();
+        eprintln!("  {}", names.join(" "));
+        std::process::exit(2);
+    };
+    let (file_name, room) = debug_menu.all_rooms[index].clone();
+    let variant = start.variant.map(|n| n - 1);
+    if let Some(n) = start.variant
+        && n > room.variants.len()
+    {
+        eprintln!(
+            "{} has {} variant(s); no variant {n}",
+            file_name.trim_end_matches(".json"),
+            room.variants.len()
+        );
+        std::process::exit(2);
+    }
+
+    let mut editor = Editor::new();
+    editor.load_room(room);
+    editor.select_variant(variant);
+    let (x, y) = room_start_pos(&editor.room.resolve(variant));
+    editor.player_mut().bb.x = x;
+    editor.player_mut().bb.y = y;
+
+    debug_menu.current_room_file = file_name;
+    debug_menu.is_game = false;
+    debug_menu.editor_selection = EditorSelection::Tiles {
+        selection: TileSelection::Stone,
+    };
+    let room = editor.room.resolve(variant);
+    let play = match start.seed {
+        Some(seed) => RoomPlay::with_seed(room, (x, y), seed),
+        None => RoomPlay::new(room, (x, y)),
+    };
+    PlayingRoom {
+        editor: Box::new(editor),
+        play,
+    }
+}
+
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let start = match parse_args(&args) {
+        Ok(start) => start,
+        Err(err) => {
+            if !err.is_empty() {
+                eprintln!("{err}");
+            }
+            eprintln!("{USAGE}");
+            std::process::exit(2);
+        }
+    };
+    // Before the window opens, so a wrong room name only prints the list.
+    let mut debug_menu = DebugMenu::new();
+    let fixed_seed = start.as_ref().and_then(|s| s.seed);
+    let playing = start.map(|start| start_room(&mut debug_menu, &start));
     miniquad::start(
         conf::Conf {
             window_title: String::from("Miniquad Dual-Grid Tilemap"),
@@ -372,9 +458,11 @@ fn main() {
             window_height: 600,
             ..Default::default()
         },
-        || {
+        move || {
             let (w, h) = window::screen_size();
-            Box::new(Stage::new(w as i32, h as i32))
+            Box::new(Stage::new(
+                w as i32, h as i32, debug_menu, playing, fixed_seed,
+            ))
         },
     );
 }

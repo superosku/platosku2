@@ -21,7 +21,25 @@ on it.
 Agree on each enemy's design with the user before implementing (see "How to develop a feature"
 in `CLAUDE.md`). Changing an enemy changes gameplay, so describe the new behaviour first.
 
-## The enemies today
+## Status (2026-11-21)
+
+| Enemy | State | Test room |
+|---|---|---|
+| Ceiling bat | reworked earlier, on `main` | r_020 |
+| Slime | **done** (tuned with the user over several play-test rounds), on `main` | r_022 |
+| Burrower | **done** (tuned with the user), on `main` | r_023 |
+| Worm, bat (reworks); charger, shell beetle, rock thrower, mimic, wall spitter, nest (new) | first versions on branch `enemy-rework-wip`, one commit each with its test room; waiting for play-testing | r_021, r_024-r_030 |
+
+How each enemy behaves now: `docs/mechanics.md`, Enemies. The shared enemy hooks and helpers the
+work on the branch uses are already on `main` (the "Enemy groundwork" commit).
+
+**How we tune an enemy:** the user plays its test room with `cargo run -- r_022` (opens the
+editor on the room and plays it: R restarts, Edit / Play to change the room), says what feels
+off, and each round of changes is a small commit. Work on one enemy at a time; on the branch,
+keep each enemy's work in its own commit (fixups squashed in) so finished enemies can be merged
+to `main` one by one.
+
+## The enemies before the rework
 
 All in `src/state/enemies/`. Positions in tiles, speeds in tiles per tick (60 ticks a second).
 Enemies only update while the player is in their room. Spawns come from the rooms'

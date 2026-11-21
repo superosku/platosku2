@@ -86,15 +86,15 @@ fn a_digging_burrower_throws_dirt() {
 }
 
 fn a_dead_enemy_bursts_into_particles() {
-    // Bounce on a slime until it dies.
+    // Bounce on a slime in a shaft (it can't hop away) until it dies.
     let mut sim = sim_in(&[
-        "#######", //
-        "#..S..#", //
-        "#.....#", //
-        "#.....#", //
-        "#.....#", //
-        "#..s..#", //
-        "#######", //
+        "#####", //
+        "##S##", //
+        "##.##", //
+        "##.##", //
+        "##.##", //
+        "##s##", //
+        "#####", //
     ]);
     // Count the particles on the tick before it dies, then on the death tick.
     let mut before = 0;

@@ -343,20 +343,15 @@ fn spikes_kill_through_immunity() {
     assert_eq!(sim.player().health.current, 0);
 }
 
-/// A slime on a pillar between two wide spike pits: whichever way it jumps
-/// (seeds 0-3), it lands on spikes and dies. The player waits in the corner.
-fn a_slime_jumping_onto_spikes_dies() {
+/// A slime on a pillar between two wide spike pits doesn't hop into them,
+/// though the player waits on the other side.
+fn a_slime_does_not_hop_into_spikes() {
     let rows = room_rows(&["#.........s........#"], "##AAAAAAAA#AAAAAAA##");
-    for seed in 0..4 {
-        let mut sim = Sim::from_builder(builder(&rows, 1.1, ON_FLOOR_Y).seed(seed));
-        assert_eq!(sim.game.enemies.len(), 1);
-        sim.run(30);
-        assert_eq!(sim.game.enemies.len(), 1, "safe on its pillar");
-        sim.run_until(600, |g| g.enemies.is_empty())
-            .unwrap_or_else(|| panic!("seed {seed}: the slime should die on the spikes"));
-        assert!(sim.sounds().contains(&Sound::EnemyHit));
-        assert!(!dead(&sim), "the player is safe");
-    }
+    let mut sim = Sim::from_builder(builder(&rows, 1.1, ON_FLOOR_Y));
+    sim.run_observing(1200, |g| {
+        assert_eq!(g.enemies.len(), 1, "the slime stays on its pillar");
+    });
+    assert!(!sim.sounds().contains(&Sound::EnemyHit));
 }
 
 /// A bat in a narrow shaft with spikes at the bottom flies into them, whichever
@@ -439,7 +434,7 @@ pub fn tests() -> crate::TestList {
         climbing_down_a_ladder_into_spikes_is_safe,
         jumping_off_a_ladder_onto_spikes_kills,
         spikes_kill_through_immunity,
-        a_slime_jumping_onto_spikes_dies,
+        a_slime_does_not_hop_into_spikes,
         a_bat_flying_into_spikes_dies,
         a_worm_crawling_through_spikes_lives,
         a_worm_crawling_into_a_spike_pit_dies,
