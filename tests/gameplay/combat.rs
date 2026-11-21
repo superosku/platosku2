@@ -229,19 +229,18 @@ fn a_jump_pressed_during_the_hitstop_is_not_lost() {
 }
 
 fn a_killed_enemy_disappears_right_away() {
-    // Bounce on a slime in a shaft (it can't hop out from under the
-    // player) until it dies.
+    // Bounce on a test dummy until it dies.
     let mut sim = crate::common::sim_in(&[
-        "#####", //
-        "##S##", //
-        "##.##", //
-        "##.##", //
-        "##.##", //
-        "##s##", //
-        "#####", //
+        "#######", //
+        "#..S..#", //
+        "#.....#", //
+        "#.....#", //
+        "#.....#", //
+        "#..d..#", //
+        "#######", //
     ]);
     sim.run_until(600, |g| g.enemies.is_empty())
-        .expect("the slime should die");
+        .expect("the dummy should die");
     // On the tick it died: gone, and burst into particles.
     assert!(!sim.game.particles.list.is_empty(), "it bursts right away");
 }

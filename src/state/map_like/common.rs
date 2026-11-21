@@ -1,6 +1,6 @@
 use crate::state::common::BoundingBox;
 use crate::state::draw::Sprite;
-use crate::state::enemies::{Bat, Burrower, CeilingBat, Enemy, Slime, Worm};
+use crate::state::enemies::{Bat, Burrower, CeilingBat, Dummy, Enemy, Slime, Worm};
 use crate::state::item::{Item, ItemType};
 use crate::state::map_like::{Room, RoomVariant};
 use crate::state::update_ctx::GameRng;
@@ -163,6 +163,9 @@ pub enum ObjectTemplateType {
     SmallStone = 6,
     LargeStone = 7,
     Coin = 8,
+    /// The test dummy (`enemies::dummy`): only for automated tests (ASCII
+    /// `d`), not in the editor. A high number keeps the enemies' numbers free.
+    Dummy = 100,
 }
 
 impl ObjectTemplateType {
@@ -256,6 +259,8 @@ impl ObjectTemplate {
             ObjectTemplateType::SmallStone => "small_stone",
             ObjectTemplateType::LargeStone => "large_stone",
             ObjectTemplateType::Coin => "coin",
+            // No sprite: it draws itself as a box.
+            ObjectTemplateType::Dummy => "dummy",
         }
     }
 
@@ -274,6 +279,7 @@ impl ObjectTemplate {
             ObjectTemplateType::Worm => Box::new(Worm::new(x, y)),
             ObjectTemplateType::Burrower => Box::new(Burrower::new(x, y)),
             ObjectTemplateType::CeilingBat => Box::new(CeilingBat::new(x, y)),
+            ObjectTemplateType::Dummy => Box::new(Dummy::new(x, y)),
             ObjectTemplateType::Crate
             | ObjectTemplateType::SmallStone
             | ObjectTemplateType::LargeStone

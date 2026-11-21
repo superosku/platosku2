@@ -2,7 +2,7 @@
 //! broken room saved from the editor before it shows up as a weird bug in play.
 
 use platosku2::state::GameRng;
-use platosku2::state::map_like::{GameMap, MapLike, Room};
+use platosku2::state::map_like::{GameMap, MapLike, ObjectTemplateType, Room};
 use rand::SeedableRng;
 
 fn all_rooms() -> Vec<(String, Room)> {
@@ -38,6 +38,17 @@ fn all_versions() -> Vec<(String, Room)> {
 
 fn room_candidates() -> Vec<Room> {
     all_rooms().into_iter().map(|(_, room)| room).collect()
+}
+
+/// The test dummy is only for automated tests: no room places it.
+#[test]
+fn no_room_has_the_test_dummy() {
+    for (name, room) in all_versions() {
+        assert!(
+            !room.has_enemy(ObjectTemplateType::Dummy),
+            "{name} has the test dummy"
+        );
+    }
 }
 
 #[test]

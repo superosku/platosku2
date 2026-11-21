@@ -116,7 +116,9 @@ Four kinds of tests, all headless and run in CI by `cargo test --all-targets`:
 - **Test the edges:** the last tick something works and the first tick it doesn't, and the negative case (what must *not* happen).
 - **Symmetry:** anything that has a direction (walking, facing, throwing, dropping, ledges, pits) is tested both ways, and the test **asserts that both directions give the same result** (mirrored), not just that each passes on its own. Build the mirrored scene with `room_facing(rows, dir)` and mirror positions with `mirror_x`. A left/right difference is a bug unless it is deliberate and written down in `docs/known-issues.md`.
 - **Properties while tuning, numbers once settled:** while a value is still being tuned by play-testing, assert what the feel needs (lands *slightly* ahead: between 0 and 4 px; goes over a ledge at the edge but not 3 px back), not the measured number ± 0.1, so a tuning round doesn't rewrite tests. Pin exact measured numbers once the user is happy with the feel.
-- Use `Room::from_ascii` scenes that isolate the behaviour.
+- Use `Room::from_ascii` scenes that isolate the behaviour. A test that needs *an* enemy to hit,
+  stomp, kill or keep a door closed uses the **test dummy** (ASCII `d`, `enemies/dummy.rs`: stands
+  still, `HEALTH` hits, hurts on touch), not a real enemy, so enemy design changes don't break it.
 
 ## Tools
 

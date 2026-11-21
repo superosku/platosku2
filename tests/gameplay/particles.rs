@@ -86,15 +86,15 @@ fn a_digging_burrower_throws_dirt() {
 }
 
 fn a_dead_enemy_bursts_into_particles() {
-    // Bounce on a slime in a shaft (it can't hop away) until it dies.
+    // Bounce on a test dummy until it dies.
     let mut sim = sim_in(&[
-        "#####", //
-        "##S##", //
-        "##.##", //
-        "##.##", //
-        "##.##", //
-        "##s##", //
-        "#####", //
+        "#######", //
+        "#..S..#", //
+        "#.....#", //
+        "#.....#", //
+        "#.....#", //
+        "#..d..#", //
+        "#######", //
     ]);
     // Count the particles on the tick before it dies, then on the death tick.
     let mut before = 0;
@@ -105,10 +105,10 @@ fn a_dead_enemy_bursts_into_particles() {
             break;
         }
     }
-    assert!(sim.game.enemies.is_empty(), "the slime should die");
+    assert!(sim.game.enemies.is_empty(), "the dummy should die");
     assert!(
         particle_count(&sim) >= before + 7,
-        "the slime bursts on the tick it dies"
+        "the dummy bursts on the tick it dies"
     );
 }
 

@@ -53,16 +53,16 @@ fn stomping_a_slime_damages_it_and_bounces_the_player() {
     assert!(sounds.contains(&Sound::EnemyHit) && sounds.contains(&Sound::Clink));
 }
 
-/// (In a shaft, so the slime can't hop out from under the player.)
+/// (A test dummy: it stays put.)
 fn stomping_an_enemy_again_and_again_kills_it() {
     let mut sim = sim_in(&[
-        "#####", //
-        "##S##", //
-        "##.##", //
-        "##.##", //
-        "##.##", //
-        "##s##", //
-        "#####", //
+        "#######", //
+        "#..S..#", //
+        "#.....#", //
+        "#.....#", //
+        "#.....#", //
+        "#..d..#", //
+        "#######", //
     ]);
     // Keep bouncing on it; each stomp takes one health.
     let killed = sim.run_until(900, |g| g.enemies.is_empty());

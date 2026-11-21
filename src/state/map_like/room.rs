@@ -117,7 +117,7 @@ impl Room {
     /// | `A` | Spikes (in the lower half of an empty tile) |
     /// | `L` | Ladder + spikes |
     /// | `<` `>` `^` `v` | Door (left/right/up/down) on a stone tile, like the editor makes them |
-    /// | `b` `s` `w` `u` `c` | Empty tile with a bat / slime / worm / burrower / ceiling bat spawning centered in it sideways, at its top |
+    /// | `b` `s` `w` `u` `c` `d` | Empty tile with a bat / slime / worm / burrower / ceiling bat / test dummy spawning centered in it sideways, at its top |
     /// | `x` `o` `O` `$` | Empty tile with a crate / small stone / large stone / coin standing on its bottom, centered |
     pub fn from_ascii(x: i32, y: i32, rows: &[&str]) -> Room {
         let h = rows.len() as u32;
@@ -154,12 +154,13 @@ impl Room {
                         room.doors.push(RoomDoor::new(rx, ry, dir));
                         (BaseTile::Stone, OverlayTile::None)
                     }
-                    'b' | 's' | 'w' | 'u' | 'c' => {
+                    'b' | 's' | 'w' | 'u' | 'c' | 'd' => {
                         let object_type = match c {
                             'b' => ObjectTemplateType::Bat,
                             's' => ObjectTemplateType::Slime,
                             'w' => ObjectTemplateType::Worm,
                             'c' => ObjectTemplateType::CeilingBat,
+                            'd' => ObjectTemplateType::Dummy,
                             _ => ObjectTemplateType::Burrower,
                         };
                         // Centered in the tile sideways (so a mirrored room
