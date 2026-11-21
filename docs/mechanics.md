@@ -314,6 +314,11 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   an icon picks the tool; the Enemies row's Remove removes items too), the level table, then the
   open room's Save / Del / New room / Play. The editor's own test player only moves around the
   room (no enemies, items or damage); Play runs the room as a real game.
+- **Snap bottom / Snap top** (`snap_to_floor`, `snap_to_ceiling`): a placed enemy or item moves
+  straight down (up) from the click until its bottom (top) rests on the first floor (ceiling).
+  Every tile column the box covers counts, with `floor` so negative coordinates work. A floor is
+  a solid tile or a one-way platform; a ceiling is a solid tile only. Snap bottom wins when both
+  are on. Clicking inside a solid tile is not handled (the object is placed where the scan stops).
 - **Autosave** (`GameStateDebugMenu::autosave`): opening another room from the level table, New
   room, Play, switching to Game and closing the window (`Stage::quit_requested_event`, also while
   playing a room) save the open room to its file, shrunk like Save, but only if it changed
