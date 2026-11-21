@@ -29,7 +29,7 @@ This is my platformer game (prototype) written in rust.
  * [x] Coin counter on the HUD (pops when a coin is collected)
  * Enemies
    * [x] Bat
-   * [x] Slime
+   * [x] Slime (crouches, then hops towards the player)
    * [x] Worm
    * [x] Burrower (shoots green projectiles)
    * [x] Ceiling bat (hangs asleep, shivers, then swoops at a player below it)

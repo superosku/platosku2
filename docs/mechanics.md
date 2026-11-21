@@ -133,6 +133,22 @@ are what was measured when a feature was written; re-measure before relying on t
   still gets hit. A swing or stomp sends it home; a **thrown item** makes it swoop at the player
   at once (`Provoked`: after the hit's knockback, no tell, no range or sight check; long swoops
   are slowed to `SWOOP_MAX_VX`). Contact damage also while hanging.
+- **Slime** (`enemies/slime.rs`, ASCII `s`, `HEALTH` health: many hits): teaches timing. Sits
+  still (`FIRST_IDLE_TICKS` at first, so tests can place the player next to it), always turned to
+  look at the player. A player further than `ATTACK_RANGE_X` away it approaches casually: little
+  hops of `STEP_DISTANCE` with no tell, `STEP_IDLE_TICKS` apart. Within range it attacks: crouches
+  for `CROUCH_TICKS` (the tell: the squash frames lean back, the eyes on the way it will go), then
+  a quick low hop, always the same: `HOP_DISTANCE` (two tiles) forward at a steady `HOP_VX`,
+  `HOP_VY` up (about 5 px high), then sits for `IDLE_TICKS`. It doesn't hop where it would land in
+  spikes or more than `SAFE_DROP` tiles lower (`hop_lands_safely`; a wall in the way cuts the hop
+  short): it sits on instead. 1 contact damage; an attack hop that hurts the player **bounces
+  back** a little off them (`BOUNCE_SPEED` of the hop's speed, `Enemy::hit_player`). Sitting or stepping, **every swing
+  hits it** (once: `Game` lets a swing hit an enemy once, by `HitFeedback::hit_by_swing` and
+  `Player::swing_count`; its `IMMUNITY_TICKS` only hold off thrown items), and hits **don't hold
+  off its attack**: its wait is shortened by the ticks a hit freezes it (`HIT_FROZEN_TICKS`:
+  hitstop and knockback, when its update doesn't run). From the **crouch to the landing** of an
+  attack (crouching, hopping, bouncing back) `blocks_hit` shrugs off every hit (clink, no damage,
+  no knockback) and the hop goes on. No randomness. Test room: r_022.
 - **A carried item blocks enemy shots** (the burrower's spit and other enemy projectiles,
   `Player::held_item_box`, checked in `Game::update` before the item moves): a clink, the shot is
   gone, and a carried crate breaks open (`Item::handle_being_swung`), its coins flying the way the

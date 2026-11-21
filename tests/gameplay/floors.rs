@@ -138,12 +138,13 @@ fn up_in_the_air_above_the_exit_does_nothing() {
 }
 
 fn dying_ends_the_game_after_a_short_delay() {
-    // Walk into a row of slimes until they kill us.
+    // Walk into a row of slimes until they kill us (they hop after us).
     let mut sim = crate::common::sim_in(&[
-        "##########", //
-        "#........#", //
-        "#Sssssss.#", //
-        "##########", //
+        "###############", //
+        "#.............#", //
+        "#.............#", //
+        "#Sssssss......#", //
+        "###############", //
     ]);
     sim.press(Key::Right);
     sim.run_until(3000, |g| g.player.health.current < g.player.health.max)

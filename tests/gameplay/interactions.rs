@@ -3,6 +3,7 @@
 use crate::common::*;
 use platosku2::sim::{Key, Sim};
 use platosku2::sound_handler::Sound;
+use platosku2::state::enemies::slime;
 use platosku2::state::game_state::{COIN_STREAK_TICKS, Game, MapSetup};
 use platosku2::state::item::{ItemType, SPAWNED_COIN_PICKUP_DELAY};
 use platosku2::state::map_like::{ObjectTemplate, ObjectTemplateType, Room};
@@ -42,9 +43,9 @@ fn stomping_a_slime_damages_it_and_bounces_the_player() {
         "#..s..#", //
         "#######", //
     ]);
-    assert_eq!(slime_health(&sim), 2);
+    assert_eq!(slime_health(&sim), slime::HEALTH);
 
-    let stomped = sim.run_until(120, |g| g.enemies[0].get_health().current < 2);
+    let stomped = sim.run_until(120, |g| g.enemies[0].get_health().current < slime::HEALTH);
     assert!(stomped.is_some(), "the player never stomped the slime");
     assert!(sim.player().bb.vy < 0.0, "the player should bounce up");
     assert_eq!(sim.player().health.current, 4, "stomping must not hurt");
@@ -52,19 +53,20 @@ fn stomping_a_slime_damages_it_and_bounces_the_player() {
     assert!(sounds.contains(&Sound::EnemyHit) && sounds.contains(&Sound::Clink));
 }
 
-fn stomping_a_slime_twice_kills_it() {
+/// (In a shaft, so the slime can't hop out from under the player.)
+fn stomping_an_enemy_again_and_again_kills_it() {
     let mut sim = sim_in(&[
-        "#######", //
-        "#..S..#", //
-        "#.....#", //
-        "#.....#", //
-        "#.....#", //
-        "#..s..#", //
-        "#######", //
+        "#####", //
+        "##S##", //
+        "##.##", //
+        "##.##", //
+        "##.##", //
+        "##s##", //
+        "#####", //
     ]);
-    // Keep bouncing on the slime; it has 2 health and 30 immunity frames.
-    let killed = sim.run_until(600, |g| g.enemies.is_empty());
-    assert!(killed.is_some(), "the slime should die after two stomps");
+    // Keep bouncing on it; each stomp takes one health.
+    let killed = sim.run_until(900, |g| g.enemies.is_empty());
+    assert!(killed.is_some(), "it should die after a few stomps");
 }
 
 const BOX_ROOM: &[&str] = &[
@@ -608,7 +610,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
         touching_a_slime_hurts_and_gives_immunity_frames,
         stomping_a_slime_damages_it_and_bounces_the_player,
-        stomping_a_slime_twice_kills_it,
+        stomping_an_enemy_again_and_again_kills_it,
         the_player_starts_with_a_box_and_can_throw_it,
         dropping_and_picking_up_the_box,
         swinging_at_a_box_breaks_it_into_coins_that_can_be_collected,

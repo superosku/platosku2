@@ -27,6 +27,7 @@ mod interactions;
 mod item_hits;
 mod particles;
 mod player;
+mod slime;
 mod spikes;
 
 use libtest_mimic::{Arguments, Failed, Trial};
@@ -47,7 +48,7 @@ macro_rules! tests {
 type TestList = Vec<(&'static str, fn())>;
 
 fn all_tests() -> Vec<(String, fn())> {
-    let modules: [(&str, TestList); 10] = [
+    let modules: [(&str, TestList); 11] = [
         ("player", player::tests()),
         ("interactions", interactions::tests()),
         ("floors", floors::tests()),
@@ -58,6 +59,7 @@ fn all_tests() -> Vec<(String, fn())> {
         ("dropping", dropping::tests()),
         ("spikes", spikes::tests()),
         ("doors", doors::tests()),
+        ("slime", slime::tests()),
     ];
     modules
         .into_iter()

@@ -200,12 +200,20 @@ fn a_closed_door_blocks_the_way_back() {
     assert!((results[0] - results[1]).abs() < 1e-4, "{results:?}");
 }
 
-/// Room B with two slimes, the near one 2 tiles and the far one 6 tiles
-/// from the door.
-const ROOM_B_TWO_SLIMES: &[&str] = &[
+/// Room B with two worms (one hit each: the test is about the door), the
+/// near one 2 tiles and the far one 6 tiles from the door.
+const ROOM_B_TWO_WORMS: &[&str] = &[
     "##########", //
     "#........#", //
-    "<..s...s.#", //
+    "<..w...w.#", //
+    "##########", //
+];
+
+/// Room B with one worm.
+const ROOM_B_WORM: &[&str] = &[
+    "##########", //
+    "#........#", //
+    "<..w.....#", //
     "##########", //
 ];
 
@@ -247,11 +255,11 @@ fn kill_the_nearest_enemy(sim: &mut Sim, dir: Key) {
     panic!("{dir:?}: could not kill the enemy");
 }
 
-/// Not compared between directions: slimes jump in random directions, which
-/// aren't mirrored.
+/// Not compared between directions: the worms start out walking left
+/// either way, which isn't mirrored.
 fn killing_the_last_enemy_opens_the_door() {
     for dir in [Key::Right, Key::Left] {
-        let mut sim = side_rooms(ROOM_B_TWO_SLIMES, dir, |b| b);
+        let mut sim = side_rooms(ROOM_B_TWO_WORMS, dir, |b| b);
         walk_into_room_b(&mut sim, dir);
         sim.release_all();
         assert_eq!(sim.game.enemies.len(), 2);
@@ -275,7 +283,7 @@ fn killing_the_last_enemy_opens_the_door() {
 
 fn a_cleared_room_stays_open() {
     for dir in [Key::Right, Key::Left] {
-        let mut sim = side_rooms(ROOM_B_SLIME, dir, |b| b);
+        let mut sim = side_rooms(ROOM_B_WORM, dir, |b| b);
         walk_into_room_b(&mut sim, dir);
         sim.release_all();
         kill_the_nearest_enemy(&mut sim, dir);

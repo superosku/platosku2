@@ -102,7 +102,7 @@ Four kinds of tests, all headless and run in CI by `cargo test --all-targets`:
   sim.run_until(120, |g| g.player.is_on_ground());
   assert!(sim.sounds().contains(&Sound::Jump));
   ```
-  - One module per area: `player.rs` (movement), `interactions.rs` (enemies, items, doors, rooms), `floors.rs`, `combat.rs`, `particles.rs`, `enemies.rs`, `item_hits.rs`, `dropping.rs`, `spikes.rs`. Shared helpers are in `common.rs` (including `room_facing` / `mirror_x` for symmetry tests).
+  - One module per area: `player.rs` (movement), `interactions.rs` (enemies, items, doors, rooms), `floors.rs`, `combat.rs`, `particles.rs`, `item_hits.rs`, `dropping.rs`, `spikes.rs`, `doors.rs`, and one per enemy (`enemies.rs` is the ceiling bat; `slime.rs`). Shared helpers are in `common.rs` (including `room_facing` / `mirror_x` for symmetry tests).
   - **Custom harness** (`harness = false`, `tests/gameplay/main.rs`, using `libtest-mimic`). Tests are plain `fn`s with no `#[test]`; **register each new test in its module's `tests()` list** (an unlisted one is dead code and fails clippy). New modules go in `all_tests()` in `main.rs`.
   - Create sims with `Sim::from_builder(..)` (as `sim_in` does) and change the game **only through input**. Every sim is recorded and replayed after the test; if the replay ends elsewhere, the test fails.
   - `#[ignore]` doesn't apply here. For a known, not-yet-fixed gameplay bug, leave the test out of `tests()` with a `// known bug: ...` comment and `#[allow(dead_code)]`.
