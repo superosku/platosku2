@@ -18,21 +18,30 @@ pub enum ItemType {
     // Vase,
     // Arrow,
     GreenProjectile,
+    /// The wall spitter's shot: flies straight (no gravity) until it hits
+    /// something.
+    Seed,
 }
 
 impl ItemType {
-    pub const ALL: [ItemType; 5] = [
+    pub const ALL: [ItemType; 6] = [
         ItemType::Coin,
         ItemType::SmallStone,
         ItemType::LargeStone,
         ItemType::Box,
         ItemType::GreenProjectile,
+        ItemType::Seed,
     ];
 
     /// An enemy's shot: it hurts the player on touch (through the hurtbox),
     /// disappears when it hits anything, and isn't knocked or thrown.
     pub fn is_projectile(self) -> bool {
-        matches!(self, ItemType::GreenProjectile)
+        matches!(self, ItemType::GreenProjectile | ItemType::Seed)
+    }
+
+    /// Whether gravity pulls the item down.
+    pub fn falls(self) -> bool {
+        self != ItemType::Seed
     }
 
     /// The atlas sprite. Items are drawn over their box exactly, so the box
@@ -44,6 +53,7 @@ impl ItemType {
             ItemType::LargeStone => "large_stone",
             ItemType::Box => "box",
             ItemType::GreenProjectile => "green_projectile",
+            ItemType::Seed => "seed",
         }
     }
 
@@ -55,6 +65,7 @@ impl ItemType {
             ItemType::LargeStone => (8, 8),
             ItemType::Box => (8, 10),
             ItemType::GreenProjectile => (6, 6),
+            ItemType::Seed => (4, 4),
         };
         (width_px as f32 / 16.0, height_px as f32 / 16.0)
     }
@@ -63,7 +74,9 @@ impl ItemType {
     /// hit each other (see `Item::knock_other`).
     pub fn mass(self) -> f32 {
         match self {
-            ItemType::Coin | ItemType::SmallStone | ItemType::GreenProjectile => 1.0,
+            ItemType::Coin | ItemType::SmallStone | ItemType::GreenProjectile | ItemType::Seed => {
+                1.0
+            }
             ItemType::Box => 2.0,
             ItemType::LargeStone => 4.0,
         }
@@ -430,7 +443,7 @@ impl Item {
         self.pickup_delay = self.pickup_delay.saturating_sub(1);
         self.knock_cooldown = self.knock_cooldown.saturating_sub(1);
 
-        let res = integrate_kinematic(map, &self.bb, true);
+        let res = integrate_kinematic(map, &self.bb, self.item_type.falls());
 
         if res.on_something() && self.item_type.is_projectile() {
             return vec![ItemInteractionResult::RemoveItem];
@@ -471,7 +484,7 @@ impl Item {
                     ItemInteractionResult::IncreaseScore,
                 ]
             }
-            ItemType::GreenProjectile => {
+            ItemType::GreenProjectile | ItemType::Seed => {
                 vec![
                     ItemInteractionResult::RemoveItem,
                     ItemInteractionResult::PlayerGotHit,
@@ -596,7 +609,7 @@ mod tests {
     #[test]
     fn coins_and_projectiles_never_hurt_this_way() {
         // (The burrower's projectile hurts through `handle_player_touch`.)
-        for item_type in [ItemType::Coin, ItemType::GreenProjectile] {
+        for item_type in [ItemType::Coin, ItemType::GreenProjectile, ItemType::Seed] {
             assert!(
                 !item(item_type, 9.8, 10.0, 0.3, 0.0).hurts(&target()),
                 "{item_type:?}"

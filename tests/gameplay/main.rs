@@ -30,6 +30,7 @@ mod particles;
 mod player;
 mod slime;
 mod spikes;
+mod spitter;
 
 use libtest_mimic::{Arguments, Failed, Trial};
 use platosku2::sim;
@@ -62,6 +63,7 @@ fn all_tests() -> Vec<(String, fn())> {
         ("doors", doors::tests()),
         ("slime", slime::tests()),
         ("burrower", burrower::tests()),
+        ("spitter", spitter::tests()),
     ];
     modules
         .into_iter()

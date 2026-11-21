@@ -161,6 +161,13 @@ are what was measured when a feature was written; re-measure before relying on t
   away. With no such spot (a player against a wall has few) it takes one of the closest further
   away (if there is none at all: somewhere random nearby). It can be hit only while out; a hit
   sends it down. Not knocked back. Test room: r_023.
+- **Wall spitter** (`enemies/spitter.rs`, ASCII `p`, 2 health, a plant): timing, or an item as a
+  shield. On its first update it moves against the wall right (or else left) of its tile, centered
+  in the tile (a hair off the wall), facing away from it (with no wall: facing the player); it never
+  moves and isn't knocked back. Every `SPIT_EVERY_TICKS` it spits a `Seed`
+  (`ItemType::is_projectile`, no gravity: `ItemType::falls`) straight ahead at `SEED_SPEED`; the
+  last `SWELL_TICKS` before each it swells up (the tell). Seeds vanish on hitting anything and hurt
+  through the hurtbox like the burrower's spit. Test room: r_028.
 - **A carried item blocks enemy shots** (the burrower's spit and other enemy projectiles,
   `Player::held_item_box`, checked in `Game::update` before the item moves): a clink, the shot is
   gone, and a carried crate breaks open (`Item::handle_being_swung`), its coins flying the way the
