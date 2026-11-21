@@ -6,6 +6,7 @@ A 2D platformer prototype written in Rust (edition 2024). It is a hobby project,
 
 ```sh
 cargo run                                   # run the game (800x600 window); must run from repo root (assets are loaded by relative path)
+cargo run -- r_016 [--variant N] [--seed N] # play one room from the editor (Edit, Play, R); for tuning enemies and rooms
 cargo test --all-targets                    # tests
 cargo fmt --all -- --check                  # CI checks formatting
 cargo clippy --all-targets -- -D warnings   # CI fails on ANY clippy warning

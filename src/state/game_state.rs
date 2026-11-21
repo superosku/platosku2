@@ -6,6 +6,7 @@ use crate::minimap::{Minimap, MinimapInput};
 use crate::physics::integrate_kinematic;
 use crate::sound_handler::{Sound, SoundPlayer};
 use crate::state::BoundingBox;
+use crate::state::Dir;
 use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{
     EnemyHitResult, EnemyHitType, EnemyUpdateResult, HITSTOP_TICKS, KNOCKBACK_FRICTION,
@@ -348,6 +349,9 @@ pub const COIN_STREAK_TICKS: u32 = 30;
 /// down doors push at the player's own vertical speed, at least this fast.
 /// Items in a closed door are pushed into the player's room at this speed.
 const DOOR_PUSH_SPEED: f32 = 0.05;
+/// A thrown item hitting armor (`Enemy::blocks_hit`) bounces back off it
+/// with this much of its sideways speed.
+const BLOCKED_ITEM_BOUNCE: f32 = 0.4;
 
 /// Coins collected in quick succession. Each one plays the next note of a
 /// rising scale (see `SoundPlayer::play_note`).
@@ -707,13 +711,35 @@ impl GameState for Game {
                     }
                     PlayerUpdateResult::Effect(effect) => self.particles.emit(&effect),
                     PlayerUpdateResult::PickUpItem => {
-                        if let Some(item_match_index) = self
+                        let player_x = self.player.bb.get_center().x;
+                        let item_index = self
                             .items
                             .iter()
-                            .position(|item| item.overlaps(&self.player.bb))
-                        {
-                            let item_match = self.items.remove(item_match_index);
-                            self.player.set_item(item_match)
+                            .position(|item| item.overlaps(&self.player.bb));
+                        // An enemy that can be carried now.
+                        let enemy_pick = self.enemies.iter().enumerate().find_map(|(i, enemy)| {
+                            let touching =
+                                !enemy.should_remove() && enemy.bb().overlaps(&self.player.bb);
+                            touching
+                                .then(|| enemy.carried_form())
+                                .flatten()
+                                .map(|item| (i, item))
+                        });
+                        // With both under the player, the one closer to their center.
+                        let dist = |bb: &BoundingBox| (bb.center().x - player_x).abs();
+                        let take_enemy = match (item_index, &enemy_pick) {
+                            (Some(i), Some((e, _))) => {
+                                dist(self.enemies[*e].bb()) < dist(self.items[i].bb())
+                            }
+                            (None, Some(_)) => true,
+                            _ => false,
+                        };
+                        if take_enemy && let Some((index, item)) = enemy_pick {
+                            self.enemies.remove(index);
+                            self.player.set_item(item);
+                        } else if let Some(index) = item_index {
+                            let item = self.items.remove(index);
+                            self.player.set_item(item);
                         }
                     }
                 }
@@ -756,7 +782,34 @@ impl GameState for Game {
         }
 
         let mut new_items = Vec::new();
+        let mut new_enemies: Vec<Box<dyn Enemy>> = Vec::new();
         self.items.retain_mut(|item| {
+            // An enemy's shot hitting the carried item is blocked: the item
+            // is a shield. A crate breaks doing it.
+            if item.item_type().is_projectile()
+                && let Some(shield) = self.player.held_item_box()
+                && item.overlaps(&shield)
+            {
+                sound.play(Sound::Clink);
+                if self.player.item().map(|i| i.item_type()) == Some(ItemType::Box)
+                    && let Some(mut held) = self.player.take_item()
+                {
+                    held.set_xyv(shield.x, shield.y, 0.0, 0.0);
+                    let dir = if item.bb().vx < 0.0 {
+                        Dir::Left
+                    } else {
+                        Dir::Right
+                    };
+                    for result in held.handle_being_swung(dir, &mut ctx) {
+                        match result {
+                            ItemInteractionResult::SpawnItem { item } => new_items.push(item),
+                            ItemInteractionResult::Effect(effect) => self.particles.emit(&effect),
+                            _ => {}
+                        }
+                    }
+                }
+                return false;
+            }
             let mut keep_item = true;
             let mut player_damage = 0;
             let mut hit_by_item = false;
@@ -774,6 +827,9 @@ impl GameState for Game {
                         }
                         ItemInteractionResult::SpawnItem { item } => {
                             new_items.push(item);
+                        }
+                        ItemInteractionResult::SpawnEnemy(enemy) => {
+                            new_enemies.push(enemy);
                         }
                         ItemInteractionResult::Effect(effect) => self.particles.emit(&effect),
                         ItemInteractionResult::PlayerGotHit => {
@@ -815,7 +871,7 @@ impl GameState for Game {
 
             // Player collecting items (and getting hit by projectiles, which
             // need to reach the smaller hurtbox)
-            let touch_box = if item.item_type() == ItemType::GreenProjectile {
+            let touch_box = if item.item_type().is_projectile() {
                 self.player.hurtbox()
             } else {
                 self.player.bb
@@ -855,7 +911,18 @@ impl GameState for Game {
             // Item hitting enemies
             if item.can_hit_enemy() {
                 for enemy in &mut self.enemies {
-                    if !enemy.should_remove() && enemy.bb().overlaps(item.bb()) {
+                    if enemy.should_remove() || !enemy.bb().overlaps(item.bb()) {
+                        continue;
+                    }
+                    if enemy.blocks_hit(&EnemyHitType::Projectile, item.bb().center().x) {
+                        // Armor: the item bounces off it (once: then it moves away).
+                        let towards = enemy.bb().center().x - item.bb().center().x;
+                        if item.bb().vx * towards > 0.0 {
+                            let (vx, vy) = (item.bb().vx, item.bb().vy);
+                            item.set_v(-vx * BLOCKED_ITEM_BOUNCE, vy);
+                            sound.play(Sound::Clink);
+                        }
+                    } else {
                         match enemy.maybe_got_hit_with_sound(EnemyHitType::Projectile, &mut ctx) {
                             EnemyHitResult::GotHit => {
                                 let dir = if item.bb().vx < 0.0 { -1.0 } else { 1.0 };
@@ -882,7 +949,19 @@ impl GameState for Game {
             keep_item
         });
         self.items.extend(new_items);
+        self.enemies.extend(new_enemies);
 
+        // Enemies in the player's room (for `EnemyUpdateResult::SpawnEnemy`).
+        let mut room_enemies = self
+            .enemies
+            .iter()
+            .filter(|e| {
+                let c = e.bb().center();
+                self.cur_room_index.is_some()
+                    && self.map.get_room_at(c.x, c.y).map(|(i, _)| i) == self.cur_room_index
+            })
+            .count();
+        let mut spawned_enemies: Vec<Box<dyn Enemy>> = Vec::new();
         for enemy in &mut self.enemies {
             // Skip enemy if not in the current room
             let enemy_center = enemy.bb().center();
@@ -916,6 +995,7 @@ impl GameState for Game {
                 bb.vx *= KNOCKBACK_FRICTION;
                 vec![]
             } else {
+                enemy.notice_items(&self.items);
                 enemy.update(&self.map, &self.player.bb, &mut ctx)
             };
             for result in results {
@@ -930,6 +1010,21 @@ impl GameState for Game {
 
                         self.items.push(item);
                     }
+                    EnemyUpdateResult::ThrowItem { item } => self.items.push(item),
+                    EnemyUpdateResult::SpawnEnemy { enemy, max_in_room } => {
+                        if room_enemies < max_in_room {
+                            room_enemies += 1;
+                            spawned_enemies.push(enemy);
+                        }
+                    }
+                    EnemyUpdateResult::PickUpItem { types } => {
+                        let bb = *enemy.bb();
+                        if let Some(index) = self.items.iter().position(|item| {
+                            types.contains(&item.item_type()) && item.overlaps(&bb)
+                        }) {
+                            enemy.take_item(self.items.remove(index));
+                        }
+                    }
                     EnemyUpdateResult::Effect(effect) => self.particles.emit(&effect),
                 }
             }
@@ -942,9 +1037,16 @@ impl GameState for Game {
                 continue;
             }
 
+            let player_x = self.player.bb.get_center().x;
             if enemy.bb().overlaps(&self.player.bb) {
                 let mut should_hit_player = false;
-                if self.player.check_if_could_stomp(enemy.bb()) {
+                if self.player.check_if_could_stomp(enemy.bb())
+                    && enemy.blocks_hit(&EnemyHitType::Stomp, player_x)
+                {
+                    // An armored back: the player bounces off unhurt.
+                    self.player.apply_stomping(enemy.bb().y);
+                    sound.play(Sound::Clink);
+                } else if self.player.check_if_could_stomp(enemy.bb()) {
                     match enemy.maybe_got_hit_with_sound(EnemyHitType::Stomp, &mut ctx) {
                         EnemyHitResult::DidNotHit => {
                             should_hit_player = true;
@@ -966,16 +1068,29 @@ impl GameState for Game {
                 {
                     sound.play(Sound::PlayerHit);
                     self.player.got_hit(contact_damage);
+                    enemy.hit_player(&self.player.bb);
                 }
             }
 
             if let Some(swing_info) = self.player.get_swing_info()
-                // && enemy.can_be_hit()
                 && enemy.bb().overlaps_line(&swing_info.pivot, &swing_info.end)
+                && enemy.blocks_hit(&EnemyHitType::Swing, player_x)
+            {
+                // Clinks off armor: once per swing (the swing would overlap
+                // for several ticks).
+                if !self.player.swing_was_blocked {
+                    self.player.swing_was_blocked = true;
+                    sound.play(Sound::Clink);
+                }
+            } else if let Some(swing_info) = self.player.get_swing_info()
+                && enemy.bb().overlaps_line(&swing_info.pivot, &swing_info.end)
+                // Once per swing.
+                && enemy.feedback().hit_by_swing != Some(self.player.swing_count)
             {
                 match enemy.maybe_got_hit_with_sound(EnemyHitType::Swing, &mut ctx) {
                     EnemyHitResult::DidNotHit => {}
                     EnemyHitResult::GotHit => {
+                        enemy.feedback_mut().hit_by_swing = Some(self.player.swing_count);
                         // Knocked away from the player; the swing also hits
                         // behind, so it's not just the way the player faces.
                         let dx = enemy.bb().center().x - self.player.bb.get_center().x;
@@ -988,9 +1103,17 @@ impl GameState for Game {
                 }
             }
         }
-        // Dead enemies burst into particles right away.
+        self.enemies.extend(spawned_enemies);
+        // Dead enemies burst into particles right away; enemies that turned
+        // into items are replaced by them.
         let particles = &mut self.particles;
-        self.enemies.retain(|e| {
+        let items = &mut self.items;
+        self.enemies.retain_mut(|e| {
+            items.extend(e.take_dropped_items());
+            if let Some(item) = e.take_item_form() {
+                items.push(item);
+                return false;
+            }
             let keep = !e.should_remove();
             if !keep {
                 let center = e.bb().center();
@@ -1046,6 +1169,7 @@ impl GameState for Game {
             let mut list_of_bools: Vec<bool> = self
                 .enemies
                 .iter()
+                .filter(|enemy| enemy.keeps_doors_closed())
                 .map(|enemy| {
                     let center = enemy.bb().center();
                     let enemy_room = self.map.get_room_at(center.x, center.y);

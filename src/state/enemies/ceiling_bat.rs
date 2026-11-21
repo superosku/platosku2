@@ -3,8 +3,10 @@ use crate::state::animation_handler::{AnimationConfig, AnimationConfigResult, An
 use crate::state::common::{BoundingBox, Health, Pos};
 use crate::state::draw::{DrawList, Sprite};
 use crate::state::enemies::Enemy;
-use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback};
-use crate::state::map_like::{GameMap, MapLike};
+use crate::state::enemies::common::{
+    EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback, line_of_sight,
+};
+use crate::state::map_like::GameMap;
 use crate::state::particles::BAT_COLORS;
 use crate::state::update_ctx::UpdateCtx;
 
@@ -165,18 +167,6 @@ impl CeilingBat {
     fn start_returning(&mut self) {
         self.state = CeilingBatState::Returning { ticks: 0 };
     }
-}
-
-/// Whether no solid tile is in the way on the segment from `a` to `b`.
-fn line_of_sight(map: &GameMap, a: &Pos, b: &Pos) -> bool {
-    const STEP: f32 = 0.25;
-    let (dx, dy) = (b.x - a.x, b.y - a.y);
-    let steps = ((dx * dx + dy * dy).sqrt() / STEP).ceil().max(1.0) as i32;
-    (0..=steps).all(|i| {
-        let t = i as f32 / steps as f32;
-        let (x, y) = (a.x + dx * t, a.y + dy * t);
-        !map.is_solid_at_tile(x.floor() as i32, y.floor() as i32)
-    })
 }
 
 impl Enemy for CeilingBat {

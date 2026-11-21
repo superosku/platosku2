@@ -133,6 +133,15 @@ are what was measured when a feature was written; re-measure before relying on t
   still gets hit. A swing or stomp sends it home; a **thrown item** makes it swoop at the player
   at once (`Provoked`: after the hit's knockback, no tell, no range or sight check; long swoops
   are slowed to `SWOOP_MAX_VX`). Contact damage also while hanging.
+- **A carried item blocks enemy shots** (the burrower's spit and other enemy projectiles,
+  `Player::held_item_box`, checked in `Game::update` before the item moves): a clink, the shot is
+  gone, and a carried crate breaks open (`Item::handle_being_swung`), its coins flying the way the
+  shot went.
+- Enemy interfaces used by these (in `enemies/common.rs`): `debug_state` (tests),
+  `blocks_hit` (blocked thrown items bounce back, `BLOCKED_ITEM_BOUNCE`), `hit_player` (its touch
+  just hurt the player), `take_item_form`, `carried_form`, `notice_items` / `take_item` /
+  `take_dropped_items`, `keeps_doors_closed`, and the results `ThrowItem`, `PickUpItem`, `SpawnEnemy`. Shared helpers:
+  `line_of_sight`, `ledge_ahead`, `safe_landing`, `hop_lands_safely`, `floor_continues`.
 - The other enemies and their ideas for the rework: `docs/handoff/enemy-rework.md`.
 
 ## Spikes (`state/spikes.rs`)
@@ -337,6 +346,15 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   The Debug window then shows only **Edit** (back to the same editor, room and
   `current_room_file` unchanged) and **Restart (R)**. R and Z after game over restart with a
   **new seed** (`RoomPlay::rerolled`), so every start rolls the objects' chances again.
+- **Playing a room from the command line:** `cargo run -- r_016 [--variant N] [--seed N]`
+  (`debug_menu/play.rs`: `parse_args`, `find_room` takes `r_016`, `16` or `r_016.json`) opens the
+  editor on the room and plays it at once, the same as opening it and pressing Play: Edit, Play
+  and R work as usual and edits are autosaved to the room's file. The player (and the editor's
+  test player, so Play starts there too) stands where they would after walking in
+  (`room_start_pos`): at the start door, or just inside the first door (leftmost, then highest;
+  played alone the doors are walls), or in the center. `--seed` keeps that seed on every start
+  instead of rolling a new one. A wrong room name or variant prints the room list and exits
+  before the window opens.
 
 ## Rendering details
 

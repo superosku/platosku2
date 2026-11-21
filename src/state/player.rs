@@ -70,6 +70,11 @@ pub struct Player {
     /// Ticks since the player was last hurt (0 on that tick), `None` if never.
     /// `Game` advances it; the HUD and the screen shake use it.
     pub ticks_since_hurt: Option<u32>,
+    /// The current swing clinked off an enemy's armor (so it clinks once).
+    pub swing_was_blocked: bool,
+    /// Counts the swings: the current swing's number. A swing hits each
+    /// enemy at most once (`HitFeedback::hit_by_swing`).
+    pub swing_count: u32,
     on_ground: bool,
     safe_edge_frames: u32,
     state: PlayerState,
@@ -127,6 +132,8 @@ impl Player {
             health: Health { current: 4, max: 4 },
             immunity_frames: 0,
             hitstop_ticks: 0,
+            swing_was_blocked: false,
+            swing_count: 0,
             ticks_since_hurt: None,
             on_ground: false,
             safe_edge_frames: 0,
@@ -214,6 +221,26 @@ impl Player {
             .map(|i| x + step * i as f32)
             .find(|&x| !map.overlaps_solid(x, y, w, h))
             .map_or((x, y), |x| (x, y))
+    }
+
+    /// The box of the carried item where it is drawn, if any (it blocks
+    /// enemy shots, see `Game::update`).
+    pub fn held_item_box(&self) -> Option<BoundingBox> {
+        let item = self.item.as_ref()?;
+        let (x, y) = self.held_item_pos(item);
+        Some(BoundingBox {
+            x,
+            y,
+            w: item.bb().w,
+            h: item.bb().h,
+            vx: 0.0,
+            vy: 0.0,
+        })
+    }
+
+    /// Takes the carried item out of the player's hands.
+    pub fn take_item(&mut self) -> Option<Item> {
+        self.item.take()
     }
 
     /// Empties the player's hands (for setting up games).
@@ -475,6 +502,8 @@ impl Player {
             } else {
                 // Swing
                 ctx.sound.play(Sound::Swing);
+                self.swing_was_blocked = false;
+                self.swing_count += 1;
                 // The swing state stays for one more tick after frames_left hits 0.
                 self.state = PlayerState::Swinging {
                     total_frames: SWING_TICKS - 1,

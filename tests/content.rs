@@ -208,6 +208,8 @@ fn room_files_save_as_they_were_loaded() {
 }
 
 const SEEDS: u64 = 200;
+/// Seeds for `every_room_is_used_about_equally_often`.
+const USAGE_SEEDS: u64 = 1000;
 
 #[test]
 fn map_generation_works_for_many_seeds() {
@@ -309,36 +311,45 @@ fn room_signature(room: &Room) -> (u32, u32, usize) {
 #[test]
 fn every_room_is_used_about_equally_often() {
     let candidates = room_candidates();
-    let normal: Vec<(u32, u32, usize)> = candidates
+    // The signatures of each normal room's versions (a variant can change
+    // the room's size and doors).
+    let normal: Vec<Vec<(u32, u32, usize)>> = candidates
         .iter()
         .filter(|r| !r.disabled && r.get_start_pos().is_none() && r.get_exit_pos().is_none())
-        .map(room_signature)
+        .map(|r| {
+            (0..r.version_count())
+                .map(|v| room_signature(&r.resolve(v.checked_sub(1))))
+                .collect()
+        })
         .collect();
-    let mut used = vec![0usize; normal.len()];
-    for seed in 0..SEEDS {
+    let mut used = vec![0.0f32; normal.len()];
+    // More seeds than the other tests: with many rooms, each is used only
+    // ~50 times in 200 maps, too few to tell a bias from chance.
+    for seed in 0..USAGE_SEEDS {
         let mut rng = GameRng::seed_from_u64(seed);
         let room_count = 5 + (seed % 6) as usize;
         let map = GameMap::new_random(&candidates, &mut rng, room_count);
         // The first room is the start room and the last one the exit room.
         for room in &map.rooms[1..map.rooms.len() - 1] {
             let sig = room_signature(room);
-            // Rooms with the same signature share their count.
-            for (i, s) in normal.iter().enumerate() {
-                if *s == sig {
-                    used[i] += 1;
-                }
+            // Rooms with a version of the same signature share the count.
+            let owners: Vec<usize> = (0..normal.len())
+                .filter(|&i| normal[i].contains(&sig))
+                .collect();
+            for &i in &owners {
+                used[i] += 1.0 / owners.len() as f32;
             }
         }
     }
-    let total = used.iter().sum::<usize>() as f32;
-    for (i, sig) in normal.iter().enumerate() {
-        let same = normal.iter().filter(|s| *s == sig).count() as f32;
-        let fair = total * same / normal.len() as f32;
-        let share = used[i] as f32 / fair;
-        // Measured: 0.95-1.05 (the generator before compact maps: 0.78-1.58).
+    let total = used.iter().sum::<f32>();
+    let fair = total / normal.len() as f32;
+    for (i, sigs) in normal.iter().enumerate() {
+        let share = used[i] / fair;
+        // Measured: 0.91-1.05 with 12 rooms over 1000 maps (the generator
+        // before compact maps: 0.78-1.58).
         assert!(
             (0.85..=1.15).contains(&share),
-            "room {sig:?} is used {share:.2}x its fair share ({used:?})"
+            "room {sigs:?} is used {share:.2}x its fair share ({used:?})"
         );
     }
 }
