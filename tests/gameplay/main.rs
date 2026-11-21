@@ -49,7 +49,7 @@ macro_rules! tests {
 type TestList = Vec<(&'static str, fn())>;
 
 fn all_tests() -> Vec<(String, fn())> {
-    let modules: [(&str, TestList); 12] = [
+    let modules: Vec<(&str, TestList)> = vec![
         ("player", player::tests()),
         ("interactions", interactions::tests()),
         ("floors", floors::tests()),

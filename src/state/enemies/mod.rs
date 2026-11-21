@@ -3,6 +3,7 @@ pub mod burrower;
 pub mod ceiling_bat;
 pub mod common;
 pub mod dummy;
+pub mod registry;
 pub mod slime;
 pub mod worm;
 

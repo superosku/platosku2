@@ -51,11 +51,7 @@ def process_tile_background(name: str, index: int):
 
 
 if __name__ == "__main__":
-    process_atlas("bat")
-    process_atlas("burrower")
-    process_atlas("ceiling_bat")
-    process_atlas("slime")
-    process_atlas("worm")
+    # Enemy icons are cut from the atlas by the game (src/debug_menu/icons.rs).
     process_atlas("crate", "box")
     process_atlas("small_stone")
     process_atlas("large_stone")

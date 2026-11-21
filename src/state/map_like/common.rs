@@ -1,6 +1,7 @@
 use crate::state::common::BoundingBox;
 use crate::state::draw::Sprite;
-use crate::state::enemies::{Bat, Burrower, CeilingBat, Dummy, Enemy, Slime, Worm};
+use crate::state::enemies::Enemy;
+use crate::state::enemies::registry::{EnemyKind, enemy_kind};
 use crate::state::item::{Item, ItemType};
 use crate::state::map_like::{Room, RoomVariant};
 use crate::state::update_ctx::GameRng;
@@ -152,6 +153,8 @@ impl RoomDoor {
 
 /// What a room's object template spawns: an enemy or an item. New
 /// variants go at the end (room files store the names, but keep the order).
+/// An enemy also needs its row in `enemies::registry::ENEMIES`; an item, its
+/// arm in [`ObjectTemplateType::item_type`].
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ObjectTemplateType {
     Bat = 0,
@@ -244,23 +247,7 @@ impl ObjectTemplate {
         let bb = self.get_bb();
         match self.object_type.item_type() {
             Some(item_type) => Sprite::new(item_type.sprite_name(), 0, bb.x, bb.y, bb.w, bb.h),
-            None => Sprite::around(self.get_texture_index(), 0, &bb),
-        }
-    }
-
-    pub fn get_texture_index(&self) -> &'static str {
-        match self.object_type {
-            ObjectTemplateType::Bat => "bat",
-            ObjectTemplateType::Slime => "slime",
-            ObjectTemplateType::Worm => "worm",
-            ObjectTemplateType::Burrower => "burrower",
-            ObjectTemplateType::CeilingBat => "ceiling_bat",
-            ObjectTemplateType::Crate => "box",
-            ObjectTemplateType::SmallStone => "small_stone",
-            ObjectTemplateType::LargeStone => "large_stone",
-            ObjectTemplateType::Coin => "coin",
-            // No sprite: it draws itself as a box.
-            ObjectTemplateType::Dummy => "dummy",
+            None => Sprite::around(self.enemy_kind().sprite, 0, &bb),
         }
     }
 
@@ -273,23 +260,23 @@ impl ObjectTemplate {
 
     pub fn spawn(&self, rng: &mut GameRng) -> Spawn {
         let (x, y) = (self.x, self.y);
-        let enemy: Box<dyn Enemy> = match self.object_type {
-            ObjectTemplateType::Bat => Box::new(Bat::new(x, y, rng)),
-            ObjectTemplateType::Slime => Box::new(Slime::new(x, y)),
-            ObjectTemplateType::Worm => Box::new(Worm::new(x, y)),
-            ObjectTemplateType::Burrower => Box::new(Burrower::new(x, y)),
-            ObjectTemplateType::CeilingBat => Box::new(CeilingBat::new(x, y)),
-            ObjectTemplateType::Dummy => Box::new(Dummy::new(x, y)),
-            ObjectTemplateType::Crate
-            | ObjectTemplateType::SmallStone
-            | ObjectTemplateType::LargeStone
-            | ObjectTemplateType::Coin => {
-                let item_type = self.object_type.item_type().expect("an item template");
+        match self.object_type.item_type() {
+            Some(item_type) => {
                 let (w, h) = item_type.size();
-                return Spawn::Item(Item::new(x + w / 2.0, y + h / 2.0, item_type));
+                Spawn::Item(Item::new(x + w / 2.0, y + h / 2.0, item_type))
             }
-        };
-        Spawn::Enemy(enemy)
+            None => Spawn::Enemy((self.enemy_kind().spawn)(x, y, rng)),
+        }
+    }
+
+    /// The enemy this template spawns (it isn't an item).
+    fn enemy_kind(&self) -> &'static EnemyKind {
+        enemy_kind(self.object_type).unwrap_or_else(|| {
+            panic!(
+                "{:?} is neither an item nor in enemies::registry::ENEMIES",
+                self.object_type
+            )
+        })
     }
 }
 

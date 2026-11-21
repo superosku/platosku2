@@ -1,6 +1,7 @@
 pub mod common;
 pub mod editor;
 pub mod game;
+pub mod icons;
 pub mod play;
 
 pub use common::{DebugMenu, EditorSelection, GameStateDebugMenu, TileSelection};

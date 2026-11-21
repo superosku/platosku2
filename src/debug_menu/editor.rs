@@ -3,8 +3,10 @@ use super::common::{
     DebugMenu, DoorSelection, EditorSelection, GameStateDebugMenu, LevelColumn, ObjectSelection,
     TileSelection, door_sides,
 };
+use super::icons::atlas_icon;
 use crate::physics::EPS;
 use crate::state::common::BoundingBox;
+use crate::state::enemies::registry::editor_enemies;
 use crate::state::game_state::{Editor, GameState, Layer, ObjectMenu};
 use crate::state::map_like::{
     DoorDir, MapLike, ObjectTemplate, ObjectTemplateType, Room, RoomVariant,
@@ -645,30 +647,12 @@ fn tile_icons() -> [(TileSelection, Icon); 10] {
     ]
 }
 
-/// Every enemy type with its icon: the Enemies tool and the level table's columns.
-fn enemy_icons() -> [(ObjectTemplateType, Icon); 5] {
-    [
-        (
-            ObjectTemplateType::Bat,
-            egui::include_image!("../../assets/ui_sprites/bat.png"),
-        ),
-        (
-            ObjectTemplateType::Slime,
-            egui::include_image!("../../assets/ui_sprites/slime.png"),
-        ),
-        (
-            ObjectTemplateType::Worm,
-            egui::include_image!("../../assets/ui_sprites/worm.png"),
-        ),
-        (
-            ObjectTemplateType::Burrower,
-            egui::include_image!("../../assets/ui_sprites/burrower.png"),
-        ),
-        (
-            ObjectTemplateType::CeilingBat,
-            egui::include_image!("../../assets/ui_sprites/ceiling_bat.png"),
-        ),
-    ]
+/// Every editor enemy with its icon (cut from the atlas): the Enemies tool and
+/// the level table's columns. The list is `enemies::registry::ENEMIES`.
+fn enemy_icons() -> Vec<(ObjectTemplateType, Icon)> {
+    editor_enemies()
+        .map(|kind| (kind.object_type, atlas_icon(kind.sprite)))
+        .collect()
 }
 
 /// Every item type with its icon: the Items tool.
