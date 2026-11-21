@@ -151,7 +151,7 @@
     {
       "x": 1,
       "y": 0,
-      "dir": "Down",
+      "dir": "Up",
       "layer": {
         "x": 0,
         "y": 2,
@@ -172,7 +172,7 @@
     {
       "x": 8,
       "y": 2,
-      "dir": "Down",
+      "dir": "Up",
       "layer": {
         "x": 7,
         "y": 4,
@@ -189,7 +189,7 @@
     {
       "x": 9,
       "y": 3,
-      "dir": "Left",
+      "dir": "Right",
       "layer": {
         "x": 7,
         "y": 4,
@@ -206,7 +206,7 @@
     {
       "x": 0,
       "y": 3,
-      "dir": "Right",
+      "dir": "Left",
       "layer": {
         "x": 0,
         "y": 4,
@@ -223,7 +223,7 @@
     {
       "x": 0,
       "y": 5,
-      "dir": "Right",
+      "dir": "Left",
       "layer": {
         "x": 0,
         "y": 4,
@@ -244,12 +244,12 @@
     {
       "x": 2,
       "y": 6,
-      "dir": "Up"
+      "dir": "Down"
     },
     {
       "x": 7,
       "y": 6,
-      "dir": "Up"
+      "dir": "Down"
     }
   ],
   "object_templates": [
