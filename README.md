@@ -31,7 +31,7 @@ This is my platformer game (prototype) written in rust.
    * [x] Bat
    * [x] Slime (crouches, then hops towards the player)
    * [x] Worm
-   * [x] Burrower (shoots green projectiles)
+   * [x] Burrower (comes up near the player, shoots green projectiles)
    * [x] Ceiling bat (hangs asleep, shivers, then swoops at a player below it)
  * Map
    * [x] Map editor

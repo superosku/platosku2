@@ -149,6 +149,18 @@ are what was measured when a feature was written; re-measure before relying on t
   hitstop and knockback, when its update doesn't run). From the **crouch to the landing** of an
   attack (crouching, hopping, bouncing back) `blocks_hit` shrugs off every hit (clink, no damage,
   no knockback) and the hop goes on. No randomness. Test room: r_022.
+- **Burrower** (`enemies/burrower.rs`, ASCII `u`, `HEALTH` health): keep an eye on the ground. A fixed
+  cycle: digging underground (dirt flies, the tell; `FIRST_DIGGING_TICKS` at its own spot, then
+  `DIGGING_TICKS`), coming up quickly (`COMING_UP_TICKS`, its animation), spitting a
+  `GreenProjectile` at the player (aimed at where they stand), wiggling for `WIGGLE_TICKS`, going
+  back down its hole and staying hidden for a moment (`HIDDEN_TICKS`). Then it moves underground
+  to a random floor spot in its room (on stone, not wood, with `SURFACE_HEADROOM` free tiles
+  above it; one-way platforms don't count) `SURFACE_MIN_DX` to `SURFACE_MAX_DX` to the side of the
+  player and about on their level, **at least `MIN_MOVE` from where it went down**, so it never
+  comes up right under the player, never in the same hole twice, and can't be waited out far
+  away. With no such spot (a player against a wall has few) it takes one of the closest further
+  away (if there is none at all: somewhere random nearby). It can be hit only while out; a hit
+  sends it down. Not knocked back. Test room: r_023.
 - **A carried item blocks enemy shots** (the burrower's spit and other enemy projectiles,
   `Player::held_item_box`, checked in `Game::update` before the item moves): a clink, the shot is
   gone, and a carried crate breaks open (`Item::handle_being_swung`), its coins flying the way the

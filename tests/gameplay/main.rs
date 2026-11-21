@@ -17,6 +17,7 @@
 //! To add a test: write `fn my_test()` in a module and add it to that module's
 //! `tests()` list. An unlisted test function is unused and fails clippy.
 
+mod burrower;
 mod combat;
 mod common;
 mod doors;
@@ -48,7 +49,7 @@ macro_rules! tests {
 type TestList = Vec<(&'static str, fn())>;
 
 fn all_tests() -> Vec<(String, fn())> {
-    let modules: [(&str, TestList); 11] = [
+    let modules: [(&str, TestList); 12] = [
         ("player", player::tests()),
         ("interactions", interactions::tests()),
         ("floors", floors::tests()),
@@ -60,6 +61,7 @@ fn all_tests() -> Vec<(String, fn())> {
         ("spikes", spikes::tests()),
         ("doors", doors::tests()),
         ("slime", slime::tests()),
+        ("burrower", burrower::tests()),
     ];
     modules
         .into_iter()
