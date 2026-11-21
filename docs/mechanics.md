@@ -388,6 +388,11 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   played alone the doors are walls), or in the center. `--seed` keeps that seed on every start
   instead of rolling a new one. A wrong room name or variant prints the room list and exits
   before the window opens.
+- **Enemy states:** the Debug window's "Show enemy states" (in a game, and while playing a room)
+  writes each enemy's state (`Enemy::debug_state`, e.g. "crouching", "charging") above it, for the
+  enemies in the player's room (`GameStateDebugMenu::enemy_states`). egui draws it behind the
+  debug windows (`draw_enemy_states` in `main.rs`, `Camera::tile_to_screen`), so screenshots from
+  `capture` don't show it. Enemies that don't report a state show nothing.
 
 ## Rendering details
 

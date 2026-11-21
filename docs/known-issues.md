@@ -20,8 +20,8 @@ fixed.
 ## Spikes
 - **Spikes only care about falling:** a jump straight up in a spike pit lands back on the spikes
   and kills; walking off a ledge into a pit kills.
-- Enemies spawn at the top-left corner of their tile and fall a little, so an enemy placed right
-  above spikes dies at once.
+- Enemies placed in ASCII rooms spawn at the top of their tile and fall a little, so an enemy
+  placed right above spikes dies at once.
 - Physics counts a right edge exactly on a tile's left edge as touching it, so at a pit's right
   ledge a player whose edge is exactly on the ledge's edge still lands (the left ledge needs 1 px
   of overlap).

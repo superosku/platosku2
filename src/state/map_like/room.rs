@@ -117,7 +117,7 @@ impl Room {
     /// | `A` | Spikes (in the lower half of an empty tile) |
     /// | `L` | Ladder + spikes |
     /// | `<` `>` `^` `v` | Door (left/right/up/down) on a stone tile, like the editor makes them |
-    /// | `b` `s` `w` `u` `c` | Empty tile with a bat / slime / worm / burrower / ceiling bat spawning at its top-left corner |
+    /// | `b` `s` `w` `u` `c` `d` | Empty tile with a bat / slime / worm / burrower / ceiling bat / test dummy spawning centered in it sideways, at its top |
     /// | `x` `o` `O` `$` | Empty tile with a crate / small stone / large stone / coin standing on its bottom, centered |
     pub fn from_ascii(x: i32, y: i32, rows: &[&str]) -> Room {
         let h = rows.len() as u32;
@@ -154,19 +154,25 @@ impl Room {
                         room.doors.push(RoomDoor::new(rx, ry, dir));
                         (BaseTile::Stone, OverlayTile::None)
                     }
-                    'b' | 's' | 'w' | 'u' | 'c' => {
+                    'b' | 's' | 'w' | 'u' | 'c' | 'd' => {
                         let object_type = match c {
                             'b' => ObjectTemplateType::Bat,
                             's' => ObjectTemplateType::Slime,
                             'w' => ObjectTemplateType::Worm,
                             'c' => ObjectTemplateType::CeilingBat,
+                            'd' => ObjectTemplateType::Dummy,
                             _ => ObjectTemplateType::Burrower,
                         };
-                        room.object_templates.push(ObjectTemplate::new(
+                        // Centered in the tile sideways (so a mirrored room
+                        // mirrors it exactly), at the tile's top.
+                        let mut template = ObjectTemplate::new(
                             (x + rx as i32) as f32,
                             (y + ry as i32) as f32,
                             object_type,
-                        ));
+                        );
+                        let w = template.get_bb().w;
+                        template.translate((1.0 - w) / 2.0, 0.0);
+                        room.object_templates.push(template);
                         (BaseTile::Empty, OverlayTile::None)
                     }
                     'x' | 'o' | 'O' | '$' => {
@@ -773,8 +779,10 @@ mod tests {
         assert_eq!(room.get_start_pos(), Some((13, 22)));
         assert_eq!(room.get_doors().len(), 4);
         assert_eq!(room.object_templates.len(), 1);
-        assert_eq!(room.object_templates[0].get_bb().x, 12.0);
-        assert_eq!(room.object_templates[0].get_bb().y, 21.0);
+        // Centered in its tile (x 12) sideways, at the tile's top.
+        let bb = room.object_templates[0].get_bb();
+        assert_eq!(bb.x + bb.w / 2.0, 12.5);
+        assert_eq!(bb.y, 21.0);
     }
 
     #[test]

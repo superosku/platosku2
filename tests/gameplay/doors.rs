@@ -17,11 +17,12 @@ const ROOM_A: &[&str] = &[
     "#S.....>", //
     "########", //
 ];
-/// Room B (room 1) with a slime; attached to A's door, it starts at x = 7.
-const ROOM_B_SLIME: &[&str] = &[
+/// Room B (room 1) with an enemy (a test dummy); attached to A's door, it
+/// starts at x = 7.
+const ROOM_B_ENEMY: &[&str] = &[
     "##########", //
     "#........#", //
-    "<...s....#", //
+    "<...d....#", //
     "##########", //
 ];
 const ROOM_B_EMPTY: &[&str] = &[
@@ -89,7 +90,7 @@ fn walk_into_room_b(sim: &mut Sim, dir: Key) -> u32 {
 fn entering_a_room_with_enemies_closes_its_door() {
     let mut results = Vec::new();
     for dir in [Key::Right, Key::Left] {
-        let mut sim = side_rooms(ROOM_B_SLIME, dir, |b| b);
+        let mut sim = side_rooms(ROOM_B_ENEMY, dir, |b| b);
         let ticks = walk_into_room_b(&mut sim, dir);
         // It closes on the tick the player's middle crosses into room B,
         // while the player is still in the doorway.
@@ -129,7 +130,7 @@ fn entering_a_room_without_enemies_leaves_its_door_open() {
 /// How long the closing door takes to push the player out of the doorway,
 /// with `hold` held from the closing tick on, and where it leaves them.
 fn push_out_of_the_door(dir: Key, hold: Key) -> (u32, f32) {
-    let mut sim = side_rooms(ROOM_B_SLIME, dir, |b| b);
+    let mut sim = side_rooms(ROOM_B_ENEMY, dir, |b| b);
     walk_into_room_b(&mut sim, dir);
     sim.release_all().press(hold);
     let mut ticks = 0;
@@ -178,7 +179,7 @@ fn the_push_out_of_a_closing_door_ignores_input() {
 fn a_closed_door_blocks_the_way_back() {
     let mut results = Vec::new();
     for dir in [Key::Right, Key::Left] {
-        let mut sim = side_rooms(ROOM_B_SLIME, dir, |b| b);
+        let mut sim = side_rooms(ROOM_B_ENEMY, dir, |b| b);
         walk_into_room_b(&mut sim, dir);
         sim.release_all().run(30);
         sim.press(back(dir)).run(60);
@@ -200,20 +201,20 @@ fn a_closed_door_blocks_the_way_back() {
     assert!((results[0] - results[1]).abs() < 1e-4, "{results:?}");
 }
 
-/// Room B with two worms (one hit each: the test is about the door), the
-/// near one 2 tiles and the far one 6 tiles from the door.
-const ROOM_B_TWO_WORMS: &[&str] = &[
+/// Room B with two test dummies (they stand still: the test is about the
+/// door), the near one 2 tiles and the far one 6 tiles from the door.
+const ROOM_B_TWO_DUMMIES: &[&str] = &[
     "##########", //
     "#........#", //
-    "<..w...w.#", //
+    "<..d...d.#", //
     "##########", //
 ];
 
-/// Room B with one worm.
-const ROOM_B_WORM: &[&str] = &[
+/// Room B with one test dummy.
+const ROOM_B_DUMMY: &[&str] = &[
     "##########", //
     "#........#", //
-    "<..w.....#", //
+    "<..d.....#", //
     "##########", //
 ];
 
@@ -255,18 +256,16 @@ fn kill_the_nearest_enemy(sim: &mut Sim, dir: Key) {
     panic!("{dir:?}: could not kill the enemy");
 }
 
-/// Not compared between directions: the worms start out walking left
-/// either way, which isn't mirrored.
 fn killing_the_last_enemy_opens_the_door() {
     for dir in [Key::Right, Key::Left] {
-        let mut sim = side_rooms(ROOM_B_TWO_WORMS, dir, |b| b);
+        let mut sim = side_rooms(ROOM_B_TWO_DUMMIES, dir, |b| b);
         walk_into_room_b(&mut sim, dir);
         sim.release_all();
         assert_eq!(sim.game.enemies.len(), 2);
 
         kill_the_nearest_enemy(&mut sim, dir);
         assert_eq!(sim.game.enemies.len(), 1);
-        assert!(!door_is_open(&sim), "{dir:?}: one slime is still alive");
+        assert!(!door_is_open(&sim), "{dir:?}: one dummy is still alive");
 
         // The door opens on the tick the last one dies (checked on every
         // tick by `kill_the_nearest_enemy`).
@@ -283,7 +282,7 @@ fn killing_the_last_enemy_opens_the_door() {
 
 fn a_cleared_room_stays_open() {
     for dir in [Key::Right, Key::Left] {
-        let mut sim = side_rooms(ROOM_B_WORM, dir, |b| b);
+        let mut sim = side_rooms(ROOM_B_DUMMY, dir, |b| b);
         walk_into_room_b(&mut sim, dir);
         sim.release_all();
         kill_the_nearest_enemy(&mut sim, dir);
@@ -302,7 +301,7 @@ fn a_cleared_room_stays_open() {
 
 fn a_thrown_item_bounces_off_a_closed_door() {
     for dir in [Key::Right, Key::Left] {
-        let mut sim = side_rooms(ROOM_B_SLIME, dir, |b| b.carried_item(ItemType::SmallStone));
+        let mut sim = side_rooms(ROOM_B_ENEMY, dir, |b| b.carried_item(ItemType::SmallStone));
         walk_into_room_b(&mut sim, dir);
         // Walk away from the door, turn around and throw at it.
         sim.run(40).release_all().tap(back(dir)).tap(Key::Swing);
@@ -335,7 +334,7 @@ fn stone_in_the_doorway(b: &[&str], dir: Key) -> (Sim, BoundingBox) {
 fn a_closing_door_pushes_an_item_into_the_room() {
     let mut results = Vec::new();
     for dir in [Key::Right, Key::Left] {
-        let (mut sim, lying) = stone_in_the_doorway(ROOM_B_SLIME, dir);
+        let (mut sim, lying) = stone_in_the_doorway(ROOM_B_ENEMY, dir);
         let step = if dir == Key::Right { 1.0 } else { -1.0 };
         let mut ticks = 0;
         while sim.game.items[0].bb().overlaps(&door_bb(&sim)) {
@@ -405,7 +404,7 @@ fn falling_into_a_room_with_enemies_closes_the_door_above() {
             "###^###", //
             "#.....#", //
             "#.....#", //
-            "#....s#", //
+            "#....d#", //
             "#######", //
         ],
     );
@@ -456,7 +455,7 @@ fn jumping_up_into_a_room_with_enemies_keeps_the_door_below_closed() {
         ],
         &[
             "#######", //
-            "#....s#", //
+            "#....d#", //
             "#.....#", //
             "###v###", //
         ],
@@ -482,7 +481,7 @@ fn jumping_up_into_a_room_with_enemies_keeps_the_door_below_closed() {
     assert!((feet - door.y).abs() < 0.01, "stands on the door: {feet}");
 
     // Without enemies the door would open after 120 ticks (see
-    // `the_door_below_closes_for_a_while_after_going_up`); with the slime
+    // `the_door_below_closes_for_a_while_after_going_up`); with the dummy
     // alive it stays closed and the player keeps standing on it.
     sim.run_observing(300, |g| {
         assert!(!g.map.doors[0].is_open(), "opened under the player");
@@ -491,13 +490,13 @@ fn jumping_up_into_a_room_with_enemies_keeps_the_door_below_closed() {
 }
 
 /// A closed door in the floor is level with the floor: the player walks over
-/// it both ways without dipping or getting stuck. The slime (walled in, so it
+/// it both ways without dipping or getting stuck. The dummy (walled in, so it
 /// stays put) keeps the door closed.
 fn walking_over_a_closed_floor_door() {
     let mut sim = stacked_rooms(
         &[
             "#########", //
-            "#s#.....#", //
+            "#d#.....#", //
             "###.....#", //
             "#S......#", //
             "#####v###", //
@@ -511,7 +510,7 @@ fn walking_over_a_closed_floor_door() {
     sim.run_until(60, |g| g.player.is_on_ground())
         .expect("never landed");
     sim.run(1);
-    assert!(!door_is_open(&sim), "the slime keeps the door closed");
+    assert!(!door_is_open(&sim), "the dummy keeps the door closed");
     let floor = feet(&sim);
     assert!((floor - 4.0).abs() < 0.01, "on the floor: {floor}");
 

@@ -2,6 +2,7 @@ pub mod bat;
 pub mod burrower;
 pub mod ceiling_bat;
 pub mod common;
+pub mod dummy;
 pub mod slime;
 pub mod worm;
 
@@ -10,5 +11,6 @@ pub use bat::Bat;
 pub use burrower::Burrower;
 pub use ceiling_bat::CeilingBat;
 pub use common::Enemy;
+pub use dummy::Dummy;
 pub use slime::Slime;
 pub use worm::Worm;
