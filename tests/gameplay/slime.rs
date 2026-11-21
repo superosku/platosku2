@@ -45,8 +45,7 @@ fn sim_facing(dir: Key, x: f32) -> Sim {
 }
 
 /// The player `gap` tiles from the slime, on its left (mirrored: right),
-/// measured from where it really is: an ASCII enemy spawns at its tile's
-/// left corner, so mirrored it would start 6 px further away.
+/// measured from where the slime is.
 fn sim_beside(dir: Key, gap: f32) -> Sim {
     let slime = *sim_facing(dir, 2.0).game.enemies[0].bb();
     let x = if dir == Key::Right {

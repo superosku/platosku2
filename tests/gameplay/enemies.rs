@@ -6,7 +6,8 @@ use platosku2::state::enemies::ceiling_bat::{SHIVER_TICKS, WAKE_RANGE_X};
 use platosku2::state::game_state::Game;
 use platosku2::state::map_like::Room;
 
-/// A bat (`c`) hanging at (10, 1); its center is at x 10.4375. The floor is at y 7.
+/// A bat (`c`, 14 px wide) hanging centered in tile (10, 1): its left edge at
+/// x 10 + 1 px, its center at x 10.5. The floor is at y 7.
 const ROOM: &[&str] = &[
     "####################",
     "#.........c........#",
@@ -17,8 +18,8 @@ const ROOM: &[&str] = &[
     "#..................#",
     "####################",
 ];
-const HOME: (f32, f32) = (10.0, 1.0);
-const BAT_CX: f32 = 10.0 + 7.0 / 16.0;
+const HOME: (f32, f32) = (10.0 + 1.0 / 16.0, 1.0);
+const BAT_CX: f32 = 10.5;
 const PLAYER_W: f32 = 9.0 / 16.0;
 /// The player's start y in `ROOM`: just above the floor, landing on it in a
 /// few ticks. (Exactly on the floor would count as stuck in it.)
