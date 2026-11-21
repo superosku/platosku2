@@ -108,7 +108,7 @@ Four kinds of tests, all headless and run in CI by `cargo test --all-targets`:
   - `#[ignore]` doesn't apply here. For a known, not-yet-fixed gameplay bug, leave the test out of `tests()` with a `// known bug: ...` comment and `#[allow(dead_code)]`.
   - Filter by name: `cargo test --test gameplay -- ledge`. **Watch them** (for the user; needs a display): `cargo test --test gameplay -- --watch [filter] [--speed N]` (Space pause, `.` step, `+`/`-` speed, R restart, N/P next/previous, Esc quit).
   - Test output isn't captured by this harness, so any `println!` in game code shows up in the output.
-- **Content tests** (`tests/content.rs`): every room in `rooms/` is valid in every version and saves back as it was loaded; map generation works for 200 seeds, uses every room about equally and makes roughly square maps. Run them after editing rooms.
+- **Content tests** (`tests/content.rs`): every room in `rooms/` is valid in every version and saves back as it was loaded (doors lead out of the room, no enemy or item is placed inside a wall: a hand-dragged object can end up a pixel or two in the floor and get stuck); map generation works for 200 seeds, uses every room about equally and makes roughly square maps. Run them after editing rooms.
 - **Script tests** (`tests/scripts.rs`): every script in `scripts/` parses and runs.
 
 ### How to write tests

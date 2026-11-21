@@ -75,6 +75,32 @@ fn object_chances_are_between_0_and_1() {
     }
 }
 
+/// An enemy or item placed (even a pixel or two) inside a wall can't move, or
+/// gets stuck in a loop (a mimic 2 px in the floor never hopped). The editor
+/// should snap objects to the floor, but one dragged by hand can end up
+/// inside it, so check every version of every room, with all its doors
+/// connected too (a door's layer can fill tiles).
+#[test]
+fn nothing_is_placed_inside_a_wall() {
+    let mut inside = Vec::new();
+    for (name, room) in all_versions() {
+        for template in &room.object_templates {
+            let bb = template.get_bb();
+            if room.overlaps_solid(bb.x, bb.y, bb.w, bb.h) {
+                inside.push(format!(
+                    "{name}: {:?} (its box: x {:.3} to {:.3}, y {:.3} to {:.3})",
+                    template.object_type(),
+                    bb.x,
+                    bb.x + bb.w,
+                    bb.y,
+                    bb.y + bb.h
+                ));
+            }
+        }
+    }
+    assert!(inside.is_empty(), "inside a wall:\n{}", inside.join("\n"));
+}
+
 #[test]
 fn some_enabled_room_has_a_start_door() {
     let start_rooms: Vec<String> = all_rooms()
