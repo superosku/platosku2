@@ -11,24 +11,24 @@
     "Empty",
     "Stone",
     "Stone",
-    "Wood",
-    "Empty",
-    "Wood",
-    "Stone",
-    "Stone",
     "Empty",
     "Empty",
     "Empty",
     "Stone",
     "Stone",
     "Empty",
-    "Wood",
+    "Empty",
     "Empty",
     "Stone",
     "Stone",
     "Empty",
     "Empty",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
     "Empty",
+    "Stone",
     "Stone",
     "Stone",
     "Stone",
@@ -81,32 +81,104 @@
     {
       "x": 1,
       "y": 6,
-      "dir": "Down"
+      "dir": "Down",
+      "layer": {
+        "x": 1,
+        "y": 3,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Empty"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
     },
     {
       "x": 3,
       "y": 6,
-      "dir": "Down"
+      "dir": "Down",
+      "layer": {
+        "x": 3,
+        "y": 3,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Empty"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
     },
     {
       "x": 1,
       "y": 0,
-      "dir": "Up"
+      "dir": "Up",
+      "layer": {
+        "x": 1,
+        "y": 0,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Stone"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
     },
     {
       "x": 3,
       "y": 0,
-      "dir": "Up"
+      "dir": "Up",
+      "layer": {
+        "x": 3,
+        "y": 0,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Stone"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
     },
     {
       "x": 0,
       "y": 1,
-      "dir": "Left"
+      "dir": "Left",
+      "layer": {
+        "x": 1,
+        "y": 0,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Stone"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
     },
     {
       "x": 4,
       "y": 1,
-      "dir": "Right"
+      "dir": "Right",
+      "layer": {
+        "x": 3,
+        "y": 0,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Stone"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
     }
   ],
   "object_templates": [],

@@ -8,18 +8,11 @@
     "Stone",
     "Stone",
     "Stone",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
     "Stone",
     "Stone",
     "Empty",
-    "Wood",
-    "Wood",
     "Empty",
-    "Empty",
+    "Stone",
     "Stone",
     "Stone",
     "Empty",
@@ -29,11 +22,18 @@
     "Empty",
     "Stone",
     "Stone",
+    "Stone",
     "Empty",
     "Empty",
     "Empty",
-    "Empty",
-    "Empty",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
     "Stone",
     "Stone",
     "Stone",
@@ -52,28 +52,28 @@
     "None",
     "None",
     "None",
-    "Ladder",
     "None",
     "None",
     "None",
     "None",
     "None",
     "None",
-    "Ladder",
     "None",
     "None",
     "None",
     "None",
     "None",
     "None",
-    "Ladder",
     "None",
     "None",
     "None",
     "None",
     "None",
     "None",
-    "Ladder",
+    "None",
+    "None",
+    "None",
+    "None",
     "None",
     "None",
     "None",
@@ -95,31 +95,101 @@
     {
       "x": 0,
       "y": 4,
-      "dir": "Left"
+      "dir": "Left",
+      "layer": {
+        "x": 0,
+        "y": 2,
+        "w": 2,
+        "h": 2,
+        "base": [
+          "Empty",
+          null,
+          "Empty",
+          "Empty"
+        ],
+        "overlay": [
+          "None",
+          null,
+          "None",
+          "None"
+        ]
+      }
     },
     {
       "x": 6,
       "y": 4,
-      "dir": "Right"
+      "dir": "Right",
+      "layer": {
+        "x": 4,
+        "y": 2,
+        "w": 1,
+        "h": 2,
+        "base": [
+          "Empty",
+          "Empty"
+        ],
+        "overlay": [
+          "None",
+          "None"
+        ]
+      }
     },
     {
       "x": 3,
       "y": 0,
-      "dir": "Up"
+      "dir": "Up",
+      "layer": {
+        "x": 0,
+        "y": 0,
+        "w": 5,
+        "h": 2,
+        "base": [
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          "Wood",
+          "Empty",
+          "Empty",
+          "Empty",
+          "Wood"
+        ],
+        "overlay": [
+          "None",
+          "None",
+          "None",
+          "None",
+          "None",
+          "None",
+          "Platform",
+          "Platform",
+          "Platform",
+          "None"
+        ]
+      }
     },
     {
       "x": 3,
       "y": 5,
-      "dir": "Down"
+      "dir": "Down",
+      "layer": {
+        "x": 2,
+        "y": 3,
+        "w": 2,
+        "h": 1,
+        "base": [
+          "Empty",
+          "Empty"
+        ],
+        "overlay": [
+          "None",
+          "None"
+        ]
+      }
     }
   ],
   "object_templates": [
-    {
-      "x": 1.4123247,
-      "y": 0.3749,
-      "object_type": "Crate",
-      "chance": 0.55
-    },
     {
       "x": 3.9808798,
       "y": 3.6874,

@@ -39,19 +39,19 @@
     "None",
     "None",
     "None",
-    "Ladder",
     "None",
     "None",
     "None",
     "None",
     "None",
-    "LadderPlatform",
-    "Platform",
-    "Platform",
-    "Platform",
     "None",
     "None",
-    "Ladder",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
     "None",
     "ExitDoor",
     "None",
@@ -76,12 +76,80 @@
     {
       "x": 3,
       "y": 0,
-      "dir": "Up"
+      "dir": "Up",
+      "layer": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 3,
+        "base": [
+          "Empty",
+          null,
+          null,
+          null,
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          null,
+          null,
+          null
+        ],
+        "overlay": [
+          "Ladder",
+          null,
+          null,
+          null,
+          "LadderPlatform",
+          "Platform",
+          "Platform",
+          "Platform",
+          "Ladder",
+          null,
+          null,
+          null
+        ]
+      }
     },
     {
       "x": 0,
       "y": 1,
-      "dir": "Left"
+      "dir": "Left",
+      "layer": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 3,
+        "base": [
+          "Empty",
+          null,
+          null,
+          null,
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          null,
+          null,
+          null
+        ],
+        "overlay": [
+          "Ladder",
+          null,
+          null,
+          null,
+          "LadderPlatform",
+          "Platform",
+          "Platform",
+          "Platform",
+          "Ladder",
+          null,
+          null,
+          null
+        ]
+      }
     },
     {
       "x": 0,
@@ -91,7 +159,41 @@
     {
       "x": 5,
       "y": 1,
-      "dir": "Right"
+      "dir": "Right",
+      "layer": {
+        "x": 0,
+        "y": 1,
+        "w": 4,
+        "h": 3,
+        "base": [
+          "Empty",
+          null,
+          null,
+          null,
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          null,
+          null,
+          null
+        ],
+        "overlay": [
+          "Ladder",
+          null,
+          null,
+          null,
+          "LadderPlatform",
+          "Platform",
+          "Platform",
+          "Platform",
+          "Ladder",
+          null,
+          null,
+          null
+        ]
+      }
     },
     {
       "x": 5,

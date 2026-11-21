@@ -59,7 +59,6 @@
     "None",
     "None",
     "None",
-    "Ladder",
     "None",
     "None",
     "None",
@@ -67,7 +66,6 @@
     "None",
     "None",
     "None",
-    "Ladder",
     "None",
     "None",
     "None",
@@ -75,7 +73,9 @@
     "None",
     "None",
     "None",
-    "Ladder",
+    "None",
+    "None",
+    "None",
     "None",
     "None",
     "None",
@@ -137,10 +137,31 @@
     {
       "x": 1,
       "y": 0,
-      "dir": "Up"
+      "dir": "Up",
+      "layer": {
+        "x": -2,
+        "y": 1,
+        "w": 1,
+        "h": 3,
+        "base": [
+          "Empty",
+          "Empty",
+          "Empty"
+        ],
+        "overlay": [
+          "Ladder",
+          "Ladder",
+          "Ladder"
+        ]
+      }
     },
     {
       "x": 6,
+      "y": 4,
+      "dir": "Down"
+    },
+    {
+      "x": 1,
       "y": 4,
       "dir": "Down"
     }

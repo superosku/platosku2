@@ -10,13 +10,14 @@
     "Stone",
     "Stone",
     "Stone",
+    "Stone",
+    "Stone",
     "Empty",
     "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
     "Stone",
     "Stone",
     "Empty",
@@ -24,17 +25,16 @@
     "Empty",
     "Empty",
     "Empty",
-    "Empty",
-    "Empty",
+    "Stone",
+    "Stone",
     "Stone",
     "Stone",
     "Empty",
+    "Stone",
+    "Stone",
+    "Stone",
     "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
+    "Stone",
     "Stone",
     "Stone",
     "Stone",
@@ -101,27 +101,115 @@
     {
       "x": 0,
       "y": 3,
-      "dir": "Left"
+      "dir": "Left",
+      "layer": {
+        "x": -1,
+        "y": 2,
+        "w": 1,
+        "h": 2,
+        "base": [
+          "Empty",
+          "Empty"
+        ],
+        "overlay": [
+          "None",
+          "None"
+        ]
+      }
     },
     {
       "x": 8,
       "y": 3,
-      "dir": "Right"
+      "dir": "Right",
+      "layer": {
+        "x": 3,
+        "y": 1,
+        "w": 3,
+        "h": 3,
+        "base": [
+          "Empty",
+          "Empty",
+          null,
+          null,
+          null,
+          "Empty",
+          null,
+          null,
+          "Empty"
+        ],
+        "overlay": [
+          "None",
+          "None",
+          null,
+          null,
+          null,
+          "None",
+          null,
+          null,
+          "None"
+        ]
+      }
     },
     {
       "x": 0,
       "y": 1,
-      "dir": "Left"
+      "dir": "Left",
+      "layer": {
+        "x": -1,
+        "y": 1,
+        "w": 2,
+        "h": 1,
+        "base": [
+          "Empty",
+          "Empty"
+        ],
+        "overlay": [
+          "None",
+          "None"
+        ]
+      }
     },
     {
       "x": 8,
       "y": 1,
-      "dir": "Right"
+      "dir": "Right",
+      "layer": {
+        "x": 3,
+        "y": 1,
+        "w": 3,
+        "h": 1,
+        "base": [
+          "Empty",
+          "Empty",
+          "Empty"
+        ],
+        "overlay": [
+          "None",
+          "None",
+          "None"
+        ]
+      }
     },
     {
       "x": 4,
       "y": 4,
-      "dir": "Down"
+      "dir": "Down",
+      "layer": {
+        "x": 1,
+        "y": 3,
+        "w": 3,
+        "h": 1,
+        "base": [
+          "Empty",
+          "Empty",
+          "Empty"
+        ],
+        "overlay": [
+          "None",
+          "None",
+          "None"
+        ]
+      }
     }
   ],
   "object_templates": [
@@ -130,53 +218,17 @@
       "y": 3.6874,
       "object_type": "Coin",
       "chance": 0.52
+    },
+    {
+      "x": 1.4424117,
+      "y": 2.3749,
+      "object_type": "Crate"
+    },
+    {
+      "x": 4.52382,
+      "y": 3.6874,
+      "object_type": "SmallStone"
     }
   ],
-  "disabled": false,
-  "variants": [
-    {
-      "x": 1,
-      "y": 2,
-      "w": 5,
-      "h": 2,
-      "base": [
-        "Empty",
-        "Wood",
-        "Empty",
-        null,
-        "Empty",
-        "Empty",
-        "Empty",
-        "Empty",
-        null,
-        null
-      ],
-      "overlay": [
-        "None",
-        "None",
-        "LadderPlatform",
-        "Platform",
-        "Platform",
-        "None",
-        "None",
-        "Ladder",
-        null,
-        null
-      ],
-      "object_templates": [
-        {
-          "x": 2.4030888,
-          "y": 1.3749,
-          "object_type": "Crate",
-          "chance": 0.53
-        },
-        {
-          "x": -0.17553931,
-          "y": 3.4999,
-          "object_type": "LargeStone",
-          "chance": 0.53
-        }
-      ]
-    }
-  ]
+  "disabled": false
 }

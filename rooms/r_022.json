@@ -67,14 +67,14 @@
     "Empty",
     "Stone",
     "Stone",
+    "Stone",
+    "Stone",
     "Empty",
     "Empty",
     "Empty",
     "Empty",
     "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
+    "Stone",
     "Stone",
     "Stone",
     "Stone",
@@ -187,17 +187,53 @@
     {
       "x": 0,
       "y": 6,
-      "dir": "Left"
+      "dir": "Left",
+      "layer": {
+        "x": 1,
+        "y": 5,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Empty"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
     },
     {
       "x": 2,
       "y": 7,
-      "dir": "Down"
+      "dir": "Down",
+      "layer": {
+        "x": 2,
+        "y": 5,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Empty"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
     },
     {
       "x": 8,
       "y": 7,
-      "dir": "Down"
+      "dir": "Down",
+      "layer": {
+        "x": 8,
+        "y": 5,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Empty"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
     },
     {
       "x": 10,
@@ -299,12 +335,12 @@
   ],
   "object_templates": [
     {
-      "x": 2.1875,
+      "x": 3.958929,
       "y": 5.3749,
       "object_type": "Slime"
     },
     {
-      "x": 8.1875,
+      "x": 6.988445,
       "y": 5.3749,
       "object_type": "Slime"
     }
