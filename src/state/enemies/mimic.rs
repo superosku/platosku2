@@ -7,7 +7,7 @@ use crate::state::enemies::common::{
     EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback, hop_lands_safely,
 };
 use crate::state::item::Item;
-use crate::state::map_like::GameMap;
+use crate::state::map_like::{GameMap, MapLike};
 use crate::state::particles::MIMIC_COLORS;
 use crate::state::update_ctx::UpdateCtx;
 
@@ -50,6 +50,15 @@ const HOP_PAUSE_TICKS: u32 = 30;
 /// A hop's start speed up and sideways (tiles per tick): short and low.
 const HOP_VY: f32 = -0.12;
 const HOP_VX: f32 = 0.06;
+/// The taller hop up onto a step one tile high (tiles per tick): a rise of
+/// about 1.4 tiles, so it clears the step with room to spare.
+const HOP_UP_VY: f32 = -0.14;
+/// A step counts as ahead when its face is within this far (tiles) of the
+/// mimic's front.
+const STEP_REACH: f32 = 0.5;
+/// It takes the taller hop only when the player's feet are at least this
+/// much higher (tiles) than its own.
+const PLAYER_HIGHER_BY: f32 = 0.5;
 /// About how far a hop goes sideways (tiles), for checking where it lands.
 const HOP_DISTANCE: f32 = 2.0;
 /// It only hops where it lands at most this many tiles lower.
@@ -58,6 +67,16 @@ const SAFE_DROP: i32 = 4;
 pub const COINS: u32 = 8;
 /// Ticks of immunity after a hit, so one swing hits once.
 const IMMUNITY_TICKS: u32 = 20;
+
+/// Whether a one-tile step stands right ahead of `bb` (`sign` -1 left, 1
+/// right): solid at its height, and free above it to stand on.
+fn step_ahead(map: &GameMap, bb: &BoundingBox, sign: f32) -> bool {
+    let x = (bb.center().x + sign * (bb.w / 2.0 + STEP_REACH)).floor() as i32;
+    let row = (bb.y + bb.h - 0.5).floor() as i32;
+    map.is_solid_at_tile(x, row)
+        && !map.is_solid_at_tile(x, row - 1)
+        && !map.is_solid_at_tile(x, row - 2)
+}
 
 enum MimicState {
     /// Pretending to be a crate; counts ticks for the twitch.
@@ -202,7 +221,19 @@ impl Enemy for Mimic {
                     self.dir = toward_player;
                     // Not into spikes or off a big drop: then it waits.
                     let sign = if self.dir.goes_right() { 1.0 } else { -1.0 };
-                    if hop_lands_safely(map, &self.bb, sign, HOP_DISTANCE, SAFE_DROP) {
+                    // A player standing higher, behind a step: hop up it
+                    // (checked as a hop from one tile higher).
+                    let player_higher =
+                        player.y + player.h < self.bb.y + self.bb.h - PLAYER_HIGHER_BY;
+                    let mut raised = self.bb;
+                    raised.y -= 1.0;
+                    if player_higher
+                        && step_ahead(map, &self.bb, sign)
+                        && hop_lands_safely(map, &raised, sign, HOP_DISTANCE, SAFE_DROP)
+                    {
+                        self.bb.vy = HOP_UP_VY;
+                        self.state = MimicState::Hopping;
+                    } else if hop_lands_safely(map, &self.bb, sign, HOP_DISTANCE, SAFE_DROP) {
                         self.bb.vy = HOP_VY;
                         self.state = MimicState::Hopping;
                     } else {

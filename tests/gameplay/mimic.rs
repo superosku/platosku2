@@ -138,11 +138,74 @@ fn a_dead_mimic_spills_coins() {
     assert_eq!(coins(&sim.game), COINS as usize);
 }
 
+/// A mimic on the floor below a ledge one tile high (x 13 and on).
+const LEDGE_ROOM: &[&str] = &[
+    "####################",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#..................#",
+    "#........m...#######",
+    "####################",
+];
+
+/// x of the ledge's face (right way round).
+const LEDGE_FACE_X: f32 = 13.0;
+
+/// A player standing one tile higher than the mimic is reached: the player
+/// wakes it from the floor, climbs onto the ledge and walks a few tiles in,
+/// and the mimic hops up after them and bites, on the same tick both ways
+/// round.
+fn a_mimic_hops_up_one_tile_to_reach_the_player() {
+    let mut ticks = Vec::new();
+    for dir in [Key::Right, Key::Left] {
+        // How far onto the ledge the player's center is (negative: before it).
+        let depth = |g: &Game| {
+            let x = g.player.bb.get_center().x;
+            if dir == Key::Right {
+                x - LEDGE_FACE_X
+            } else {
+                (ROOM_W - LEDGE_FACE_X) - x
+            }
+        };
+        let x = 10.8 - PLAYER_W / 2.0;
+        let mut sim = Sim::from_builder(
+            Game::builder()
+                .single_room(room_facing(LEDGE_ROOM, dir))
+                .player_pos(mirror_x(x, PLAYER_W, ROOM_W, dir), ON_FLOOR_Y)
+                .empty_handed(),
+        );
+        sim.press(dir);
+        sim.run_until(120, |g| depth(g) > -0.9)
+            .unwrap_or_else(|| panic!("{dir:?}: should reach the ledge"));
+        sim.press(Key::Jump);
+        sim.run_until(120, |g| depth(g) > 0.3 && g.player.is_on_ground())
+            .unwrap_or_else(|| panic!("{dir:?}: should climb onto the ledge"));
+        sim.release(Key::Jump);
+        sim.run_until(120, |g| depth(g) > 3.0)
+            .unwrap_or_else(|| panic!("{dir:?}: should walk in"));
+        sim.release_all();
+        assert_ne!(
+            state(&sim.game),
+            "disguised",
+            "{dir:?}: woken from the floor"
+        );
+        let full = sim.player().health.current;
+        let t = sim
+            .run_until(400, |g| g.player.health.current < full)
+            .unwrap_or_else(|| panic!("{dir:?}: the mimic should reach the player"));
+        ticks.push(t);
+    }
+    assert_eq!(ticks[0], ticks[1], "mirrored");
+}
+
 pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
         a_disguised_mimic_twitches_now_and_then,
         a_mimic_wakes_when_the_player_comes_close,
         hitting_a_mimic_wakes_it,
         a_dead_mimic_spills_coins,
+        a_mimic_hops_up_one_tile_to_reach_the_player,
     ]
 }
