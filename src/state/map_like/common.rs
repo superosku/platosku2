@@ -169,6 +169,7 @@ pub enum ObjectTemplateType {
     /// The test dummy (`enemies::dummy`): only for automated tests (ASCII
     /// `d`), not in the editor. A high number keeps the enemies' numbers free.
     Dummy = 100,
+    Spitter = 13,
 }
 
 impl ObjectTemplateType {

@@ -5,6 +5,7 @@ pub mod common;
 pub mod dummy;
 pub mod registry;
 pub mod slime;
+pub mod spitter;
 pub mod worm;
 
 // Re-export commonly used items at the module root
@@ -14,4 +15,5 @@ pub use ceiling_bat::CeilingBat;
 pub use common::Enemy;
 pub use dummy::Dummy;
 pub use slime::Slime;
+pub use spitter::Spitter;
 pub use worm::Worm;

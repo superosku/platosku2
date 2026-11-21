@@ -640,12 +640,16 @@ impl Renderer {
                     u1: (rect.x + rect.w) as f32 / atlas.w,
                     v1: (rect.y + rect.h) as f32 / atlas.h,
                 };
-                self.world.push_rect(
+                let (x0, y0) = (sprite.x * TILE_SIZE, sprite.y * TILE_SIZE);
+                let (x1, y1) = (x0 + sprite.w * TILE_SIZE, y0 + sprite.h * TILE_SIZE);
+                // The texture's corners (top-left first) are put on the
+                // screen's corners turned clockwise by the quarter turns.
+                let screen = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+                let turns = sprite.quarter_turns as usize % 4;
+                let corners = std::array::from_fn(|i| screen[(i + turns) % 4]);
+                self.world.push_quad(
                     atlas.texture,
-                    sprite.x * TILE_SIZE,
-                    sprite.y * TILE_SIZE,
-                    sprite.w * TILE_SIZE,
-                    sprite.h * TILE_SIZE,
+                    corners,
                     uv.flipped_x(sprite.flip),
                     // Above 1 is the flash (see the sprite shader).
                     {

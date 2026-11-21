@@ -1,0 +1,293 @@
+{
+  "base": [
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Stone",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Stone",
+    "NotPartOfRoom",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "NotPartOfRoom"
+  ],
+  "overlay": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None"
+  ],
+  "x": -1,
+  "y": 1,
+  "h": 7,
+  "w": 10,
+  "doors": [
+    {
+      "x": 1,
+      "y": 0,
+      "dir": "Up",
+      "layer": {
+        "x": 0,
+        "y": 2,
+        "w": 1,
+        "h": 3,
+        "base": [
+          "Empty",
+          "Empty",
+          "Empty"
+        ],
+        "overlay": [
+          "Ladder",
+          "Ladder",
+          "Ladder"
+        ]
+      }
+    },
+    {
+      "x": 8,
+      "y": 2,
+      "dir": "Up",
+      "layer": {
+        "x": 7,
+        "y": 4,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Empty"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
+    },
+    {
+      "x": 9,
+      "y": 3,
+      "dir": "Right",
+      "layer": {
+        "x": 7,
+        "y": 4,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Empty"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
+    },
+    {
+      "x": 0,
+      "y": 3,
+      "dir": "Left",
+      "layer": {
+        "x": 0,
+        "y": 4,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Empty"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
+    },
+    {
+      "x": 0,
+      "y": 5,
+      "dir": "Left",
+      "layer": {
+        "x": 0,
+        "y": 4,
+        "w": 1,
+        "h": 3,
+        "base": [
+          "Empty",
+          "Empty",
+          "Empty"
+        ],
+        "overlay": [
+          "None",
+          "None",
+          "None"
+        ]
+      }
+    },
+    {
+      "x": 2,
+      "y": 6,
+      "dir": "Down"
+    },
+    {
+      "x": 7,
+      "y": 6,
+      "dir": "Down"
+    }
+  ],
+  "object_templates": [
+    {
+      "x": 1.25,
+      "y": 6.3749,
+      "object_type": "Crate"
+    },
+    {
+      "x": 1.9232385,
+      "y": 6.3749,
+      "object_type": "Slime"
+    },
+    {
+      "x": 3.8651352,
+      "y": 5.441502,
+      "object_type": "SmallStone"
+    },
+    {
+      "x": 6.5515604,
+      "y": 6.238572,
+      "object_type": "SmallStone"
+    },
+    {
+      "x": 3.159276,
+      "y": 2.0001,
+      "object_type": "Spitter"
+    },
+    {
+      "x": 4.1466646,
+      "y": 2.0001,
+      "object_type": "Spitter"
+    },
+    {
+      "x": 3.1950536,
+      "y": 6.3749,
+      "object_type": "Slime"
+    }
+  ],
+  "disabled": false
+}

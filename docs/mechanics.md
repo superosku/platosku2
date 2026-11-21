@@ -161,6 +161,19 @@ are what was measured when a feature was written; re-measure before relying on t
   away. With no such spot (a player against a wall has few) it takes one of the closest further
   away (if there is none at all: somewhere random nearby). It can be hit only while out; a hit
   sends it down. Not knocked back. Test room: r_023.
+- **Ceiling spitter** (`enemies/spitter.rs`, ASCII `p`, 3 health, a plant; the type is still
+  called `Spitter` in room files): watch above, don't stand still under it. On its first update
+  it hangs from the first ceiling above its tile (within `CEILING_SEARCH`), centered in the
+  tile; it never moves and isn't knocked back. Every `SPIT_EVERY_TICKS` it spits a `Seed`
+  (`ItemType::is_projectile`, no gravity: `ItemType::falls`) at `SEED_SPEED`, **aimed at the
+  player's position when the swell starts** (the last `SWELL_TICKS` before each spit, the tell),
+  so moving during the swell dodges it. The aim is straight down, turned towards the player by
+  at most `MAX_AIM_SLOPE` (tan 20 degrees, no trigonometry: determinism); a player further out
+  (or level with it or above) gets the edge of the cone (or straight down). Seeds vanish on
+  hitting anything and hurt through the hurtbox like the burrower's spit. A carried item doesn't
+  shield against it (the shield is in front of the player, the seed comes from above). It was a
+  wall spitter first (seeds straight ahead); that didn't work. The sprite is the old wall
+  plant turned a quarter turn (`Sprite::turned`) so it points down. Test room: r_028.
 - **A carried item blocks enemy shots** (the burrower's spit and other enemy projectiles,
   `Player::held_item_box`, checked in `Game::update` before the item moves): a clink, the shot is
   gone, and a carried crate breaks open (`Item::handle_being_swung`), its coins flying the way the
