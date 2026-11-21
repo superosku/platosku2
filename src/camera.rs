@@ -112,6 +112,15 @@ impl Camera {
         }
     }
 
+    /// World tiles to screen pixels, the inverse of [`Camera::screen_to_tile`].
+    pub fn tile_to_screen(&self, x: f32, y: f32) -> (f32, f32) {
+        let (cx, cy) = self.snapped_center_px();
+        (
+            (x * TILE_SIZE - cx) * self.zoom + self.screen_w * 0.5,
+            (y * TILE_SIZE - cy) * self.zoom + self.screen_h * 0.5,
+        )
+    }
+
     pub fn zoom_to_fit_horizontal_tiles(&self, tiles: u32) -> f32 {
         if tiles == 0 {
             return self.max_zoom;
@@ -147,5 +156,17 @@ mod tests {
         let camera = Camera::new(10.0, 5.0, 3.0, 800.0, 600.0);
         let center = camera.view() * glam::Vec4::new(160.0, 80.0, 0.0, 1.0);
         assert_eq!((center.x, center.y), (400.0, 300.0));
+    }
+
+    #[test]
+    fn tile_to_screen_is_the_inverse_of_screen_to_tile() {
+        let camera = Camera::new(10.0, 5.0, 3.0, 800.0, 600.0);
+        for (x, y) in [(10.0, 5.0), (3.25, 7.5), (14.0, 1.0)] {
+            let (sx, sy) = camera.tile_to_screen(x, y);
+            let back = camera.screen_to_tile(sx, sy);
+            assert!((back.x - x).abs() < 1e-4 && (back.y - y).abs() < 1e-4);
+        }
+        // The camera's center is the screen's center.
+        assert_eq!(camera.tile_to_screen(10.0, 5.0), (400.0, 300.0));
     }
 }

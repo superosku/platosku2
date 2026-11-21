@@ -98,6 +98,9 @@ pub struct DebugMenu {
     pub is_game: bool,
     pub zoom_show_full: bool,
     pub show_dark: bool,
+    /// Writes each enemy's state (`Enemy::debug_state`, e.g. "crouching")
+    /// above it while playing, to talk about what it is doing.
+    pub show_enemy_states: bool,
     /// Set by the editor's Play button; `Stage` takes it and starts playing
     /// the room.
     pub play_request: Option<RoomPlay>,
@@ -123,6 +126,7 @@ impl DebugMenu {
             is_game: true,
             zoom_show_full: true,
             show_dark: true,
+            show_enemy_states: false,
             play_request: None,
         }
     }
@@ -170,6 +174,12 @@ pub trait GameStateDebugMenu: GameState {
     /// The editor saves the open room if it has changed (before leaving it,
     /// on Play and on quit). Nothing for the game.
     fn autosave(&mut self, _stage: &mut DebugMenu) {}
+
+    /// The enemies' states for the overlay (`DebugMenu::show_enemy_states`):
+    /// where to write each (the top center of the enemy, in tiles) and what.
+    fn enemy_states(&self) -> Vec<(f32, f32, &'static str)> {
+        vec![]
+    }
     /// The editor commits the edits made since the last call as one undo
     /// step. Called every frame while no mouse button is held.
     fn edit_checkpoint(&mut self) {}

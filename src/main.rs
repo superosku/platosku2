@@ -200,6 +200,10 @@ impl EventHandler for Stage {
                                 edit_clicked = ui.button("Edit").clicked();
                                 restart_clicked = ui.button("Restart (R)").clicked();
                             });
+                            ui.add(egui::Checkbox::new(
+                                &mut self.debug_menu.show_enemy_states,
+                                "Show enemy states",
+                            ));
                             return;
                         }
 
@@ -232,6 +236,10 @@ impl EventHandler for Stage {
 
                         self.state.render_ui(ui, &mut self.debug_menu)
                     });
+
+                if self.debug_menu.show_enemy_states {
+                    draw_enemy_states(egui_ctx, &self.camera, &self.state.enemy_states());
+                }
             });
 
         if let Some(mut play) = self.debug_menu.play_request.take() {
@@ -431,6 +439,34 @@ fn start_room(debug_menu: &mut DebugMenu, start: &StartRoom) -> PlayingRoom {
     PlayingRoom {
         editor: Box::new(editor),
         play,
+    }
+}
+
+/// Writes each enemy's state above it (see `DebugMenu::show_enemy_states`),
+/// in small text with a dark shadow, behind the debug windows.
+fn draw_enemy_states(ctx: &egui::Context, camera: &Camera, states: &[(f32, f32, &str)]) {
+    let painter = ctx.layer_painter(egui::LayerId::new(
+        egui::Order::Background,
+        egui::Id::new("enemy_states"),
+    ));
+    let ppp = ctx.pixels_per_point();
+    let font = egui::FontId::monospace(11.0);
+    for &(x, y, state) in states {
+        // A little above the enemy (and its health bar).
+        let (sx, sy) = camera.tile_to_screen(x, y - 0.35);
+        let pos = egui::pos2(sx / ppp, sy / ppp);
+        for (offset, color) in [
+            (egui::vec2(1.0, 1.0), egui::Color32::BLACK),
+            (egui::vec2(0.0, 0.0), egui::Color32::WHITE),
+        ] {
+            painter.text(
+                pos + offset,
+                egui::Align2::CENTER_BOTTOM,
+                state,
+                font.clone(),
+                color,
+            );
+        }
     }
 }
 
