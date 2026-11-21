@@ -41,14 +41,14 @@ impl AnimationConfig for SlimeAnimationState {
 }
 
 /// Hits it takes: many, so it is a tough blob to whittle down.
-pub const HEALTH: u32 = 6;
+pub const HEALTH: u32 = 4;
 /// Ticks a new slime sits still before its first hop (tests rely on it
 /// standing still at first).
 pub const FIRST_IDLE_TICKS: u32 = 100;
 /// Ticks it sits still between hops (2 s).
 pub const IDLE_TICKS: u32 = 120;
 /// Ticks it crouches before a hop (the tell, its "charge"): a slow wind-up.
-pub const CROUCH_TICKS: u32 = 80;
+pub const CROUCH_TICKS: u32 = 40;
 /// The hop's start speed up (tiles per tick): always the same small hop,
 /// about 5 px high (v² / 2g), in the air for `HOP_AIR_TICKS`.
 const HOP_VY: f32 = -0.066;
