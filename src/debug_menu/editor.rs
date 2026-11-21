@@ -4,8 +4,11 @@ use super::common::{
     TileSelection, door_sides,
 };
 use crate::physics::EPS;
+use crate::state::common::BoundingBox;
 use crate::state::game_state::{Editor, GameState, Layer, ObjectMenu};
-use crate::state::map_like::{DoorDir, ObjectTemplate, ObjectTemplateType, Room, RoomVariant};
+use crate::state::map_like::{
+    DoorDir, MapLike, ObjectTemplate, ObjectTemplateType, Room, RoomVariant,
+};
 use crate::state::{BaseTile, OverlayTile};
 use egui::{Sense, Ui, Vec2};
 use egui_extras::{Column, TableBuilder};
@@ -46,6 +49,36 @@ fn tile_paint(
         }),
         TileSelection::Erase => None,
     }
+}
+
+/// The tile columns a box covers. A right edge exactly on a tile border does
+/// not cover the next tile, and `floor` (not `as i32`) keeps negative
+/// coordinates right.
+fn columns(bb: &BoundingBox) -> std::ops::RangeInclusive<i32> {
+    bb.x.floor() as i32..=(bb.x + bb.w - EPS).floor() as i32
+}
+
+/// The `y` that puts an object's bottom on the first floor below `bb`. Solid
+/// tiles and one-way platforms count as floor.
+fn snap_to_floor(map: &(impl MapLike + ?Sized), bb: &BoundingBox) -> f32 {
+    let is_floor = |x: i32, y: i32| map.is_solid_at_tile(x, y) || map.is_platform_at(x, y);
+    let mut y = bb.y.floor() as i32;
+
+    while !columns(bb).any(|x| is_floor(x, y + 1)) {
+        y += 1;
+    }
+    y as f32 + (1.0 - bb.h) - EPS
+}
+
+/// The `y` that puts an object's top against the first ceiling above `bb`.
+/// Platforms don't count: they can be passed from below.
+fn snap_to_ceiling(map: &(impl MapLike + ?Sized), bb: &BoundingBox) -> f32 {
+    let mut y = bb.y.floor() as i32;
+
+    while !columns(bb).any(|x| map.is_solid_at_tile(x, y - 1)) {
+        y -= 1;
+    }
+    y as f32 + EPS
 }
 
 impl GameStateDebugMenu for Editor {
@@ -90,39 +123,14 @@ impl GameStateDebugMenu for Editor {
                         self.objects_mut().push(template);
                     }
                     (_, true) => {
-                        let x1 = bb.x as i32;
-                        let x2 = (bb.x + bb.w) as i32;
-                        let mut y = bb.y.floor() as i32;
-
-                        while !self.map().is_solid_at_tile(x1, y + 1)
-                            && !self.map().is_solid_at_tile(x2, y + 1)
-                        {
-                            y += 1;
-                        }
-
-                        let new_template = ObjectTemplate::new(
-                            coords.x,
-                            y as f32 + (1.0 - bb.h) - EPS,
-                            template_type,
-                        );
-
-                        self.objects_mut().push(new_template);
+                        let y = snap_to_floor(self.map(), &bb);
+                        self.objects_mut()
+                            .push(ObjectTemplate::new(coords.x, y, template_type));
                     }
                     (true, _) => {
-                        let x1 = bb.x as i32;
-                        let x2 = (bb.x + bb.w) as i32;
-                        let mut y = bb.y.floor() as i32;
-
-                        while !self.map().is_solid_at_tile(x1, y - 1)
-                            && !self.map().is_solid_at_tile(x2, y - 1)
-                        {
-                            y -= 1;
-                        }
-
-                        let new_template =
-                            ObjectTemplate::new(coords.x, y as f32 + EPS, template_type);
-
-                        self.objects_mut().push(new_template);
+                        let y = snap_to_ceiling(self.map(), &bb);
+                        self.objects_mut()
+                            .push(ObjectTemplate::new(coords.x, y, template_type));
                     }
                 }
             }
@@ -894,6 +902,93 @@ mod tests {
 
     fn overlay(selection: TileSelection, now: OverlayTile) -> OverlayTile {
         tile_paint(selection, now).unwrap().1
+    }
+
+    /// A slime (10 px wide, 10 px high) with its top-left corner at `(x, y)`.
+    fn slime_bb(x: f32, y: f32) -> BoundingBox {
+        ObjectTemplate::new(x, y, ObjectTemplateType::Slime).get_bb()
+    }
+
+    const SLIME_H: f32 = 10.0 / 16.0;
+
+    /// Where the bottom of a slime that was snapped from `(x, y)` ends up.
+    fn floor_bottom(room: &Room, x: f32, y: f32) -> f32 {
+        snap_to_floor(room, &slime_bb(x, y)) + SLIME_H
+    }
+
+    fn ceiling_top(room: &Room, x: f32, y: f32) -> f32 {
+        snap_to_ceiling(room, &slime_bb(x, y))
+    }
+
+    #[test]
+    fn snap_to_floor_lands_on_the_floor_below() {
+        let room = Room::from_ascii(0, 0, &["#####", "#...#", "#...#", "#...#", "#####"]);
+        let bottom = floor_bottom(&room, 1.2, 1.1);
+        assert!((bottom - 4.0).abs() < 0.001, "bottom {bottom}");
+    }
+
+    #[test]
+    fn snap_to_floor_works_at_negative_x() {
+        // The slime is over tile -1 (solid below); tile 0 has a hole.
+        let room = Room::from_ascii(-3, 0, &["......", "......", "###.##", "######"]);
+        let bottom = floor_bottom(&room, -0.8, 0.5);
+        assert!((bottom - 2.0).abs() < 0.001, "bottom {bottom}");
+    }
+
+    #[test]
+    fn snap_to_floor_ignores_the_column_its_right_edge_only_touches() {
+        // Right edge is exactly at x = 1.0, so the slime does not cover tile 1.
+        let room = Room::from_ascii(0, 0, &["..", "..", ".#", "##"]);
+        let bottom = floor_bottom(&room, 0.375, 0.5);
+        assert!((bottom - 3.0).abs() < 0.001, "bottom {bottom}");
+    }
+
+    #[test]
+    fn snap_to_floor_lands_on_a_platform() {
+        let room = Room::from_ascii(0, 0, &["...", "...", ".-.", "...", "###"]);
+        let bottom = floor_bottom(&room, 1.2, 0.5);
+        assert!((bottom - 2.0).abs() < 0.001, "bottom {bottom}");
+    }
+
+    #[test]
+    fn snap_to_ceiling_hits_the_ceiling_above() {
+        let room = Room::from_ascii(0, 0, &["#####", "#...#", "#...#", "#...#", "#####"]);
+        let top = ceiling_top(&room, 1.2, 3.1);
+        assert!((top - 1.0).abs() < 0.001, "top {top}");
+    }
+
+    #[test]
+    fn snap_to_ceiling_works_at_negative_x() {
+        let room = Room::from_ascii(-3, 0, &["######", "###.##", "......", "......"]);
+        let top = ceiling_top(&room, -0.8, 2.5);
+        assert!((top - 2.0).abs() < 0.001, "top {top}");
+    }
+
+    #[test]
+    fn snap_to_ceiling_ignores_the_column_its_right_edge_only_touches() {
+        let room = Room::from_ascii(0, 0, &["##", ".#", "..", ".."]);
+        // Right edge exactly at x = 1.0 again, so only tile 0 counts.
+        let top = ceiling_top(&room, 0.375, 3.0);
+        assert!((top - 1.0).abs() < 0.001, "top {top}");
+    }
+
+    #[test]
+    fn snapping_is_the_same_mirrored() {
+        let rows = ["#######", "#.....#", "#..#..#", "#.....#", "#######"];
+        let mirrored: Vec<String> = rows
+            .iter()
+            .map(|r| r.chars().rev().collect::<String>())
+            .collect();
+        let mirrored: Vec<&str> = mirrored.iter().map(|r| r.as_str()).collect();
+        let a = Room::from_ascii(0, 0, &rows);
+        let b = Room::from_ascii(0, 0, &mirrored);
+        let w = 10.0 / 16.0;
+        for x in [1.1, 1.5, 2.2, 3.3, 4.4] {
+            // Mirror the left edge: x -> 7 - (x + w)
+            let mx = 7.0 - (x + w);
+            assert_eq!(floor_bottom(&a, x, 1.2), floor_bottom(&b, mx, 1.2), "x {x}");
+            assert_eq!(ceiling_top(&a, x, 3.2), ceiling_top(&b, mx, 3.2), "x {x}");
+        }
     }
 
     #[test]
