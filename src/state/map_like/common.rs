@@ -170,6 +170,7 @@ pub enum ObjectTemplateType {
     /// `d`), not in the editor. A high number keeps the enemies' numbers free.
     Dummy = 100,
     Spitter = 13,
+    Mimic = 12,
 }
 
 impl ObjectTemplateType {

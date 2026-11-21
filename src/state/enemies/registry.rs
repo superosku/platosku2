@@ -3,7 +3,7 @@
 //! new enemy is one row here (plus its `ObjectTemplateType` variant, its
 //! module and its sprite).
 
-use crate::state::enemies::{Bat, Burrower, CeilingBat, Dummy, Enemy, Slime, Spitter, Worm};
+use crate::state::enemies::{Bat, Burrower, CeilingBat, Dummy, Enemy, Mimic, Slime, Spitter, Worm};
 use crate::state::map_like::ObjectTemplateType;
 use crate::state::update_ctx::GameRng;
 
@@ -64,6 +64,13 @@ pub static ENEMIES: &[EnemyKind] = &[
         sprite: "spitter",
         in_editor: true,
         spawn: |x, y, _| Box::new(Spitter::new(x, y)),
+    },
+    EnemyKind {
+        object_type: ObjectTemplateType::Mimic,
+        letter: 'm',
+        sprite: "mimic",
+        in_editor: true,
+        spawn: |x, y, _| Box::new(Mimic::new(x, y)),
     },
     // Only for automated tests; it draws itself as a box (no sprite).
     EnemyKind {

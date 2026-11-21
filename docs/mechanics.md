@@ -161,6 +161,15 @@ are what was measured when a feature was written; re-measure before relying on t
   away. With no such spot (a player against a wall has few) it takes one of the closest further
   away (if there is none at all: somewhere random nearby). It can be hit only while out; a hit
   sends it down. Not knocked back. Test room: r_023.
+- **Mimic** (`enemies/mimic.rs`, ASCII `m`, 3 health): look before you grab. The crate's size and
+  look (its sprite is built from the crate's pixels). Disguised it doesn't move, hurt, get knocked
+  back, show a health bar or **close the doors** (`Enemy::keeps_doors_closed`), and every
+  `TWITCH_EVERY_TICKS` it twitches for `TWITCH_TICKS` (the tell: the lid lifts, eyes peek out).
+  It wakes when the player's center comes within `WAKE_RANGE_X` (and about level) or when hit:
+  it shakes open for `OPENING_TICKS` (the doors close now), then hops after the player (short low
+  hops with pauses, never into spikes or down a big drop, like the slime), 1 contact damage. Dead,
+  it spills `COINS` coins in a fixed fan (`Enemy::take_dropped_items`, `Item::popped_coin`). Test
+  room: r_027 (three crates and a mimic).
 - **Ceiling spitter** (`enemies/spitter.rs`, ASCII `p`, 3 health, a plant; the type is still
   called `Spitter` in room files): watch above, don't stand still under it. On its first update
   it hangs from the first ceiling above its tile (within `CEILING_SEARCH`), centered in the

@@ -49,6 +49,8 @@ fixed.
   even if another version would have fitted.
 
 ## Rendering
+- **The big map gives mimics away:** crates in visited rooms show a crate icon; a mimic is an
+  enemy, so it has none.
 - **The exit door uses the start door's minimap icon** (TODO in `minimap.rs`).
 - **Character sprite frame 21** isn't used by any animation.
 - The game's very first frame is drawn before the first tick, so it's all dark. One frame at

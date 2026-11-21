@@ -273,7 +273,7 @@ impl Item {
         self.is_flying() || (self.can_hit_enemy() && self.bb.vy >= CRATE_BREAK_MIN_FALL_VY)
     }
 
-    /// The `index`th coin popping out of something (e.g. a crate)
+    /// The `index`th coin popping out of something (a crate, a dead mimic)
     /// at `(x, y)` with velocity `(vx, vy)`: collectable after
     /// `SPAWNED_COIN_PICKUP_DELAY`, each further one a little later.
     pub fn popped_coin(x: f32, y: f32, vx: f32, vy: f32, index: u32) -> Item {

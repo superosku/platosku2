@@ -51,6 +51,7 @@ const DIRT: &[[f32; 4]] = &[rgb(115, 110, 104), rgb(146, 122, 88), rgb(164, 129,
 pub const SLIME_COLORS: &[[f32; 4]] = &[rgb(55, 148, 110), rgb(97, 167, 123), rgb(40, 108, 97)];
 pub const BAT_COLORS: &[[f32; 4]] = &[rgb(118, 66, 138), rgb(148, 93, 146), rgb(86, 48, 120)];
 pub const WORM_COLORS: &[[f32; 4]] = &[rgb(142, 12, 222), rgb(111, 10, 188), rgb(158, 44, 220)];
+pub const MIMIC_COLORS: &[[f32; 4]] = &[rgb(143, 86, 59), rgb(102, 57, 49), rgb(217, 160, 102)];
 pub const SPITTER_COLORS: &[[f32; 4]] = &[rgb(55, 148, 110), rgb(106, 190, 48), rgb(172, 50, 50)];
 pub const BURROWER_COLORS: &[[f32; 4]] = &[rgb(164, 129, 48), rgb(181, 148, 76), rgb(138, 111, 52)];
 

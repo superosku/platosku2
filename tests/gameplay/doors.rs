@@ -535,11 +535,35 @@ fn walking_over_a_closed_floor_door() {
     }
 }
 
+/// Room B with a mimic (looking like a crate) far from the door.
+const ROOM_B_MIMIC: &[&str] = &[
+    "##########", //
+    "#........#", //
+    "<.......m#", //
+    "##########", //
+];
+
+/// A disguised mimic doesn't close the doors; once it wakes, they close.
+fn a_disguised_mimic_leaves_the_door_open() {
+    for dir in [Key::Right, Key::Left] {
+        let mut sim = side_rooms(ROOM_B_MIMIC, dir, |b| b);
+        walk_into_room_b(&mut sim, dir);
+        sim.release_all().run(30);
+        assert!(door_is_open(&sim), "{dir:?}: open while it pretends");
+        sim.press(forward(dir));
+        sim.run_until(300, |g| g.enemies[0].debug_state() == "opening")
+            .unwrap_or_else(|| panic!("{dir:?}: should wake"));
+        sim.release_all().run(1);
+        assert!(!door_is_open(&sim), "{dir:?}: closes when it wakes");
+    }
+}
+
 /// The tests in this file, registered with the harness in main.rs.
 pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
         entering_a_room_with_enemies_closes_its_door,
         entering_a_room_without_enemies_leaves_its_door_open,
+        a_disguised_mimic_leaves_the_door_open,
         a_closing_door_pushes_the_player_into_the_room,
         the_push_out_of_a_closing_door_ignores_input,
         a_closed_door_blocks_the_way_back,

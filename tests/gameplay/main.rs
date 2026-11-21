@@ -26,6 +26,7 @@ mod enemies;
 mod floors;
 mod interactions;
 mod item_hits;
+mod mimic;
 mod particles;
 mod player;
 mod slime;
@@ -64,6 +65,7 @@ fn all_tests() -> Vec<(String, fn())> {
         ("slime", slime::tests()),
         ("burrower", burrower::tests()),
         ("spitter", spitter::tests()),
+        ("mimic", mimic::tests()),
     ];
     modules
         .into_iter()
