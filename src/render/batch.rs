@@ -41,21 +41,6 @@ impl UvRect {
     }
 }
 
-impl UvRect {
-    /// Mirrors the region vertically when `flip` is true.
-    pub fn flipped_y(self, flip: bool) -> UvRect {
-        if flip {
-            UvRect {
-                v0: self.v1,
-                v1: self.v0,
-                ..self
-            }
-        } else {
-            self
-        }
-    }
-}
-
 pub const WHITE: [f32; 4] = [1.0, 1.0, 1.0, 1.0];
 
 /// Indices of the two triangles of a quad whose corners are pushed in the

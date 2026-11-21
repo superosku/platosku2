@@ -84,7 +84,7 @@ impl Spitter {
                 vy: 0.0,
             },
             feedback: HitFeedback::default(),
-            health: Health::new(2),
+            health: Health::new(3),
             placed: false,
             ticks: 0,
             aim: (0.0, 1.0),
@@ -238,7 +238,18 @@ impl Enemy for Spitter {
                 self.animation_handler.get_atlas_index(),
                 self.bb(),
             )
-            .flipped_y(true),
+            // The art faces left; a quarter turn counter-clockwise points it down.
+            .turned(3),
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_takes_three_hits() {
+        assert_eq!(Spitter::new(0.0, 0.0).get_health().current, 3);
     }
 }

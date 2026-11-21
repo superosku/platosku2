@@ -16,8 +16,9 @@ pub struct Sprite {
     pub h: f32,
     /// Mirrored horizontally.
     pub flip: bool,
-    /// Mirrored vertically (upside down).
-    pub flip_y: bool,
+    /// Turned clockwise by this many quarter turns (0 to 3), after any
+    /// mirroring. Meant for roughly square sprites, which turn in place.
+    pub quarter_turns: u8,
     /// 0 = invisible, 1 = opaque.
     pub alpha: f32,
     /// How white the sprite is drawn: 0 = normal, 1 = a white silhouette
@@ -35,7 +36,7 @@ impl Sprite {
             w,
             h,
             flip: false,
-            flip_y: false,
+            quarter_turns: 0,
             alpha: 1.0,
             flash: 0.0,
         }
@@ -59,8 +60,11 @@ impl Sprite {
         Sprite { flip, ..self }
     }
 
-    pub fn flipped_y(self, flip_y: bool) -> Sprite {
-        Sprite { flip_y, ..self }
+    pub fn turned(self, quarter_turns: u8) -> Sprite {
+        Sprite {
+            quarter_turns: quarter_turns % 4,
+            ..self
+        }
     }
 
     pub fn with_alpha(self, alpha: f32) -> Sprite {
