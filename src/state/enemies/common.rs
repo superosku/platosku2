@@ -1,3 +1,4 @@
+use crate::physics::integrate_kinematic;
 use crate::sound_handler::Sound;
 use crate::state::common::{BoundingBox, Health, Pos};
 use crate::state::draw::DrawList;
@@ -65,6 +66,26 @@ pub fn react_to_hit(enemy: &mut dyn Enemy, knock_dir: Option<f32>) {
         bb.vx = dir * KNOCKBACK_VX;
         bb.vy = KNOCKBACK_VY;
     }
+}
+
+/// Runs a tick of the hitstop or knockback started by `react_to_hit`.
+/// Returns true while they last: the enemy's own update is skipped, and
+/// knockback moves it by physics alone.
+pub fn frozen_by_hit(enemy: &mut dyn Enemy, map: &GameMap) -> bool {
+    let feedback = enemy.feedback_mut();
+    if feedback.hitstop_ticks > 0 {
+        feedback.hitstop_ticks -= 1;
+        return true;
+    }
+    if feedback.knockback_ticks > 0 {
+        feedback.knockback_ticks -= 1;
+        let res = integrate_kinematic(map, enemy.bb(), true);
+        let bb = enemy.bb_mut();
+        *bb = res.new_bb;
+        bb.vx *= KNOCKBACK_FRICTION;
+        return true;
+    }
+    false
 }
 
 /// Short-lived reactions to being hit, counted in ticks. `Game` runs them

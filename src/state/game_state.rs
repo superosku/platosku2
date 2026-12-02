@@ -3,14 +3,12 @@ use super::map_like::{GameMap, MapLike, ObjectTemplate, Room, RoomVariant};
 use super::player::{Player, PlayerState, PlayerUpdateResult};
 use crate::camera::Camera;
 use crate::minimap::{Minimap, MinimapInput};
-use crate::physics::integrate_kinematic;
 use crate::sound_handler::{Sound, SoundPlayer};
 use crate::state::BoundingBox;
 use crate::state::Dir;
 use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{
-    EnemyHitResult, EnemyHitType, EnemyUpdateResult, HITSTOP_TICKS, KNOCKBACK_FRICTION,
-    react_to_hit,
+    EnemyHitResult, EnemyHitType, EnemyUpdateResult, HITSTOP_TICKS, frozen_by_hit, react_to_hit,
 };
 use crate::state::floor::FloorConfig;
 use crate::state::item::{
@@ -648,123 +646,212 @@ impl Game {
     }
 }
 
-impl GameState for Game {
-    fn update(&mut self, input: &InputState, sound: &dyn SoundPlayer) {
-        self.ticks += 1;
-        self.coin_streak.tick();
-        if matches!(self.player.state(), PlayerState::Dead) {
-            self.death_ticks = self.death_ticks.saturating_add(1);
-        }
-        if let Some(t) = &mut self.player.ticks_since_hurt {
-            *t = t.saturating_add(1);
-        }
-        // Up in front of the exit door: on to the next floor.
-        if input.up && self.player_is_at_exit() {
-            self.next_floor();
-            return;
-        }
+/// Whether the center of `bb` is in room `room` (never when `room` is `None`).
+fn is_in_room(map: &GameMap, bb: &BoundingBox, room: Option<usize>) -> bool {
+    let c = bb.center();
+    room.is_some() && map.get_room_at(c.x, c.y).map(|(i, _)| i) == room
+}
 
-        let mut ctx = UpdateCtx {
-            sound,
-            rng: &mut self.rng,
-        };
-        // For the spike rule: where the player was and how fast it fell.
-        let player_before = self.player.bb;
-        let player_can_fall_onto_spikes = self.player.can_fall_onto_spikes();
+/// An enemy overlapping the player: a stomp, a bounce off its armor, or
+/// contact damage.
+fn player_touches_enemy(player: &mut Player, enemy: &mut dyn Enemy, ctx: &mut UpdateCtx) {
+    let player_x = player.bb.get_center().x;
+    let mut should_hit_player = false;
+    if player.check_if_could_stomp(enemy.bb()) && enemy.blocks_hit(&EnemyHitType::Stomp, player_x) {
+        // An armored back: the player bounces off unhurt.
+        player.apply_stomping(enemy.bb().y);
+        ctx.sound.play(Sound::Clink);
+    } else if player.check_if_could_stomp(enemy.bb()) {
+        match enemy.maybe_got_hit_with_sound(EnemyHitType::Stomp, ctx) {
+            EnemyHitResult::DidNotHit => {
+                should_hit_player = true;
+            }
+            EnemyHitResult::GotHit => {
+                react_to_hit(enemy, None);
+                player.apply_stomping(enemy.bb().y);
+                ctx.sound.play(Sound::Clink);
+            }
+        }
+    } else {
+        should_hit_player = true;
+    }
+    // Contact damage needs a real overlap, not just touching edges.
+    if should_hit_player
+        && enemy.damage_box().overlaps(&player.hurtbox())
+        && let Some(contact_damage) = enemy.maybe_damage_player()
+        && player.can_be_hit()
+    {
+        ctx.sound.play(Sound::PlayerHit);
+        player.got_hit(contact_damage);
+        enemy.hit_player(&player.bb);
+    }
+}
 
-        let door_bbs: Vec<BoundingBox> = self
-            .map
+/// The player's swing reaching an enemy: a clink off armor, or a hit (once
+/// per swing).
+fn swing_at_enemy(player: &mut Player, enemy: &mut dyn Enemy, ctx: &mut UpdateCtx) {
+    let Some(swing_info) = player.get_swing_info() else {
+        return;
+    };
+    if !enemy.bb().overlaps_line(&swing_info.pivot, &swing_info.end) {
+        return;
+    }
+    let player_x = player.bb.get_center().x;
+    if enemy.blocks_hit(&EnemyHitType::Swing, player_x) {
+        // Clinks off armor: once per swing (the swing would overlap for
+        // several ticks).
+        if !player.swing_was_blocked {
+            player.swing_was_blocked = true;
+            ctx.sound.play(Sound::Clink);
+        }
+    } else if enemy.feedback().hit_by_swing != Some(player.swing_count)
+        && let EnemyHitResult::GotHit = enemy.maybe_got_hit_with_sound(EnemyHitType::Swing, ctx)
+    {
+        enemy.feedback_mut().hit_by_swing = Some(player.swing_count);
+        // Knocked away from the player; the swing also hits behind, so it's
+        // not just the way the player faces.
+        let dx = enemy.bb().center().x - player_x;
+        let dir = if dx < 0.0 { -1.0 } else { 1.0 };
+        react_to_hit(enemy, Some(dir));
+        player.hitstop_ticks = HITSTOP_TICKS;
+        ctx.sound.play(Sound::Clink);
+        // TODO: Maybe play a different sound here than what the stomp plays?
+    }
+}
+
+/// A flying item hitting the enemies it overlaps; armor bounces it back.
+fn item_hits_enemies(item: &mut Item, enemies: &mut [Box<dyn Enemy>], ctx: &mut UpdateCtx) {
+    for enemy in enemies {
+        if enemy.should_remove() || !enemy.bb().overlaps(item.bb()) {
+            continue;
+        }
+        if enemy.blocks_hit(&EnemyHitType::Projectile, item.bb().center().x) {
+            // Armor: the item bounces off it (once: then it moves away).
+            let towards = enemy.bb().center().x - item.bb().center().x;
+            if item.bb().vx * towards > 0.0 {
+                let (vx, vy) = (item.bb().vx, item.bb().vy);
+                item.set_v(-vx * BLOCKED_ITEM_BOUNCE, vy);
+                ctx.sound.play(Sound::Clink);
+            }
+        } else if let EnemyHitResult::GotHit =
+            enemy.maybe_got_hit_with_sound(EnemyHitType::Projectile, ctx)
+        {
+            let dir = if item.bb().vx < 0.0 { -1.0 } else { 1.0 };
+            react_to_hit(enemy.as_mut(), Some(dir));
+            item.slow_down(0.5);
+        }
+    }
+}
+
+impl Game {
+    /// The boxes of the closed doors. The player and items inside one are
+    /// pushed out into the player's room.
+    fn closed_door_boxes(&self) -> Vec<BoundingBox> {
+        self.map
             .doors
             .iter()
             .filter(|door| !door.is_open())
             .map(|door| door.bb())
-            .collect();
+            .collect()
+    }
 
-        // If player is inside one of the doors, we should move the player frame by frame towards
-        // being out of the door and towards the current room
+    /// Pushes the player, a tick at a time, out of the closed door they are
+    /// in and into the current room.
+    fn push_player_out_of_door(&mut self) {
+        let push_dir = self
+            .cur_room_index
+            .and_then(|room| self.map.way_out_of_door(&self.player.bb, room));
+        if push_dir == Some((0, -1)) {
+            // Going up: a little bit of "jump", to land on the door.
+            self.player.bb.vy = -0.1;
+        }
+        if let Some(push_dir) = push_dir {
+            if push_dir.1 != 0 {
+                // Up or down: keep the vertical speed (a fall goes on
+                // falling, going up got its boost above), but never stall.
+                let vy = self.player.bb.vy;
+                self.player.bb.y += push_dir.1 as f32 * vy.abs().max(DOOR_PUSH_SPEED);
+            } else {
+                self.player.bb.x += push_dir.0 as f32 * DOOR_PUSH_SPEED;
+            }
+        }
+        // With no free spot in the current room nearby, the player stays
+        // put; it doesn't happen with the doors rooms have.
+    }
+
+    /// The player's own update, unless a closed door pushes them out or a
+    /// hit of their own freezes them.
+    fn update_player(
+        &mut self,
+        input: &InputState,
+        door_bbs: &[BoundingBox],
+        sound: &dyn SoundPlayer,
+    ) {
         if door_bbs.iter().any(|bb| self.player.bb.overlaps(bb)) {
-            let push_dir = self
-                .cur_room_index
-                .and_then(|room| self.map.way_out_of_door(&self.player.bb, room));
-            if push_dir == Some((0, -1)) {
-                // Going up: a little bit of "jump", to land on the door.
-                self.player.bb.vy = -0.1;
-            }
-            if let Some(push_dir) = push_dir {
-                if push_dir.1 != 0 {
-                    // Up or down: keep the vertical speed (a fall goes on
-                    // falling, going up got its boost above), but never stall.
-                    let vy = self.player.bb.vy;
-                    self.player.bb.y += push_dir.1 as f32 * vy.abs().max(DOOR_PUSH_SPEED);
-                } else {
-                    self.player.bb.x += push_dir.0 as f32 * DOOR_PUSH_SPEED;
-                }
-            }
-            // With no free spot in the current room nearby, the player stays
-            // put; it doesn't happen with the doors rooms have.
-        } else if self.player.hitstop_ticks > 0 {
+            self.push_player_out_of_door();
+            return;
+        }
+        if self.player.hitstop_ticks > 0 {
             // Frozen by a hit; remember presses for when it ends.
             self.player.hitstop_ticks -= 1;
             self.buffered_jump |= input.jump_pressed;
             self.buffered_swing |= input.swing_pressed;
-        } else {
-            let mut player_input = input.clone();
-            player_input.jump_pressed |= std::mem::take(&mut self.buffered_jump);
-            player_input.swing_pressed |= std::mem::take(&mut self.buffered_swing);
-            let update_results = self.player.update(&player_input, &self.map, &mut ctx);
-            for result in update_results {
-                match result {
-                    PlayerUpdateResult::AddItem { mut item } => {
-                        item.leave_thrower();
-                        self.items.push(item);
-                    }
-                    PlayerUpdateResult::Effect(effect) => self.particles.emit(&effect),
-                    PlayerUpdateResult::PickUpItem => {
-                        let player_x = self.player.bb.get_center().x;
-                        let item_index = self
-                            .items
-                            .iter()
-                            .position(|item| item.overlaps(&self.player.bb));
-                        // An enemy that can be carried now.
-                        let enemy_pick = self.enemies.iter().enumerate().find_map(|(i, enemy)| {
-                            let touching =
-                                !enemy.should_remove() && enemy.bb().overlaps(&self.player.bb);
-                            touching
-                                .then(|| enemy.carried_form())
-                                .flatten()
-                                .map(|item| (i, item))
-                        });
-                        // With both under the player, the one closer to their center.
-                        let dist = |bb: &BoundingBox| (bb.center().x - player_x).abs();
-                        let take_enemy = match (item_index, &enemy_pick) {
-                            (Some(i), Some((e, _))) => {
-                                dist(self.enemies[*e].bb()) < dist(self.items[i].bb())
-                            }
-                            (None, Some(_)) => true,
-                            _ => false,
-                        };
-                        if take_enemy && let Some((index, item)) = enemy_pick {
-                            self.enemies.remove(index);
-                            self.player.set_item(item);
-                        } else if let Some(index) = item_index {
-                            let item = self.items.remove(index);
-                            self.player.set_item(item);
-                        }
-                    }
+            return;
+        }
+        let mut player_input = input.clone();
+        player_input.jump_pressed |= std::mem::take(&mut self.buffered_jump);
+        player_input.swing_pressed |= std::mem::take(&mut self.buffered_swing);
+        let mut ctx = UpdateCtx {
+            sound,
+            rng: &mut self.rng,
+        };
+        let update_results = self.player.update(&player_input, &self.map, &mut ctx);
+        for result in update_results {
+            match result {
+                PlayerUpdateResult::AddItem { mut item } => {
+                    item.leave_thrower();
+                    self.items.push(item);
                 }
+                PlayerUpdateResult::Effect(effect) => self.particles.emit(&effect),
+                PlayerUpdateResult::PickUpItem => self.pick_up_item(),
             }
         }
+    }
 
-        // Landing on spikes kills, even through immunity.
-        if player_can_fall_onto_spikes
-            && lands_on_spikes(&self.map, &player_before, &self.player.bb)
-        {
-            sound.play(Sound::PlayerHit);
-            self.player.kill();
+    /// Picks up the item or carriable enemy under the player; with both, the
+    /// one closer to their center.
+    fn pick_up_item(&mut self) {
+        let player_x = self.player.bb.get_center().x;
+        let item_index = self
+            .items
+            .iter()
+            .position(|item| item.overlaps(&self.player.bb));
+        // An enemy that can be carried now.
+        let enemy_pick = self.enemies.iter().enumerate().find_map(|(i, enemy)| {
+            let touching = !enemy.should_remove() && enemy.bb().overlaps(&self.player.bb);
+            touching
+                .then(|| enemy.carried_form())
+                .flatten()
+                .map(|item| (i, item))
+        });
+        let dist = |bb: &BoundingBox| (bb.center().x - player_x).abs();
+        let take_enemy = match (item_index, &enemy_pick) {
+            (Some(i), Some((e, _))) => dist(self.enemies[*e].bb()) < dist(self.items[i].bb()),
+            (None, Some(_)) => true,
+            _ => false,
+        };
+        if take_enemy && let Some((index, item)) = enemy_pick {
+            self.enemies.remove(index);
+            self.player.set_item(item);
+        } else if let Some(index) = item_index {
+            let item = self.items.remove(index);
+            self.player.set_item(item);
         }
+    }
 
-        // Flying (e.g. thrown) items knock the items they hit, and fast ones
-        // (also falling) break crates.
+    /// Flying (e.g. thrown) items knock the items they hit, and fast ones
+    /// (also falling) break crates.
+    fn knock_items_into_each_other(&mut self) {
         for i in 0..self.items.len() {
             if !self.items[i].breaks_crates() {
                 continue;
@@ -789,7 +876,15 @@ impl GameState for Game {
                 }
             }
         }
+    }
 
+    /// Moves the items and lets them meet the player (pickups, hurting,
+    /// shields, swings) and the enemies.
+    fn update_items(&mut self, door_bbs: &[BoundingBox], sound: &dyn SoundPlayer) {
+        let mut ctx = UpdateCtx {
+            sound,
+            rng: &mut self.rng,
+        };
         let mut new_items = Vec::new();
         let mut new_enemies: Vec<Box<dyn Enemy>> = Vec::new();
         self.items.retain_mut(|item| {
@@ -917,34 +1012,8 @@ impl GameState for Game {
                 }
             }
 
-            // Item hitting enemies
             if item.can_hit_enemy() {
-                for enemy in &mut self.enemies {
-                    if enemy.should_remove() || !enemy.bb().overlaps(item.bb()) {
-                        continue;
-                    }
-                    if enemy.blocks_hit(&EnemyHitType::Projectile, item.bb().center().x) {
-                        // Armor: the item bounces off it (once: then it moves away).
-                        let towards = enemy.bb().center().x - item.bb().center().x;
-                        if item.bb().vx * towards > 0.0 {
-                            let (vx, vy) = (item.bb().vx, item.bb().vy);
-                            item.set_v(-vx * BLOCKED_ITEM_BOUNCE, vy);
-                            sound.play(Sound::Clink);
-                        }
-                    } else {
-                        match enemy.maybe_got_hit_with_sound(EnemyHitType::Projectile, &mut ctx) {
-                            EnemyHitResult::GotHit => {
-                                let dir = if item.bb().vx < 0.0 { -1.0 } else { 1.0 };
-                                react_to_hit(enemy.as_mut(), Some(dir));
-                                item.slow_down(0.5);
-                                // Projectile slows down here?
-                            }
-                            EnemyHitResult::DidNotHit => {
-                                // Projectile does not slow down here?
-                            }
-                        }
-                    }
-                }
+                item_hits_enemies(item, &mut self.enemies, &mut ctx);
             }
 
             // Player damage from items
@@ -959,29 +1028,25 @@ impl GameState for Game {
         });
         self.items.extend(new_items);
         self.enemies.extend(new_enemies);
+    }
 
+    /// Updates the enemies in the player's room and their meetings with the
+    /// player, then removes the dead ones (with a burst) and those that
+    /// turned into items.
+    fn update_enemies(&mut self, sound: &dyn SoundPlayer) {
+        let mut ctx = UpdateCtx {
+            sound,
+            rng: &mut self.rng,
+        };
         // Enemies in the player's room (for `EnemyUpdateResult::SpawnEnemy`).
         let mut room_enemies = self
             .enemies
             .iter()
-            .filter(|e| {
-                let c = e.bb().center();
-                self.cur_room_index.is_some()
-                    && self.map.get_room_at(c.x, c.y).map(|(i, _)| i) == self.cur_room_index
-            })
+            .filter(|e| is_in_room(&self.map, e.bb(), self.cur_room_index))
             .count();
         let mut spawned_enemies: Vec<Box<dyn Enemy>> = Vec::new();
         for enemy in &mut self.enemies {
-            // Skip enemy if not in the current room
-            let enemy_center = enemy.bb().center();
-            if let Some((enemy_room_index, _)) =
-                self.map.get_room_at(enemy_center.x, enemy_center.y)
-                && let Some(cur_room_index) = self.cur_room_index
-            {
-                if enemy_room_index != cur_room_index {
-                    continue;
-                }
-            } else {
+            if !is_in_room(&self.map, enemy.bb(), self.cur_room_index) {
                 continue;
             }
 
@@ -992,16 +1057,7 @@ impl GameState for Game {
                 continue;
             }
             let enemy_before = *enemy.bb();
-            let feedback = enemy.feedback_mut();
-            let results = if feedback.hitstop_ticks > 0 {
-                feedback.hitstop_ticks -= 1;
-                vec![]
-            } else if feedback.knockback_ticks > 0 {
-                feedback.knockback_ticks -= 1;
-                let res = integrate_kinematic(&self.map, enemy.bb(), true);
-                let bb = enemy.bb_mut();
-                *bb = res.new_bb;
-                bb.vx *= KNOCKBACK_FRICTION;
+            let results = if frozen_by_hit(enemy.as_mut(), &self.map) {
                 vec![]
             } else {
                 enemy.notice_items(&self.items);
@@ -1046,71 +1102,10 @@ impl GameState for Game {
                 continue;
             }
 
-            let player_x = self.player.bb.get_center().x;
             if enemy.bb().overlaps(&self.player.bb) {
-                let mut should_hit_player = false;
-                if self.player.check_if_could_stomp(enemy.bb())
-                    && enemy.blocks_hit(&EnemyHitType::Stomp, player_x)
-                {
-                    // An armored back: the player bounces off unhurt.
-                    self.player.apply_stomping(enemy.bb().y);
-                    sound.play(Sound::Clink);
-                } else if self.player.check_if_could_stomp(enemy.bb()) {
-                    match enemy.maybe_got_hit_with_sound(EnemyHitType::Stomp, &mut ctx) {
-                        EnemyHitResult::DidNotHit => {
-                            should_hit_player = true;
-                        }
-                        EnemyHitResult::GotHit => {
-                            react_to_hit(enemy.as_mut(), None);
-                            self.player.apply_stomping(enemy.bb().y);
-                            sound.play(Sound::Clink);
-                        }
-                    }
-                } else {
-                    should_hit_player = true;
-                }
-                // Contact damage needs a real overlap, not just touching edges.
-                if should_hit_player
-                    && enemy.damage_box().overlaps(&self.player.hurtbox())
-                    && let Some(contact_damage) = enemy.maybe_damage_player()
-                    && self.player.can_be_hit()
-                {
-                    sound.play(Sound::PlayerHit);
-                    self.player.got_hit(contact_damage);
-                    enemy.hit_player(&self.player.bb);
-                }
+                player_touches_enemy(&mut self.player, enemy.as_mut(), &mut ctx);
             }
-
-            if let Some(swing_info) = self.player.get_swing_info()
-                && enemy.bb().overlaps_line(&swing_info.pivot, &swing_info.end)
-                && enemy.blocks_hit(&EnemyHitType::Swing, player_x)
-            {
-                // Clinks off armor: once per swing (the swing would overlap
-                // for several ticks).
-                if !self.player.swing_was_blocked {
-                    self.player.swing_was_blocked = true;
-                    sound.play(Sound::Clink);
-                }
-            } else if let Some(swing_info) = self.player.get_swing_info()
-                && enemy.bb().overlaps_line(&swing_info.pivot, &swing_info.end)
-                // Once per swing.
-                && enemy.feedback().hit_by_swing != Some(self.player.swing_count)
-            {
-                match enemy.maybe_got_hit_with_sound(EnemyHitType::Swing, &mut ctx) {
-                    EnemyHitResult::DidNotHit => {}
-                    EnemyHitResult::GotHit => {
-                        enemy.feedback_mut().hit_by_swing = Some(self.player.swing_count);
-                        // Knocked away from the player; the swing also hits
-                        // behind, so it's not just the way the player faces.
-                        let dx = enemy.bb().center().x - self.player.bb.get_center().x;
-                        let dir = if dx < 0.0 { -1.0 } else { 1.0 };
-                        react_to_hit(enemy.as_mut(), Some(dir));
-                        self.player.hitstop_ticks = HITSTOP_TICKS;
-                        sound.play(Sound::Clink);
-                        // TODO: Maybe play a different sound here than what the stomp plays?
-                    }
-                }
-            }
+            swing_at_enemy(&mut self.player, enemy.as_mut(), &mut ctx);
         }
         self.enemies.extend(spawned_enemies);
         // Dead enemies burst into particles right away; enemies that turned
@@ -1134,12 +1129,11 @@ impl GameState for Game {
             }
             keep
         });
-        self.particles.update(&self.map);
+    }
 
-        // Store the current and previous room as well as how many frames the previous has
-        // been the previous. This is used for centering the camera and displaying the "black"
-        // around the current room (/ rooms).
-
+    /// Tracks the room the player is in, and the previous one for the
+    /// camera and the dark transition between them.
+    fn update_current_room(&mut self) {
         let player_center = self.player.bb.get_center();
         if let Some((room_index, _room)) = self.map.get_room_at(player_center.x, player_center.y)
             && self.cur_room_index != Some(room_index)
@@ -1172,37 +1166,58 @@ impl GameState for Game {
             }
         }
         self.prev_room_show_frames = 0.max(self.prev_room_show_frames - 1);
-
-        // Handle doors
-        if let Some(cur_room_index) = self.cur_room_index {
-            let mut list_of_bools: Vec<bool> = self
-                .enemies
-                .iter()
-                .filter(|enemy| enemy.keeps_doors_closed())
-                .map(|enemy| {
-                    let center = enemy.bb().center();
-                    let enemy_room = self.map.get_room_at(center.x, center.y);
-                    if let Some((index, _)) = enemy_room
-                        && index == cur_room_index
-                    {
-                        return true;
-                    };
-                    false
-                })
-                .collect();
-            list_of_bools.retain(|b| *b);
-            let room_has_enemies = !list_of_bools.is_empty();
-
-            for door in &mut self.map.doors {
-                door.update(!room_has_enemies);
-            }
-        } else {
-            for door in &mut self.map.doors {
-                door.update(true)
-            }
-        }
     }
 
+    /// The doors close while the player's room has an enemy that keeps them
+    /// closed.
+    fn update_doors(&mut self) {
+        let room_has_enemies = self.enemies.iter().any(|enemy| {
+            enemy.keeps_doors_closed() && is_in_room(&self.map, enemy.bb(), self.cur_room_index)
+        });
+        for door in &mut self.map.doors {
+            door.update(!room_has_enemies);
+        }
+    }
+}
+
+impl GameState for Game {
+    fn update(&mut self, input: &InputState, sound: &dyn SoundPlayer) {
+        self.ticks += 1;
+        self.coin_streak.tick();
+        if matches!(self.player.state(), PlayerState::Dead) {
+            self.death_ticks = self.death_ticks.saturating_add(1);
+        }
+        if let Some(t) = &mut self.player.ticks_since_hurt {
+            *t = t.saturating_add(1);
+        }
+        // Up in front of the exit door: on to the next floor.
+        if input.up && self.player_is_at_exit() {
+            self.next_floor();
+            return;
+        }
+
+        // For the spike rule: where the player was and how fast it fell.
+        let player_before = self.player.bb;
+        let player_can_fall_onto_spikes = self.player.can_fall_onto_spikes();
+        let door_bbs = self.closed_door_boxes();
+
+        self.update_player(input, &door_bbs, sound);
+
+        // Landing on spikes kills, even through immunity.
+        if player_can_fall_onto_spikes
+            && lands_on_spikes(&self.map, &player_before, &self.player.bb)
+        {
+            sound.play(Sound::PlayerHit);
+            self.player.kill();
+        }
+
+        self.knock_items_into_each_other();
+        self.update_items(&door_bbs, sound);
+        self.update_enemies(sound);
+        self.particles.update(&self.map);
+        self.update_current_room();
+        self.update_doors();
+    }
     fn update_camera(&mut self, camera: &mut Camera, zoom_show_all: bool) {
         camera.shake = self.camera_shake();
         if zoom_show_all {
