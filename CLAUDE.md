@@ -20,7 +20,7 @@ Put temporary files (logs, screenshots, scripts) in `target/claude/`, which is g
 
 ## Docs
 - **This file:** architecture, conventions, tools. Keep it to "where things are and how we work"; it is read at the start of every session.
-- **`docs/mechanics.md`:** how each system behaves and why (combat feedback, items, spikes, rooms and variants, map generation, editor, rendering and sound details). Read the section for the system you change, and update it with the change.
+- **`docs/mechanics.md`:** the rules and reasons behind each system that the code doesn't make obvious: why a mechanic works the way it does, decisions from play-testing, how systems interact (combat feedback, items, spikes, rooms and variants, map generation, editor, rendering and sound details). Not a retelling of the code: no step-by-step of what a function does, no lists of constants. Read the section for the system you change, and update it when a rule or a reason changes.
 - **`docs/known-issues.md`:** known quirks and design decisions. Add what you find; remove what you fix.
 - **`docs/editor-checklist.md`:** how to check editor changes.
 - **`docs/handoff/`:** notes between sessions. **Start with `roadmap.md`** (direction, decisions, what's next) and the file for the step you're working on.
@@ -172,13 +172,14 @@ cargo run --example sprite_sheet -- character 0-7               # enlarged frame
    | Rendering, UI, sprites, animations | no automated test; check visually with `capture` / `sprite_sheet` |
    | Editor | `capture --editor` plus `docs/editor-checklist.md` |
 4. **For a bug fix,** first write a test that reproduces the bug and confirm it **fails** on the old code, then fix it and confirm it passes.
-5. **Implement.** Keep game logic deterministic and follow the existing patterns (result enums, `UpdateCtx`, the "adding an enemy" checklist). **Tuning numbers live in the code:** a constant with a doc comment saying what it does and what it feels like (e.g. "a drop of about a tile onto the head"). Docs name the constant, they don't copy its value.
+5. **Implement.** Keep game logic deterministic and follow the existing patterns (result enums, `UpdateCtx`, the "adding an enemy" checklist). **Tuning numbers:** a plain number where it is used is fine, and the user finds it easier to read and tweak. Make it a named constant when it is used in several places, a test refers to it, or its meaning isn't clear where it is used. Docs don't copy values.
 6. **Check:** `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`, `cargo test --all-targets`. For anything visible, capture screenshots and look at them. Smoke-run the game when touching the main loop or rendering (`cargo run`, check the log for panics).
-7. **Update docs:** `docs/mechanics.md` for behaviour, `docs/known-issues.md` for quirks, the README TODO list, `docs/handoff/roadmap.md` when a roadmap step moves, and this file only when architecture, tools or conventions change.
+7. **Update docs:** `docs/mechanics.md` when a rule or a reason changes, `docs/known-issues.md` for quirks, the README TODO list, `docs/handoff/roadmap.md` when a roadmap step moves, and this file only when architecture, tools or conventions change.
 8. **Commit and open a PR** (see Conventions). The user can watch the new gameplay tests with `cargo test --test gameplay -- --watch <filter>`.
 
 ## Conventions
 - Small, focused changes. Keep the game behaving the same unless the change is meant to alter it.
+- **Comments say why, not what.** Name things so the code reads on its own, and comment only what it can't say: why a value or approach was chosen, constraints and traps (determinism, what a test relies on, workarounds), non-obvious math. No comments that repeat a name or the line below, and no history ("used to", "the user asked"): that belongs in the commit message. A doc comment is fine where it adds something the name doesn't. Older code has more comments than this; trim them in files you change anyway, and delete comments a change made wrong.
 - Work on a branch. Commit each finished step as its own small commit once the checks above pass (unless the user asked to hold commits until they've tested).
 - **Changes reach `main` through pull requests the user reviews and merges.** When the work is ready, push the branch and open a PR against `main` (`gh pr create`). Never merge into `main` yourself, locally or on GitHub. Keep refactors and features in separate PRs. The remote uses SSH.
 - Keep the README TODO list up to date when features land.
