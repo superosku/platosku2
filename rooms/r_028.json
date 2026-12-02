@@ -254,11 +254,6 @@
   ],
   "object_templates": [
     {
-      "x": 1.25,
-      "y": 6.3749,
-      "object_type": "Crate"
-    },
-    {
       "x": 1.9232385,
       "y": 6.3749,
       "object_type": "Slime"
@@ -287,6 +282,11 @@
       "x": 3.1950536,
       "y": 6.3749,
       "object_type": "Slime"
+    },
+    {
+      "x": 2.3309462,
+      "y": 6.3749,
+      "object_type": "Crate"
     }
   ],
   "disabled": false
