@@ -6,7 +6,7 @@ A 2D platformer prototype written in Rust (edition 2024). It is a hobby project,
 
 ```sh
 cargo run                                   # run the game (800x600 window); must run from repo root (assets are loaded by relative path)
-cargo run -- r_016 [--variant N] [--seed N] # play one room from the editor (Edit, Play, R); for tuning enemies and rooms
+cargo run -- r_NNN [--variant N] [--seed N] # play one room from the editor (Edit, Play, R); for tuning enemies and rooms
 cargo test --all-targets                    # tests
 cargo fmt --all -- --check                  # CI checks formatting
 cargo clippy --all-targets -- -D warnings   # CI fails on ANY clippy warning
@@ -29,7 +29,7 @@ Keeping the docs useful:
 - **Docs describe the current state, not history.** Git keeps the history: no "done" lists, per-change dates or measurement logs. A change that makes a sentence false (a renamed constant, a deleted room) fixes that sentence in the same commit.
 - **Handoff files are for open work.** When the work is merged, move what still matters (behaviour to `mechanics.md`, decisions and next steps to `roadmap.md`) and delete the file or cut it down to its open questions.
 - **Project status and the user's decisions go in `roadmap.md`, not in Claude's memory**, so the user can review them in PRs. Memory is only for how the user likes to work.
-- Rooms are content the user edits and deletes; name one in a doc only when it matters, and check the name when touching that doc.
+- **Docs don't name rooms.** Rooms are content the user edits, deletes and adds all the time. To find rooms with an enemy, a variant or door layers, look at the room files or the editor's level table; examples use `r_NNN`.
 
 ## Project layout
 - `src/main.rs`: the game binary (window, input, debug UI). Everything else is in the library (`src/lib.rs`), so tests and tools can use it.
@@ -145,8 +145,8 @@ cargo run --example capture -- scripts/jump_demo.txt --every 10 # plus every 10 
 cargo run --example capture -- scripts/jump_demo.txt --big-map  # big map (as if M were held) instead of the corner minimap
 cargo run --example capture -- script.txt --big-map --reveal     # ... with every room shown (look at generated maps)
 cargo run --example capture -- --editor rooms/                  # the editor's view of every room and version -> target/claude/shots/editor/
-cargo run --example capture -- --editor rooms/r_016.json --variant 1            # one version (r_016 has the only variant)
-cargo run --example capture -- --editor rooms/r_016.json --variant 0 --menu 0   # the base, object 0's menu open (highlighted)
+cargo run --example capture -- --editor rooms/r_NNN.json --variant 1            # one version (1 = the first variant)
+cargo run --example capture -- --editor rooms/r_NNN.json --variant 0 --menu 0   # the base, object 0's menu open (highlighted)
 cargo run --example sprite_sheet -- list                        # sprite names and frame counts
 cargo run --example sprite_sheet -- character 0-7               # enlarged frames -> target/claude/sprites/character.png
 ```
