@@ -6,7 +6,7 @@ Use it after changing the editor (`src/debug_menu/`, the editor's drawing in `re
 
 ```sh
 cargo run --example capture -- --editor rooms/                    # every room and version -> target/claude/shots/editor/
-cargo run --example capture -- --editor rooms/r_005.json --variant 1 --menu 0 --out target/claude/shots/editor_menu
+cargo run --example capture -- --editor rooms/r_016.json --variant 0 --menu 0 --out target/claude/shots/editor_menu
 ```
 
 Look at the PNGs: tiles, doors (arrows), enemy and item spawn icons, objects below 100 % half

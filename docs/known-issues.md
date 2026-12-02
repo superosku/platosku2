@@ -25,15 +25,11 @@ fixed.
 - Physics counts a right edge exactly on a tile's left edge as touching it, so at a pit's right
   ledge a player whose edge is exactly on the ledge's edge still lands (the left ledge needs 1 px
   of overlap).
-- The 3-wide pit in r_015 is a tight jump.
 
 ## Map and rooms
 - **The exit room sometimes fits nowhere** (about 1 map in 12 with 6 rooms, fewer with more):
   the map then has no exit and is one room short. Already on `main` before door layers; the test
   `every_map_has_an_exit` (ignored) pins it, and the floor test allows that case.
-- **`r_019.json`'s right door at (0, 1) doesn't lead out of the room**, which fails three content
-  tests (`doors_face_out_of_the_room`, `map_generation_works_for_many_seeds`,
-  `every_room_is_used_about_equally_often`). Came with the room on `main`.
 - **Door layers aren't checked for reachability**: with some doors on, a layer could block
   another door's way (e.g. a ladder in a jump's path). That's the level designer's job; Play
   rolls the doors so combinations get tried.
@@ -41,10 +37,8 @@ fixed.
   (high side doors, C shapes), but nothing tests every shape. See `docs/handoff/map-loops.md`.
 - **All doors of the map close together**, not just the current room's. Only the current
   room is lit, so it doesn't show.
-- **The generator starts from the first enabled room with a start door:** r_008 now (r_007, the
-  old start room, is disabled).
-- **r_015 (the spike test room) is disabled for generation:** 34 tiles wide with doors only on
-  its short sides, it made a quarter of the maps wider than 2:1.
+- **The generator starts from the first enabled room with a start door** (r_008, the only one
+  now). r_019 is the only exit room, so every floor ends in the same room.
 - **Big maps lean on the 2:1 aspect limit,** because most rooms are wide and grow the map
   sideways.
 - **A room whose drawn version doesn't fit counts as failed** for the generator's early stop,
@@ -53,7 +47,6 @@ fixed.
 ## Rendering
 - **The big map gives mimics away:** crates in visited rooms show a crate icon; a mimic is an
   enemy, so it has none.
-- **The exit door uses the start door's minimap icon** (TODO in `minimap.rs`).
 - **Character sprite frame 21** isn't used by any animation.
 - The game's very first frame is drawn before the first tick, so it's all dark. One frame at
   startup; left as is.
