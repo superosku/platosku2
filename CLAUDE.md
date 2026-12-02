@@ -56,7 +56,7 @@ Put temporary files (logs, screenshots, scripts) in `target/claude/`, which is g
 - `MapLike` trait: tile queries (`get_at`, `is_solid_at_tile`, `is_ladder_at`, `is_platform_at`, `is_spikes_at`, `overlaps_solid`, …), implemented by `Room` and `GameMap`.
 - Tiles: `BaseTile` (NotPartOfRoom, Empty, Stone, Wood; everything except Empty is solid) + `OverlayTile` (Ladder, Platform, LadderPlatform, StartDoor, ExitDoor, Spikes, LadderSpikes). New enum variants go at the end (room JSON stores the names).
 - `Room` (`room.rs`): serde JSON in `rooms/r_NNN.json`. Base and overlay tiles, position, `doors`, `object_templates` (enemies and items with a spawn `chance`), `variants` (`variant.rs`: alternative versions painted over the room's inside), door `layer`s (added when the door is connected) and `disabled`. `Room::from_ascii(x, y, &[rows])` builds a room from ASCII art for tests (characters in its doc comment).
-- `GameMap::new_random(&rooms, rng, room_count)` (`game_map.rs`): a start room, then uniformly chosen rooms (and versions) placed where they grow the map's bounding box least, then the exit room last. `GameMap::from_single_room`. `MapDoor`: doors between rooms (always open for now).
+- `GameMap::new_random(&rooms, rng, room_count)` (`game_map.rs`): a start room, then uniformly chosen rooms (and versions) placed where they grow the map's bounding box least, then the exit room last. After each room, generated **connector rooms** (`connector.rs`, `Room::connector`) join free doors around holes, making loops. `GameMap::from_single_room`. `MapDoor`: doors between rooms (always open for now); `GameMap::links` the rooms each joins.
 - Details (chances, variant rules, generator scoring): `docs/mechanics.md`.
 - Coordinates: world units are **tiles** (1.0 = one tile = 16 px, `state::common::TILE_SIZE`). Positions are f32, tile indices i32, and y grows downward.
 
@@ -137,6 +137,7 @@ You can look at PNGs with the Read tool. Use these to check rendering, UI and sp
 cargo run --example capture -- scripts/jump_demo.txt            # PNG at every snap -> target/claude/shots/jump_demo/
 cargo run --example capture -- scripts/jump_demo.txt --every 10 # plus every 10 ticks (animations)
 cargo run --example capture -- scripts/jump_demo.txt --big-map  # big map (as if M were held) instead of the corner minimap
+cargo run --example capture -- script.txt --big-map --reveal     # ... with every room shown (look at generated maps)
 cargo run --example capture -- --editor rooms/                  # the editor's view of every room and version -> target/claude/shots/editor/
 cargo run --example capture -- --editor rooms/r_005.json --variant 1 --menu 0   # one version, object 0's menu open (highlighted)
 cargo run --example sprite_sheet -- list                        # sprite names and frame counts
@@ -149,7 +150,7 @@ cargo run --example sprite_sheet -- character 0-7               # enlarged frame
 - Sprite edits: edit `assets/sprites/*.aseprite`, re-export the atlas (README.md), then use `sprite_sheet` and a capture to review.
 
 ### Map statistics
-`cargo run --release --example map_stats` prints map size, aspect, fill and room usage over many seeds; `-- --show N` draws seed N's map as ASCII. Use it before and after generator or room changes.
+`cargo run --release --example map_stats` prints map size, aspect, fill, room usage, loops and connectors over many seeds; `-- --show N` draws seed N's map as ASCII. In the game, the debug window's **Show big map** + **Reveal whole map** + **Regenerate map** show one generated map after another. Use it before and after generator or room changes.
 
 ## How to develop a feature
 1. **Agree on the plan first.** The user likes to discuss and agree before work starts: describe the approach, open questions and trade-offs, then wait for a go-ahead. Ask when a change would alter existing game behaviour.

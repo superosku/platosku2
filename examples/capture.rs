@@ -1,11 +1,13 @@
 //! Plays an input script with real rendering and saves a PNG screenshot at every
 //! `snap` marker (and optionally every N ticks).
 //!
-//!     cargo run --example capture -- scripts/jump_demo.txt [--out DIR] [--every N] [--big-map]
+//!     cargo run --example capture -- scripts/jump_demo.txt [--out DIR] [--every N] [--big-map] [--reveal]
 //!     cargo run --example capture -- --editor rooms/r_005.json [--variant N] [--menu I] [--out DIR]
 //!     cargo run --example capture -- --editor rooms/
 //!
 //! `--big-map` draws the big map (as if M were held) instead of the corner minimap.
+//! `--reveal` shows every room on the minimap, visited or not (the debug
+//! window's "Reveal whole map"), e.g. to look at generated maps.
 //!
 //! `--editor` draws the editor's world view (tiles, doors, enemy and item spawns,
 //! chances, a variant over its faded base) of a room file, one PNG per version
@@ -44,6 +46,7 @@ struct Args {
     clean_out_dir: bool,
     every: Option<u64>,
     big_map: bool,
+    reveal: bool,
 }
 
 fn parse_args() -> Result<Args, String> {
@@ -52,6 +55,7 @@ fn parse_args() -> Result<Args, String> {
     let mut out_dir = None;
     let mut every = None;
     let mut big_map = false;
+    let mut reveal = false;
     let mut editor = false;
     let mut variant = None;
     let mut menu = None;
@@ -73,6 +77,7 @@ fn parse_args() -> Result<Args, String> {
                 every = Some(n);
             }
             "--big-map" => big_map = true,
+            "--reveal" => reveal = true,
             "--editor" => {
                 editor = true;
                 script_path = Some(args.next().ok_or("--editor needs a room file or folder")?);
@@ -104,6 +109,7 @@ fn parse_args() -> Result<Args, String> {
         clean_out_dir,
         every,
         big_map,
+        reveal,
     })
 }
 
@@ -116,12 +122,16 @@ struct Capture {
     out_dir: PathBuf,
     every: Option<u64>,
     big_map: bool,
+    reveal: bool,
     shot_count: u32,
     camera_settled: bool,
 }
 
 impl Capture {
     fn render(&mut self) {
+        if self.reveal {
+            self.sim.game.reveal_map();
+        }
         // show_dark, and the small minimap unless --big-map, like the game view.
         self.renderer
             .draw(&mut self.sim.game, &self.camera, true, self.big_map);
@@ -266,7 +276,7 @@ fn capture_editor(args: &Args, renderer: &mut Renderer, target: TextureId) -> Re
 fn main() {
     let args = parse_args().unwrap_or_else(|e| {
         eprintln!(
-            "{e}\nusage: cargo run --example capture -- <script.txt> [--out DIR] [--every N] [--big-map]\n       cargo run --example capture -- --editor <room.json|folder> [--variant N] [--menu I] [--out DIR]"
+            "{e}\nusage: cargo run --example capture -- <script.txt> [--out DIR] [--every N] [--big-map] [--reveal]\n       cargo run --example capture -- --editor <room.json|folder> [--variant N] [--menu I] [--out DIR]"
         );
         std::process::exit(2);
     });
@@ -313,6 +323,7 @@ fn main() {
         out_dir: args.out_dir,
         every: args.every,
         big_map: args.big_map,
+        reveal: args.reveal,
         shot_count: 0,
         camera_settled: false,
     };

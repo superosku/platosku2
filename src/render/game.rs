@@ -7,6 +7,7 @@ use crate::state::GameState;
 use crate::state::draw::{DrawList, Sprite};
 use crate::state::game_state::{Editor, Game, Layer};
 use crate::state::map_like::DoorDir;
+use crate::state::map_like::connector::{CONNECTOR_TINT, SHOW_CONNECTORS};
 
 /// What the HUD shows, besides the player's health bar and the minimap.
 #[derive(Default)]
@@ -58,6 +59,19 @@ impl DrawableGameState for Game {
     }
 
     fn draw_world(&self, out: &mut DrawList) {
+        if SHOW_CONNECTORS {
+            for room in self.map.rooms.iter().filter(|room| room.connector) {
+                let (x0, y0) = room.get_pos();
+                for y in 0..room.h {
+                    for x in 0..room.w {
+                        if room.get_absolute(x, y).0 == BaseTile::Empty {
+                            let (x, y) = ((x0 + x as i32) as f32, (y0 + y as i32) as f32);
+                            out.rect(x, y, 1.0, 1.0, CONNECTOR_TINT);
+                        }
+                    }
+                }
+            }
+        }
         for door in &self.map.doors {
             let (x, y) = door.sprite_pos();
             out.sprite(Sprite::new("door", door.get_atlas_index(), x, y, 1.0, 1.0));

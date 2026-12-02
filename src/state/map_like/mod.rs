@@ -1,4 +1,5 @@
 pub mod common;
+pub mod connector;
 pub mod game_map;
 pub mod room;
 pub mod variant;

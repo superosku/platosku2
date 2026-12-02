@@ -27,6 +27,10 @@ pub struct Room {
     /// when there are none, so room files without variants stay as they were.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub variants: Vec<RoomVariant>,
+    /// A generated connector room (see `map_like::connector`), only on a
+    /// generated map. Not saved.
+    #[serde(skip, default)]
+    pub connector: bool,
 
     #[serde(skip, default)]
     all_overlays: Vec<OverlayInfo>,
@@ -97,6 +101,7 @@ impl Room {
             all_overlays: Vec::new(),
             disabled: false,
             variants: Vec::new(),
+            connector: false,
             tile_revision: new_tile_revision(),
         }
     }

@@ -101,6 +101,10 @@ pub struct DebugMenu {
     /// Writes each enemy's state (`Enemy::debug_state`, e.g. "crouching")
     /// above it while playing, to talk about what it is doing.
     pub show_enemy_states: bool,
+    /// Keep the big map open, as if M were held (for looking at generated maps).
+    pub show_big_map: bool,
+    /// Show every room of the map on the minimap, visited or not.
+    pub reveal_map: bool,
     /// Set by the editor's Play button; `Stage` takes it and starts playing
     /// the room.
     pub play_request: Option<RoomPlay>,
@@ -127,6 +131,8 @@ impl DebugMenu {
             zoom_show_full: true,
             show_dark: true,
             show_enemy_states: false,
+            show_big_map: false,
+            reveal_map: false,
             play_request: None,
         }
     }

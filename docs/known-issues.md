@@ -37,6 +37,8 @@ fixed.
 - **Door layers aren't checked for reachability**: with some doors on, a layer could block
   another door's way (e.g. a ladder in a jump's path). That's the level designer's job; Play
   rolls the doors so combinations get tried.
+- **Connector rooms aren't checked for reachability**: ladders cover the climbs found so far
+  (high side doors, C shapes), but nothing tests every shape. See `docs/handoff/map-loops.md`.
 - **All doors of the map close together**, not just the current room's. Only the current
   room is lit, so it doesn't show.
 - **The generator starts from the first enabled room with a start door:** r_008 now (r_007, the
