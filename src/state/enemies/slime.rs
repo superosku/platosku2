@@ -183,7 +183,7 @@ impl Enemy for Slime {
         // A hop to the player from here: which way, and whether it lands
         // safely.
         let toward = self.dir_to(player);
-        let toward_sign = if toward.goes_right() { 1.0 } else { -1.0 };
+        let toward_sign = toward.sign();
         let safe_now = hop_lands_safely(map, &self.bb, toward_sign, HOP_DISTANCE, SAFE_DROP);
         let in_range = (player.center().x - self.bb.center().x).abs() <= ATTACK_RANGE_X;
         let step_safe = hop_lands_safely(map, &self.bb, toward_sign, STEP_DISTANCE, SAFE_DROP);
@@ -219,7 +219,7 @@ impl Enemy for Slime {
                 if *ticks_left == 0 {
                     // The way it faces (it turned before crouching, and
                     // checked the landing then).
-                    let sign = if self.dir.goes_right() { 1.0 } else { -1.0 };
+                    let sign = self.dir.sign();
                     self.bb.vy = HOP_VY;
                     self.bb.vx = sign * HOP_VX;
                     self.state = SlimeState::Hopping;

@@ -11,7 +11,7 @@ use crate::state::item::Item;
 use crate::state::update_ctx::GameRng;
 use rand::Rng;
 use rand::seq::IndexedRandom;
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 
 #[derive(PartialEq)]
 enum DoorAnimationState {
@@ -843,7 +843,7 @@ impl GameMap {
         &self,
         x: i32,
         y: i32,
-        room_indexes: &HashSet<usize>,
+        room_indexes: &BTreeSet<usize>,
     ) -> bool {
         for room_index in 0..self.rooms.len() {
             if !room_indexes.contains(&room_index) {
@@ -874,7 +874,7 @@ impl GameMap {
             })
     }
 
-    pub fn get_bounds_for_rooms(&self, rooms: &HashSet<usize>) -> (i32, i32, u32, u32) {
+    pub fn get_bounds_for_rooms(&self, rooms: &BTreeSet<usize>) -> (i32, i32, u32, u32) {
         let mut min_x = i32::MAX;
         let mut min_y = i32::MAX;
         let mut max_x = i32::MIN;

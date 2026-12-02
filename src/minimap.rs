@@ -2,7 +2,7 @@ use crate::camera::Camera;
 use crate::render::{Renderer, UvRect};
 use crate::state::item::{Item, ItemType};
 use crate::state::map_like::{BaseTile, GameMap, MapLike};
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 #[derive(Clone, Copy)]
@@ -98,7 +98,7 @@ pub struct UnexploredDoor {
 /// Every door with a visited room on one side and an unvisited one on the
 /// other, in the map's door order. A door with no room behind it (a room
 /// played from the editor) has nothing to explore.
-pub fn unexplored_doors(map: &GameMap, visited_rooms: &HashSet<usize>) -> Vec<UnexploredDoor> {
+pub fn unexplored_doors(map: &GameMap, visited_rooms: &BTreeSet<usize>) -> Vec<UnexploredDoor> {
     let is_visited = |x, y| {
         map.get_room_at_i(x, y)
             .is_some_and(|(index, _)| visited_rooms.contains(&index))
@@ -155,7 +155,7 @@ impl RoomIcon {
 pub fn room_icons(
     map: &GameMap,
     items: &[Item],
-    visited_rooms: &HashSet<usize>,
+    visited_rooms: &BTreeSet<usize>,
 ) -> Vec<(usize, Vec<RoomIcon>)> {
     let mut icons: Vec<Vec<RoomIcon>> = vec![Vec::new(); map.rooms.len()];
     if let Some((x, y)) = map.exit_pos()
@@ -205,7 +205,7 @@ pub fn minimap_cell(
     map: &GameMap,
     tx: i32,
     ty: i32,
-    visited_rooms: &HashSet<usize>,
+    visited_rooms: &BTreeSet<usize>,
     current_room_index: usize,
 ) -> MinimapCell {
     let mut visited_here = map
@@ -386,7 +386,7 @@ pub struct MinimapInput<'a> {
     /// The items lying around, for the room icons.
     pub items: &'a [Item],
     pub current_room_index: usize,
-    pub visited_rooms: &'a HashSet<usize>,
+    pub visited_rooms: &'a BTreeSet<usize>,
     /// The game's tick count, for animation.
     pub ticks: u64,
 }
@@ -408,7 +408,7 @@ fn marker_pulse(ticks: u64) -> f32 {
 
 pub struct Minimap {
     minimap_smooth_center: Option<(f32, f32)>, // Smooth the transition of the centered room
-    visited_rooms: HashSet<usize>, // Copy of the game's visited rooms; defines what rooms to show
+    visited_rooms: BTreeSet<usize>, // Copy of the game's visited rooms; defines what rooms to show
     previous_room_index: Option<usize>, // Used for defining when to recreate the minimap texture
     location: Option<MinimapLocation>,
     /// The game's tick count at the last draw.
@@ -444,7 +444,7 @@ const MINIMAP_CENTER_LERP: f32 = 0.13;
 
 impl Minimap {
     pub fn new() -> Minimap {
-        let visited_rooms = HashSet::new();
+        let visited_rooms = BTreeSet::new();
         // for i in 0..100 {
         //     visited_rooms.insert(i);
         // }
@@ -803,7 +803,7 @@ mod tests {
     }
 
     fn cell_at(map: &GameMap, x: i32, y: i32, visited: &[usize]) -> MinimapCell {
-        let visited: HashSet<usize> = visited.iter().copied().collect();
+        let visited: BTreeSet<usize> = visited.iter().copied().collect();
         minimap_cell(map, 10 + x, 20 + y, &visited, 0)
     }
 
@@ -828,7 +828,7 @@ mod tests {
     #[test]
     fn border_tiles_keep_their_material() {
         let map = GameMap::from_single_room(Room::from_ascii(0, 0, &["#WW", "#.W", "###"]));
-        let visited: HashSet<usize> = [0].into_iter().collect();
+        let visited: BTreeSet<usize> = [0].into_iter().collect();
         assert_eq!(
             minimap_cell(&map, 1, 0, &visited, 0),
             MinimapCell::Wall { wood: true }
@@ -842,7 +842,7 @@ mod tests {
     #[test]
     fn doors_between_rooms_know_their_direction() {
         let map = three_rooms();
-        let visited: HashSet<usize> = [0].into_iter().collect();
+        let visited: BTreeSet<usize> = [0].into_iter().collect();
         let door = |goes_up_down| MinimapCell::Open {
             current: true,
             overlay: OpenOverlay::Door { goes_up_down },
@@ -855,7 +855,7 @@ mod tests {
     #[test]
     fn other_rooms_are_not_current() {
         let map = map();
-        let visited: HashSet<usize> = [0].into_iter().collect();
+        let visited: BTreeSet<usize> = [0].into_iter().collect();
         assert_eq!(
             minimap_cell(&map, 11, 21, &visited, 1),
             MinimapCell::Open {
@@ -909,7 +909,7 @@ mod tests {
 
     /// The unexplored doors as `(x, y, heading)`, sorted by position.
     fn doors(map: &GameMap, visited: &[usize]) -> Vec<(i32, i32, Heading)> {
-        let visited: HashSet<usize> = visited.iter().copied().collect();
+        let visited: BTreeSet<usize> = visited.iter().copied().collect();
         let mut doors: Vec<_> = unexplored_doors(map, &visited)
             .into_iter()
             .map(|d| (d.x, d.y, d.heading))
@@ -938,7 +938,7 @@ mod tests {
         let below = map.get_room_at_i(2, 3).unwrap().0;
         let stone = MinimapCell::Wall { wood: false };
         let cell = |x, y, visited: &[usize], current| {
-            let visited: HashSet<usize> = visited.iter().copied().collect();
+            let visited: BTreeSet<usize> = visited.iter().copied().collect();
             minimap_cell(&map, x, y, &visited, current)
         };
         let side_door = |current| MinimapCell::Open {
@@ -968,7 +968,7 @@ mod tests {
     }
 
     fn icons(map: &GameMap, items: &[Item], visited: &[usize]) -> Vec<(usize, Vec<RoomIcon>)> {
-        let visited: HashSet<usize> = visited.iter().copied().collect();
+        let visited: BTreeSet<usize> = visited.iter().copied().collect();
         room_icons(map, items, &visited)
     }
 

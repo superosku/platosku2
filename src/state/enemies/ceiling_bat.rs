@@ -57,7 +57,7 @@ pub const RETURN_SPEED: f32 = 0.04;
 const RETURN_GIVE_UP_TICKS: u32 = 300;
 /// Ticks the bat stays asleep after getting back before it can wake again.
 pub const REST_TICKS: u32 = 60;
-/// Ticks a hit makes the bat immune, so one swing hits only once.
+/// Ticks of immunity after any hit (swing, stomp or thrown item).
 const IMMUNITY_TICKS: u32 = 20;
 
 enum CeilingBatState {

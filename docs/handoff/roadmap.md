@@ -70,13 +70,12 @@ own PR, apart from feature work:
 - Split `Game::update` (about 550 lines) into phase methods, with no behaviour change: the
   "enemy in the current room" check is written three times, hurting the player in four places,
   and `Game` changes enemy and player internals (hitstop, flash, knockback) that belong to them.
-- One hit-protection mechanism for enemies: `HitFeedback::hit_by_swing` makes a swing hit once,
-  but five enemies still keep their own `immunity_ticks` (now only against thrown items; their
-  comments still say it's for swings). Changes behaviour, so ask first. Maybe a shared base struct
-  for the fields every enemy repeats (`bb`, `feedback`, `health`).
-- Name the inline tuning numbers, mostly in `player.rs` and `Game::update`.
-- Small leftovers: delete `src/state/coin.rs`, rename `Player::_handle_normal`, `BTreeSet` for
-  `visited_rooms`, a `Dir` to ±1 helper.
+- One hit-protection rule for enemies: `HitFeedback::hit_by_swing` makes a swing hit once, and
+  five enemies also keep their own `immunity_ticks`, each its own way. Swings ignore it on the slime
+  and the test dummy; on the ceiling bat, mimic, spitter and burrower (its own 90 ticks) it
+  blocks every hit, so a second swing right after the first misses. Changes
+  behaviour, so ask first. Maybe a shared base struct for the fields every enemy repeats (`bb`,
+  `feedback`, `health`).
 
 ## Smaller open items the user has mentioned
 

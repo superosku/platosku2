@@ -57,6 +57,3 @@ fixed.
   renderer's tile cache; game logic must never read it.
 - **The editor's egui panels can't be captured** (`capture --editor` draws only the world view),
   so the tool rows, level table and menus are checked by hand (`docs/editor-checklist.md`).
-
-## Code
-- `coin.rs` is dead code (not in `state/mod.rs`).

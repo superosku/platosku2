@@ -361,10 +361,7 @@ impl Player {
 
                 let angle_rad = start_angle + fraction * total_rads;
 
-                let dir_move = match self.dir {
-                    Dir::Left => -0.1,
-                    Dir::Right => 0.1,
-                };
+                let dir_move = self.dir.sign() * 0.1;
 
                 let pivot_x = self.bb.x + self.bb.w / 2.0 + dir_move;
                 let pivot_y = self.bb.y + self.bb.h / 2.0 + 0.05;
@@ -388,7 +385,7 @@ impl Player {
         }
     }
 
-    pub fn _handle_normal(
+    fn handle_normal(
         &mut self,
         input: &InputState,
         map: &dyn MapLike,
@@ -456,11 +453,7 @@ impl Player {
                 if input.down {
                     if self.on_ground {
                         let (x, y) = self.drop_position(&item, map);
-                        let forward = match self.dir {
-                            Dir::Left => -1.0,
-                            Dir::Right => 1.0,
-                        };
-                        item.set_xyv(x, y, forward * DROP_FORWARD_VX, 0.0);
+                        item.set_xyv(x, y, self.dir.sign() * DROP_FORWARD_VX, 0.0);
                     } else {
                         // Throw item downwards
                         ctx.sound.play(Sound::Throw);
@@ -469,11 +462,7 @@ impl Player {
                         item.set_xyv(
                             self.bb.x,
                             self.bb.y,
-                            self.bb.vx * inherit
-                                + match self.dir {
-                                    Dir::Left => -0.1,
-                                    Dir::Right => 0.1,
-                                } * push,
+                            self.bb.vx * inherit + self.dir.sign() * 0.1 * push,
                             self.bb.vy * inherit + 0.05 * push,
                         )
                     }
@@ -483,10 +472,7 @@ impl Player {
                     let push = item.item_type().push_factor();
                     let inherit = item.item_type().inherit_factor();
                     let (throw_vx, throw_vy) = if input.up { (0.1, -0.2) } else { (0.15, -0.05) };
-                    let forward = match self.dir {
-                        Dir::Left => -1.0,
-                        Dir::Right => 1.0,
-                    };
+                    let forward = self.dir.sign();
                     item.set_xyv(
                         // TODO: Should set the projectiles center and not the corner here?
                         self.bb.x + 5.0 / TILE_SIZE - item.bb().w / 2.0,
@@ -620,7 +606,7 @@ impl Player {
                     self.state = PlayerState::Normal;
                 }
 
-                update_results.append(&mut self._handle_normal(input, map, ctx));
+                update_results.append(&mut self.handle_normal(input, map, ctx));
             }
             PlayerState::Dead => {
                 let res = integrate_kinematic(map, &self.bb, true);
@@ -632,7 +618,7 @@ impl Player {
             }
 
             PlayerState::Normal => {
-                update_results.append(&mut self._handle_normal(input, map, ctx));
+                update_results.append(&mut self.handle_normal(input, map, ctx));
             }
             PlayerState::OnLadder => {
                 self.animation_handler

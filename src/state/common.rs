@@ -39,6 +39,14 @@ impl Dir {
     pub fn goes_right(&self) -> bool {
         matches!(self, Dir::Right)
     }
+
+    /// -1.0 for left, 1.0 for right.
+    pub fn sign(self) -> f32 {
+        match self {
+            Dir::Left => -1.0,
+            Dir::Right => 1.0,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
