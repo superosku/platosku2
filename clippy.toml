@@ -57,3 +57,8 @@ disallowed-methods = [
     { path = "f64::hypot", reason = "platform-dependent result; use libm for deterministic game logic" },
     { path = "f64::cbrt", reason = "platform-dependent result; use libm for deterministic game logic" },
 ]
+
+# Long functions are where code turns hard to change (Game::update grew to
+# 550 lines). `too_many_lines` is enabled in Cargo.toml; the longest today is
+# Player::handle_normal at about 150 lines.
+too-many-lines-threshold = 160

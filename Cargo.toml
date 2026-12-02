@@ -27,3 +27,6 @@ libtest-mimic = "0.8.2"
 name = "gameplay"
 path = "tests/gameplay/main.rs"
 harness = false
+
+[lints.clippy]
+too_many_lines = "warn"
