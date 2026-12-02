@@ -82,9 +82,8 @@ waiting for play-testing (one commit per enemy).
   maybe a theme per floor. Floor 1: only the easiest enemies.
 - **Room tags** in the room JSON (difficulty, kind: normal/shop/treasure/exit), so the generator
   can pick rooms per floor. The `disabled` flag might fold into this.
-- **Parked designs** (the user wants to read a plan first): **loops** in the map (connecting
-  rooms that end up next to each other) and **generated filler rooms** (L, T and + shaped
-  connectors). Pathfinding / reachability checks: not now (level design's job).
+- **Loops in the map** with generated L, T and + shaped connector rooms: first version on
+  branch `map-loops` (2026-11-20), see `docs/handoff/map-loops.md`.
 - **Parked idea: sub rooms** (agreed as a good idea, not scheduled): back doors into the
   background that lead to a pocket room off the main map (treasure, challenge) or a tunnel that
   comes out in a hidden part of another room. See `docs/handoff/sub-rooms.md`.

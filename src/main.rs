@@ -173,7 +173,7 @@ impl EventHandler for Stage {
             self.state.as_mut(),
             &self.camera,
             self.debug_menu.show_dark,
-            self.input.show_map,
+            self.input.show_map || self.debug_menu.show_big_map,
         );
         self.frames += 1;
         let draw_total = date::now() - draw_start;

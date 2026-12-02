@@ -64,6 +64,8 @@ This is my platformer game (prototype) written in rust.
    * [x] Doors close until the room's enemies are dead
    * [x] Use the room `disabled` flag in map generation (the editor's checkbox; disabled rooms are skipped)
    * [x] Compact, roughly square maps (rooms are placed where they grow the map's bounding box least)
+   * [x] Loops: generated connector rooms join free doors around holes in the map (first version, not yet playable)
+   * [ ] Playable connectors (ladders, platforms), loot in them
  * Optimizations
    * [x] Sprites and rectangles are batched (one draw call per texture change)
    * [x] The tile mesh is cached and rebuilt only when the map changes or the camera moves away

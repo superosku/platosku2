@@ -563,6 +563,15 @@ impl Game {
         self.particles.clear();
     }
 
+    /// Marks every room as visited, so the minimap shows the whole map (a
+    /// debug view for looking at generated maps).
+    pub fn reveal_map(&mut self) {
+        if self.visited_rooms.len() < self.map.rooms.len() {
+            self.visited_rooms.extend(0..self.map.rooms.len());
+            self.minimap = Minimap::new();
+        }
+    }
+
     /// Whether the player stands on the ground in front of the exit door.
     fn player_is_at_exit(&self) -> bool {
         let Some((ex, ey)) = self.map.exit_pos() else {
@@ -1557,7 +1566,8 @@ mod tests {
     /// known bug (`every_map_has_an_exit` in game_map.rs): sometimes the exit
     /// room fits nowhere, and the map is one room short without it.
     fn assert_map_size(game: &Game, rooms: std::ops::RangeInclusive<usize>, seed: u64) {
-        let count = game.map.rooms.len();
+        // Connectors come on top of the floor's room count.
+        let count = game.map.room_count_without_connectors();
         let has_exit = game.map.exit_pos().is_some();
         let no_exit_bug = !has_exit && count + 1 >= *rooms.start() && count < *rooms.end();
         assert!(

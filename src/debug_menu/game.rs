@@ -22,6 +22,14 @@ impl GameStateDebugMenu for Game {
             &mut stage.show_enemy_states,
             "Show enemy states",
         ));
+        ui.add(egui::Checkbox::new(&mut stage.show_big_map, "Show big map"));
+        ui.add(egui::Checkbox::new(
+            &mut stage.reveal_map,
+            "Reveal whole map",
+        ));
+        if stage.reveal_map {
+            self.reveal_map();
+        }
     }
 
     /// The enemies in the player's room (the others don't update).

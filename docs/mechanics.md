@@ -272,8 +272,8 @@ velocity (they teleport), so spikes can't kill them; they don't surface on spike
 `GameMap::new_random(&rooms, rng, room_count)` ignores disabled rooms, starts from the **first**
 room that has a StartDoor, then attaches rooms without a start or exit door, door to door, until
 there are `room_count - 1`. Then it attaches one **exit room** (a room with an ExitDoor, e.g.
-`r_011.json`) **last**, and not to the start room, so it is a dead end with nothing behind it
-(the future boss room).
+`r_011.json`) **last**, and not to the start room, so nothing is attached behind it (the future
+boss room; a connector can still join it into a loop, see Connectors).
 
 - **Uniform choice:** each attempt (`try_attach_room`) picks the room to add **uniformly at
   random** (so no room or kind of room is favoured). Whenever a room is picked (the start room
@@ -298,6 +298,38 @@ there are `room_count - 1`. Then it attaches one **exit room** (a room with an E
   failed since the last added room, the generator stops early (else `MAX_ATTACH_ATTEMPTS`). A
   candidate counts as failed when the version drawn for it didn't fit, even if another version
   would have.
+- **Connectors (loops):** after **every room added** (normal rooms and the exit room),
+  `GameMap::add_connectors` adds generated connector rooms (`map_like/connector.rs`,
+  `Room::connector`) as long as one fits, each making a loop. For each free door it searches
+  windows of `CONNECTOR_MIN_SIZE` to `CONNECTOR_MAX_SIZE` tiles with the door on an edge facing
+  in; the connector joins the free doors on that window's edges facing in (not on a corner),
+  **one per room** (only one door between two rooms; with two doors of one room on the edges,
+  each is tried, and the other stays a wall), if there are at least two and two of them belong to
+  rooms `CONNECTOR_MIN_ROOM_DISTANCE` doors apart (so the loop has at least 4 rooms; the others
+  may be their neighbours). Other rooms' free doors are never covered. **3-way connectors are
+  preferred:** after every room added only 3- and 4-way connectors are looked for; 2-way ones
+  are added once the map (with the exit) is complete, so they don't take a hole first. It is found as a one tile wide path of empty tiles (from each door
+  straight out, then with at most one bend to a hub below the highest door, on the row of the
+  lowest one, so the low part is a floor and the climb is at the high door, on either side) with stone
+  around it (diagonals too); the rest of its box is not part of it, so L, T and + shapes come
+  out by themselves. It fits when its path is outside every room and its walls are outside or on
+  solid tiles of rooms (shared walls) and cover no other free door. The ones joining the most
+  doors, then with the shortest path, are preferred; one of those is picked at random.
+  - **Widening:** the chosen connector's path then widens towards its inside, the middle
+    (average position) of its tiles that aren't doors (`connector::grow`): a tile in a horizontal
+    stretch widens up or down towards it, one in a vertical stretch left or right, by up to
+    `CONNECTOR_WIDEN` tiles, where the tile and its wall fit (outside every room, no other room's
+    free door covered, no room opened: `GameMap::connector_can_open`). An L fills its inner
+    corner, a U between its arms; a straight corridor stays thin.
+  - **Ladders:** from the top of each vertical stretch of the path, and from below each door in
+    its ceiling (a `Down` door of the room above), down to the bottom of the open area (not onto
+    a floor door). So a C (two side doors stacked on one side) and an L from a high side door
+    down to a floor door can be climbed; jump off the ladder's top into the door.
+  - Mirrored doors give a mirrored connector (unit test).
+
+  Connectors come **on top of** the floor's room count (`room_count_without_connectors`), have no
+  objects, have no door layers of their own, and `GameMap::links` records the rooms each door
+  joins (`loop_count` = doors - rooms + 1). Plan and next steps: `docs/handoff/map-loops.md`.
 - **Measuring:** `cargo run --example map_stats` prints size, aspect, fill and room usage over
   many seeds (`-- --show N` draws game seed N's map as ASCII); `tests/content.rs` checks that
   rooms are used about equally and maps stay roughly square. Long rooms with doors only on

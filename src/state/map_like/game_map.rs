@@ -1,4 +1,8 @@
 use super::common::{BaseTile, DoorDir, MapLike, OverlayInfo, OverlayTile, new_tile_revision};
+use super::connector::{
+    CONNECTOR_MIN_ROOM_DISTANCE, FreeDoor, build_connector, build_connector_from, connector_path,
+    door_on_edge, grow, windows_for,
+};
 use super::room::Room;
 use crate::state::animation_handler::{AnimationConfig, AnimationConfigResult, AnimationHandler};
 use crate::state::common::BoundingBox;
@@ -7,7 +11,7 @@ use crate::state::item::Item;
 use crate::state::update_ctx::GameRng;
 use rand::Rng;
 use rand::seq::IndexedRandom;
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
 #[derive(PartialEq)]
 enum DoorAnimationState {
@@ -182,6 +186,8 @@ struct Placement {
 pub struct GameMap {
     pub rooms: Vec<Room>,
     pub doors: Vec<MapDoor>,
+    /// The two rooms (indices into `rooms`) each door of `doors` joins.
+    pub links: Vec<(usize, usize)>,
 
     base: Vec<BaseTile>,
     overlay: Vec<OverlayTile>,
@@ -314,6 +320,7 @@ impl GameMap {
         let mut game_map = GameMap {
             rooms: vec![room],
             doors,
+            links: Vec::new(),
             all_overlays: Vec::new(),
             x: 0,
             y: 0,
@@ -342,6 +349,8 @@ impl GameMap {
     /// Each time a room is picked, one of its versions (the base or a
     /// variant) is picked uniformly; rooms are classified (start, exit or
     /// normal) by their base, and every version must keep that (content test).
+    /// After each room added, connector rooms make loops where they fit (see
+    /// [`GameMap::add_connectors`]); they don't count towards `room_count`.
     /// When the map is done, the layers of the connected doors are painted.
     pub fn new_random(room_candidates: &[Room], rng: &mut GameRng, room_count: usize) -> GameMap {
         let room_candidates: Vec<&Room> = room_candidates
@@ -367,6 +376,7 @@ impl GameMap {
         let mut game_map = GameMap {
             rooms: vec![first_room],
             doors: Vec::new(),
+            links: Vec::new(),
             all_overlays: Vec::new(),
             x: 0,
             y: 0,
@@ -385,12 +395,14 @@ impl GameMap {
         let mut attempts = 0;
         let mut failed = vec![false; normal_rooms.len()];
         while !normal_rooms.is_empty()
-            && game_map.rooms.len() < normal_count
+            && game_map.room_count_without_connectors() < normal_count
             && attempts < MAX_ATTACH_ATTEMPTS
             && !failed.iter().all(|&f| f)
         {
             attempts += 1;
-            game_map.try_attach_room(&normal_rooms, false, &mut failed, rng);
+            if game_map.try_attach_room(&normal_rooms, false, &mut failed, rng) {
+                game_map.add_connectors(3, rng);
+            }
         }
         let mut failed = vec![false; exit_rooms.len()];
         while !exit_rooms.is_empty() && attempts < MAX_ATTACH_ATTEMPTS && !failed.iter().all(|&f| f)
@@ -400,6 +412,7 @@ impl GameMap {
                 break;
             }
         }
+        game_map.add_connectors(2, rng);
 
         game_map.apply_door_layers();
         game_map.rebuild_tile_cache();
@@ -475,6 +488,7 @@ impl GameMap {
         );
         let door_world_pos = existing.rel_to_abs(placement.existing_door);
 
+        self.links.push((placement.existing_room, self.rooms.len()));
         self.rooms.push(new_room);
         self.doors.push(MapDoor::new(
             door_world_pos.0,
@@ -555,6 +569,228 @@ impl GameMap {
             }
         }
         true
+    }
+
+    /// How many rooms on the map aren't connectors (the floor's room count).
+    pub fn room_count_without_connectors(&self) -> usize {
+        self.rooms.iter().filter(|room| !room.connector).count()
+    }
+
+    /// How many independent loops the map has: doors - rooms + 1, as the
+    /// rooms are all connected (0 for a map without loops).
+    pub fn loop_count(&self) -> usize {
+        (self.doors.len() + 1).saturating_sub(self.rooms.len())
+    }
+
+    /// The doors of the rooms on the map that don't lead anywhere yet, in
+    /// room and door order.
+    fn free_doors(&self) -> Vec<FreeDoor> {
+        let mut doors = Vec::new();
+        for (index, room) in self.rooms.iter().enumerate() {
+            for door in room.get_doors() {
+                let pos = room.rel_to_abs((door.x, door.y));
+                if !self.is_door_at_i(pos.0, pos.1) {
+                    doors.push(FreeDoor {
+                        pos,
+                        dir: door.dir,
+                        room: index,
+                    });
+                }
+            }
+        }
+        doors
+    }
+
+    /// How many doors it takes to get from room `from` to each room
+    /// (`usize::MAX` for rooms it can't reach).
+    fn room_distances(&self, from: usize) -> Vec<usize> {
+        let mut distances = vec![usize::MAX; self.rooms.len()];
+        distances[from] = 0;
+        let mut queue = VecDeque::from([from]);
+        while let Some(room) = queue.pop_front() {
+            for &(a, b) in &self.links {
+                let next = match room {
+                    _ if a == room => b,
+                    _ if b == room => a,
+                    _ => continue,
+                };
+                if distances[next] == usize::MAX {
+                    distances[next] = distances[room] + 1;
+                    queue.push_back(next);
+                }
+            }
+        }
+        distances
+    }
+
+    /// Whether `connector`, joining `doors`, can go on the map: its door
+    /// tiles are those doors; its path is outside every room; its walls are
+    /// outside every room or on a solid tile of one (a shared wall); and it
+    /// covers none of the other `free` doors, except those of rooms it joins.
+    fn connector_fits(&self, connector: &Room, doors: &[FreeDoor], free: &[FreeDoor]) -> bool {
+        let (cx, cy) = connector.get_pos();
+        for ry in 0..connector.h {
+            for rx in 0..connector.w {
+                let (tile, _) = connector.get_absolute(rx, ry);
+                if tile == BaseTile::NotPartOfRoom {
+                    continue;
+                }
+                let pos = (cx + rx as i32, cy + ry as i32);
+                if doors.iter().any(|door| door.pos == pos) {
+                    continue;
+                }
+                // Another free door under the connector's wall stays a wall;
+                // fine for a room the connector joins anyway (it has its one
+                // door into it), not for other rooms (keep their doors free).
+                if free
+                    .iter()
+                    .any(|door| door.pos == pos && doors.iter().all(|d| d.room != door.room))
+                {
+                    return false;
+                }
+                for room in &self.rooms {
+                    match room.get_relative(pos.0, pos.1) {
+                        None | Some((BaseTile::NotPartOfRoom, _)) => {}
+                        Some((existing, _)) => {
+                            if tile == BaseTile::Empty || existing == BaseTile::Empty {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        true
+    }
+
+    /// Every connector that could go on the map now, with the doors it
+    /// joins: for each window (see `connector::windows_for`) of each free
+    /// door, the connector joining the free doors on the window's edges, if
+    /// there are at least two, two of their rooms are at least
+    /// [`CONNECTOR_MIN_ROOM_DISTANCE`] doors apart and it fits. Each set of
+    /// doors is tried once. A connector has at most one door into each room
+    /// (only one door between two rooms): from a window with several doors of
+    /// one room, each of them is tried.
+    fn connector_options(&self) -> Vec<(Room, Vec<FreeDoor>)> {
+        let free = self.free_doors();
+        let distances: Vec<Vec<usize>> = (0..self.rooms.len())
+            .map(|room| self.room_distances(room))
+            .collect();
+        let mut tried: Vec<Vec<FreeDoor>> = Vec::new();
+        let mut options = Vec::new();
+        for anchor in &free {
+            for window in windows_for(anchor) {
+                let on_edge: Vec<FreeDoor> = free
+                    .iter()
+                    .filter(|door| door_on_edge(window, door))
+                    .copied()
+                    .collect();
+                for doors in one_door_per_room(&on_edge) {
+                    if doors.len() < 2 || tried.contains(&doors) {
+                        continue;
+                    }
+                    tried.push(doors.clone());
+                    // At least one pair far apart: a real loop. Other pairs of
+                    // a 3- or 4-way connector may be neighbours.
+                    let far_apart = doors.iter().enumerate().any(|(i, a)| {
+                        doors[i + 1..]
+                            .iter()
+                            .any(|b| distances[a.room][b.room] >= CONNECTOR_MIN_ROOM_DISTANCE)
+                    });
+                    if !far_apart {
+                        continue;
+                    }
+                    // The other doors on the window's edges stay free; the
+                    // connector must not cover them (`connector_fits`).
+                    let connector = build_connector(&doors);
+                    if self.connector_fits(&connector, &doors, &free) {
+                        options.push((connector, doors));
+                    }
+                }
+            }
+        }
+        options
+    }
+
+    /// Adds connector rooms (see `map_like::connector`) with at least
+    /// `min_doors` doors as long as one fits, each making a loop. While the
+    /// map is built only 3- and 4-way ones are added (after every room), so
+    /// a 2-way one doesn't take the hole first; 2-way ones come at the end. The ones joining the most doors are preferred,
+    /// then the shortest thin paths; one of the best is picked at random and
+    /// then widens towards its inside (`connector::grow`).
+    fn add_connectors(&mut self, min_doors: usize, rng: &mut GameRng) {
+        loop {
+            let mut options = self.connector_options();
+            options.retain(|(_, doors)| doors.len() >= min_doors);
+            let path_len = |room: &Room| {
+                let tiles = (0..room.h).flat_map(|y| (0..room.w).map(move |x| (x, y)));
+                tiles
+                    .filter(|&(x, y)| room.get_absolute(x, y).0 == BaseTile::Empty)
+                    .count()
+            };
+            let key =
+                |(room, doors): &(Room, Vec<FreeDoor>)| (doors.len(), usize::MAX - path_len(room));
+            let Some(best) = options.iter().map(key).max() else {
+                return;
+            };
+            let best: Vec<&(Room, Vec<FreeDoor>)> = options
+                .iter()
+                .filter(|option| key(option) == best)
+                .collect();
+            let (_, doors) = best.choose(rng).unwrap();
+            let free = self.free_doors();
+            let path = connector_path(doors);
+            let open = grow(&path, doors, |tile| {
+                self.connector_can_open(tile, doors, &free)
+            });
+            let connector = build_connector_from(&path, &open, doors);
+            debug_assert!(self.connector_fits(&connector, doors, &free));
+            self.add_connector(connector, &doors.clone());
+        }
+    }
+
+    /// Whether a connector joining `doors` may grow onto `tile` (see
+    /// `connector::grow`): the tile is outside every room, and each tile
+    /// around it (its wall, or more open area) is outside every room or a
+    /// solid tile of one (a shared wall), and isn't one of the other `free`
+    /// doors. So it never opens into a room or walls up a door.
+    fn connector_can_open(&self, tile: (i32, i32), doors: &[FreeDoor], free: &[FreeDoor]) -> bool {
+        let in_a_room = |(x, y): (i32, i32)| {
+            self.rooms
+                .iter()
+                .filter_map(move |room| match room.get_relative(x, y) {
+                    Some((BaseTile::NotPartOfRoom, _)) | None => None,
+                    Some((base, _)) => Some(base),
+                })
+        };
+        if in_a_room(tile).next().is_some() {
+            return false;
+        }
+        (-1..=1)
+            .flat_map(|dy| (-1..=1).map(move |dx| (tile.0 + dx, tile.1 + dy)))
+            .all(|n| {
+                doors.iter().any(|door| door.pos == n)
+                    || (!free.iter().any(|door| door.pos == n)
+                        && in_a_room(n).all(|base| base != BaseTile::Empty))
+            })
+    }
+
+    /// Puts `connector` on the map and opens `doors` into it.
+    fn add_connector(&mut self, connector: Room, doors: &[FreeDoor]) {
+        let index = self.rooms.len();
+        for door in doors {
+            let room = &mut self.rooms[door.room];
+            let (rx, ry) = room.get_pos();
+            let rel = ((door.pos.0 - rx) as u32, (door.pos.1 - ry) as u32);
+            room.set_base_absolute(rel.0, rel.1, BaseTile::Empty);
+            self.doors.push(MapDoor::new(
+                door.pos.0,
+                door.pos.1,
+                matches!(door.dir, DoorDir::Up | DoorDir::Down),
+            ));
+            self.links.push((door.room, index));
+        }
+        self.rooms.push(connector);
     }
 
     /// The exit door (to the next floor), in absolute tile coordinates.
@@ -760,6 +996,31 @@ impl MapLike for GameMap {
     }
 }
 
+/// Every way to pick one door per room from `doors` (in `doors`' order).
+fn one_door_per_room(doors: &[FreeDoor]) -> Vec<Vec<FreeDoor>> {
+    let mut rooms: Vec<usize> = doors.iter().map(|door| door.room).collect();
+    rooms.sort_unstable();
+    rooms.dedup();
+    let mut choices: Vec<Vec<FreeDoor>> = vec![Vec::new()];
+    for room in rooms {
+        let of_room: Vec<FreeDoor> = doors.iter().filter(|d| d.room == room).copied().collect();
+        choices = choices
+            .into_iter()
+            .flat_map(|choice| {
+                of_room.iter().map(move |&door| {
+                    let mut next = choice.clone();
+                    next.push(door);
+                    next
+                })
+            })
+            .collect();
+    }
+    for choice in &mut choices {
+        choice.sort_by_key(|door| doors.iter().position(|d| d == door));
+    }
+    choices
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -768,6 +1029,24 @@ mod tests {
     fn disabled(mut room: Room) -> Room {
         room.disabled = true;
         room
+    }
+
+    #[test]
+    fn a_connector_gets_one_door_per_room() {
+        let door = |x, room| FreeDoor {
+            pos: (x, 0),
+            dir: DoorDir::Down,
+            room,
+        };
+        // Room 1 has two doors on the window's edges: one choice with each.
+        let doors = [door(0, 0), door(1, 1), door(2, 2), door(3, 1)];
+        assert_eq!(
+            one_door_per_room(&doors),
+            [
+                vec![door(0, 0), door(1, 1), door(2, 2)],
+                vec![door(0, 0), door(2, 2), door(3, 1)],
+            ]
+        );
     }
 
     #[test]
