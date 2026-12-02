@@ -83,8 +83,8 @@ RR
   3-way); everything only at the end (10-12 % 3-way, fewer loops). 3 rooms rarely have doors
   around one small box, so more 3-way needs something else (e.g. placing rooms to make them).
 - No reachability test (would need platformer path finding; agreed not now).
-- **Temporary:** `connector::SHOW_CONNECTORS` tints connectors purple in the game view and on
-  the minimap, so they're easy to spot while tuning. Set it to false (or remove it) before merging.
+- While tuning, connectors were tinted purple (`SHOW_CONNECTORS`); removed before merging. To
+  spot them now: `map_stats --show N` draws them with `:` and `%`.
 - `map_stats --show` draws ladders as `H` and prints the map's origin (for `player x y` in a
   script).
 

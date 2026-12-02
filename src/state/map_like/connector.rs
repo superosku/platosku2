@@ -18,12 +18,6 @@ pub const CONNECTOR_MIN_SIZE: u32 = 4;
 /// around the map).
 pub const CONNECTOR_MAX_SIZE: u32 = 7;
 
-/// TEMPORARY, for spotting connectors while they are being tuned: their open
-/// tiles get a purple tint in the game view and on the minimap.
-pub const SHOW_CONNECTORS: bool = true;
-/// The tint of [`SHOW_CONNECTORS`] (RGBA, drawn over the background).
-pub const CONNECTOR_TINT: [f32; 4] = [0.55, 0.15, 0.75, 0.35];
-
 /// A connector joins at least two rooms that are at least this many doors
 /// apart on the map (its other doors may lead to neighbours of those, so 3-
 /// and 4-way connectors happen). It has one door into each room it joins. That loop has one room more
