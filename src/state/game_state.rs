@@ -20,7 +20,7 @@ use crate::state::particles::{Effect, Particles};
 use crate::state::spikes::lands_on_spikes;
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use rand::{Rng, SeedableRng};
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct InputState {
@@ -294,7 +294,7 @@ pub struct Game {
     room_change_position: (i32, i32),
 
     /// Rooms the player has been in (shown on the minimap).
-    pub visited_rooms: HashSet<usize>,
+    pub visited_rooms: BTreeSet<usize>,
 
     minimap: Minimap,
     rng: GameRng,
@@ -514,7 +514,7 @@ impl Game {
             prev_room_index: None,
             prev_room_show_frames: 0,
             room_change_position: (0, 0),
-            visited_rooms: HashSet::new(),
+            visited_rooms: BTreeSet::new(),
             minimap: Minimap::new(),
             rng,
             coin_streak: CoinStreak::default(),

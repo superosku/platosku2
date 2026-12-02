@@ -48,7 +48,7 @@ pub const SEED_SPEED: f32 = 0.07;
 /// this cone. (A constant instead of trigonometry: that isn't deterministic
 /// across platforms.)
 pub const MAX_AIM_SLOPE: f32 = 0.364;
-/// Ticks of immunity after a hit, so one swing hits once.
+/// Ticks of immunity after any hit (swing, stomp or thrown item).
 const IMMUNITY_TICKS: u32 = 20;
 
 /// How many tiles up it looks for its ceiling.

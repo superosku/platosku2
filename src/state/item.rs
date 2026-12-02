@@ -516,7 +516,7 @@ impl Item {
                 y: self.bb.y + self.bb.h * 0.5,
             }),
         ];
-        let forward = if dir.goes_right() { 1.0 } else { -1.0 };
+        let forward = dir.sign();
         for i in 0..ctx.rng.random_range(3..=5) {
             // The coins fly away from the player, mostly sideways, with
             // a small hop of varying height.

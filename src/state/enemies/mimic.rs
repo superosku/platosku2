@@ -65,7 +65,7 @@ const HOP_DISTANCE: f32 = 2.0;
 const SAFE_DROP: i32 = 4;
 /// Coins it spills when it dies.
 pub const COINS: u32 = 8;
-/// Ticks of immunity after a hit, so one swing hits once.
+/// Ticks of immunity after any hit (swing, stomp or thrown item).
 const IMMUNITY_TICKS: u32 = 20;
 
 /// Whether a one-tile step stands right ahead of `bb` (`sign` -1 left, 1
@@ -220,7 +220,7 @@ impl Enemy for Mimic {
                 if *ticks_left == 0 {
                     self.dir = toward_player;
                     // Not into spikes or off a big drop: then it waits.
-                    let sign = if self.dir.goes_right() { 1.0 } else { -1.0 };
+                    let sign = self.dir.sign();
                     // A player standing higher, behind a step: hop up it
                     // (checked as a hop from one tile higher).
                     let player_higher =
