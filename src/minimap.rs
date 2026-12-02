@@ -1,7 +1,6 @@
 use crate::camera::Camera;
 use crate::render::{Renderer, UvRect};
 use crate::state::item::{Item, ItemType};
-use crate::state::map_like::connector::{CONNECTOR_TINT, SHOW_CONNECTORS};
 use crate::state::map_like::{BaseTile, GameMap, MapLike};
 use std::collections::HashSet;
 use std::sync::OnceLock;
@@ -351,25 +350,6 @@ fn paint_cells(cells: &[MinimapCell], width: usize, height: usize) -> Vec<u8> {
     pixels
 }
 
-/// TEMPORARY (see [`SHOW_CONNECTORS`]): blends [`CONNECTOR_TINT`] into the
-/// painted pixels of the cells marked in `tinted` (one per cell).
-fn tint_cells(pixels: &mut [u8], width: usize, tinted: &[bool]) {
-    let [r, g, b, a] = CONNECTOR_TINT;
-    let row_bytes = width * CELL * 4;
-    for i in (0..tinted.len()).filter(|&i| tinted[i]) {
-        let (cx, cy) = (i % width, i / width);
-        for py in 0..CELL {
-            for px in 0..CELL {
-                let at = (cy * CELL + py) * row_bytes + (cx * CELL + px) * 4;
-                for (channel, tint) in [r, g, b].into_iter().enumerate() {
-                    let old = pixels[at + channel] as f32;
-                    pixels[at + channel] = (old + (tint * 255.0 - old) * a).round() as u8;
-                }
-            }
-        }
-    }
-}
-
 /// Renders the markers for `doors` into RGBA pixels the size of the image
 /// `paint_cells` makes from `cells`: an arrow in the tile just behind each
 /// door, pointing into the unvisited room. Arrows only cover hidden cells.
@@ -708,30 +688,7 @@ impl Minimap {
             }
         }
         let (width, height) = (tex_w_pad as usize, tex_h_pad as usize);
-        let mut pixels = paint_cells(&cells, width, height);
-        if SHOW_CONNECTORS {
-            // The open cells of connector rooms (not their doors).
-            let tinted: Vec<bool> = cells
-                .iter()
-                .enumerate()
-                .map(|(i, cell)| {
-                    let (tx, ty) = (
-                        (i % width) as i32 - PAD + start_x,
-                        (i / width) as i32 - PAD + start_y,
-                    );
-                    matches!(
-                        cell,
-                        MinimapCell::Open {
-                            overlay: OpenOverlay::None,
-                            ..
-                        }
-                    ) && map
-                        .get_room_at_i(tx, ty)
-                        .is_some_and(|(_, room)| room.connector)
-                })
-                .collect();
-            tint_cells(&mut pixels, width, &tinted);
-        }
+        let pixels = paint_cells(&cells, width, height);
         let doors = unexplored_doors(map, &self.visited_rooms);
         let origin = (start_x - PAD, start_y - PAD);
         let markers = paint_markers(&cells, width, height, origin, &doors);
