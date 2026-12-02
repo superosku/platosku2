@@ -196,10 +196,8 @@ are what was measured when a feature was written; re-measure before relying on t
 
 ## Spikes (`state/spikes.rs`)
 
-`OverlayTile::Spikes` on an Empty tile, usually a one-tile pit in the floor (`rooms/r_015.json`
-is a test room with 1-, 2- and 3-wide pits, a ladder into a pit and two slimes; it is disabled
-for map generation because its width made a quarter of the maps wider than 2:1, so try it with
-Play in the editor). Not solid; items just rest in the pit. The deadly part is the tile's lower
+`OverlayTile::Spikes` on an Empty tile, usually a one-tile pit in the floor (r_016, r_017 and
+r_018 have spikes). Not solid; items just rest in the pit. The deadly part is the tile's lower
 half (`spike_box`, tips `SPIKE_TOP` below the tile top, art in `assets/sprites/spikes.aseprite`).
 
 **The rule is one function, `lands_on_spikes(map, before, after)`:** the creature was falling
@@ -252,9 +250,9 @@ velocity (they teleport), so spikes can't kill them; they don't surface on spike
   Side doors usually need none. One layer per door. Layers of different doors (and the variant)
   may paint the same cells; the later one wins, and keeping them compatible is the level
   designer's job (nothing checks reachability per combination).
-- `Room::set_pos` moves variants and door layers too. Examples: `r_005.json` has one variant (a
-  platform with a wood block and a 50 % crate on it); `r_006.json` and `r_016.json` have up
-  doors whose layers add the ladder and platform to reach them.
+- `Room::set_pos` moves variants and door layers too. Examples: `r_016.json` has one variant;
+  `r_006.json` and `r_016.json` have up doors whose layers add the ladder and platform to reach
+  them.
 
   The format (`object_templates` may be left out):
   ```json
@@ -272,7 +270,7 @@ velocity (they teleport), so spikes can't kill them; they don't surface on spike
 `GameMap::new_random(&rooms, rng, room_count)` ignores disabled rooms, starts from the **first**
 room that has a StartDoor, then attaches rooms without a start or exit door, door to door, until
 there are `room_count - 1`. Then it attaches one **exit room** (a room with an ExitDoor, e.g.
-`r_011.json`) **last**, and not to the start room, so nothing is attached behind it (the future
+`r_019.json`) **last**, and not to the start room, so nothing is attached behind it (the future
 boss room; a connector can still join it into a loop, see Connectors).
 
 - **Uniform choice:** each attempt (`try_attach_room`) picks the room to add **uniformly at
@@ -333,7 +331,8 @@ boss room; a connector can still join it into a loop, see Connectors).
 - **Measuring:** `cargo run --example map_stats` prints size, aspect, fill and room usage over
   many seeds (`-- --show N` draws game seed N's map as ASCII); `tests/content.rs` checks that
   rooms are used about equally and maps stay roughly square. Long rooms with doors only on
-  their short sides make maps wide (why r_015 is disabled).
+  their short sides make maps wide (the old spike test room, 34 tiles wide, made a quarter of
+  the maps wider than 2:1).
 - Unused doors of a room stay walls. `GameMap::exit_pos()` finds the exit. The rooms are then
   flattened into one tile grid (`rebuild_tile_cache`). `MapDoor` is a door between rooms (see Doors
   between rooms).

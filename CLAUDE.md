@@ -139,7 +139,8 @@ cargo run --example capture -- scripts/jump_demo.txt --every 10 # plus every 10 
 cargo run --example capture -- scripts/jump_demo.txt --big-map  # big map (as if M were held) instead of the corner minimap
 cargo run --example capture -- script.txt --big-map --reveal     # ... with every room shown (look at generated maps)
 cargo run --example capture -- --editor rooms/                  # the editor's view of every room and version -> target/claude/shots/editor/
-cargo run --example capture -- --editor rooms/r_005.json --variant 1 --menu 0   # one version, object 0's menu open (highlighted)
+cargo run --example capture -- --editor rooms/r_016.json --variant 1            # one version (r_016 has the only variant)
+cargo run --example capture -- --editor rooms/r_016.json --variant 0 --menu 0   # the base, object 0's menu open (highlighted)
 cargo run --example sprite_sheet -- list                        # sprite names and frame counts
 cargo run --example sprite_sheet -- character 0-7               # enlarged frames -> target/claude/sprites/character.png
 ```
