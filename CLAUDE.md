@@ -23,7 +23,13 @@ Put temporary files (logs, screenshots, scripts) in `target/claude/`, which is g
 - **`docs/mechanics.md`:** how each system behaves and why (combat feedback, items, spikes, rooms and variants, map generation, editor, rendering and sound details). Read the section for the system you change, and update it with the change.
 - **`docs/known-issues.md`:** known quirks and design decisions. Add what you find; remove what you fix.
 - **`docs/editor-checklist.md`:** how to check editor changes.
-- **`docs/handoff/`:** notes between sessions. **Start with `roadmap.md`** (direction, what's done, what's next) and the file for the step you're working on.
+- **`docs/handoff/`:** notes between sessions. **Start with `roadmap.md`** (direction, decisions, what's next) and the file for the step you're working on.
+
+Keeping the docs useful:
+- **Docs describe the current state, not history.** Git keeps the history: no "done" lists, per-change dates or measurement logs. A change that makes a sentence false (a renamed constant, a deleted room) fixes that sentence in the same commit.
+- **Handoff files are for open work.** When the work is merged, move what still matters (behaviour to `mechanics.md`, decisions and next steps to `roadmap.md`) and delete the file or cut it down to its open questions.
+- **Project status and the user's decisions go in `roadmap.md`, not in Claude's memory**, so the user can review them in PRs. Memory is only for how the user likes to work.
+- Rooms are content the user edits and deletes; name one in a doc only when it matters, and check the name when touching that doc.
 
 ## Project layout
 - `src/main.rs`: the game binary (window, input, debug UI). Everything else is in the library (`src/lib.rs`), so tests and tools can use it.
@@ -169,9 +175,10 @@ cargo run --example sprite_sheet -- character 0-7               # enlarged frame
 5. **Implement.** Keep game logic deterministic and follow the existing patterns (result enums, `UpdateCtx`, the "adding an enemy" checklist). **Tuning numbers live in the code:** a constant with a doc comment saying what it does and what it feels like (e.g. "a drop of about a tile onto the head"). Docs name the constant, they don't copy its value.
 6. **Check:** `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings`, `cargo test --all-targets`. For anything visible, capture screenshots and look at them. Smoke-run the game when touching the main loop or rendering (`cargo run`, check the log for panics).
 7. **Update docs:** `docs/mechanics.md` for behaviour, `docs/known-issues.md` for quirks, the README TODO list, `docs/handoff/roadmap.md` when a roadmap step moves, and this file only when architecture, tools or conventions change.
-8. **Commit** (see Conventions). The user can watch the new gameplay tests with `cargo test --test gameplay -- --watch <filter>`.
+8. **Commit and open a PR** (see Conventions). The user can watch the new gameplay tests with `cargo test --test gameplay -- --watch <filter>`.
 
 ## Conventions
 - Small, focused changes. Keep the game behaving the same unless the change is meant to alter it.
-- Commit each finished step as its own small commit once the checks above pass (unless the user asked to hold commits until they've tested). **Push only when the user asks.** The remote uses SSH.
+- Work on a branch. Commit each finished step as its own small commit once the checks above pass (unless the user asked to hold commits until they've tested).
+- **Changes reach `main` through pull requests the user reviews and merges.** When the work is ready, push the branch and open a PR against `main` (`gh pr create`). Never merge into `main` yourself, locally or on GitHub. Keep refactors and features in separate PRs. The remote uses SSH.
 - Keep the README TODO list up to date when features land.
