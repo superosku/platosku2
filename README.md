@@ -81,7 +81,7 @@ This is my platformer game (prototype) written in rust.
 ```
 cargo test --all-targets                                     # all tests (headless, run in CI)
 cargo test --test gameplay -- --watch [filter] [--speed N]   # watch the gameplay tests in a window
-cargo run -- r_016 [--variant N] [--seed N]                 # play one room (opens the editor on it)
+cargo run -- r_NNN [--variant N] [--seed N]                 # play one room (opens the editor on it)
 cargo run --example run_script -- scripts/jump_demo.txt      # run an input script, print game state
 cargo run --example capture -- scripts/jump_demo.txt         # run an input script, save screenshots
 cargo run --example capture -- --editor rooms/               # the editor's view of every room and version

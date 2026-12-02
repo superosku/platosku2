@@ -37,8 +37,8 @@ fixed.
   (high side doors, C shapes), but nothing tests every shape. See `docs/handoff/map-loops.md`.
 - **All doors of the map close together**, not just the current room's. Only the current
   room is lit, so it doesn't show.
-- **The generator starts from the first enabled room with a start door** (r_008, the only one
-  now). r_019 is the only exit room, so every floor ends in the same room.
+- **The generator starts from the first enabled room with a start door**, so other start rooms
+  are never used.
 - **Big maps lean on the 2:1 aspect limit,** because most rooms are wide and grow the map
   sideways.
 - **A room whose drawn version doesn't fit counts as failed** for the generator's early stop,

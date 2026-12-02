@@ -24,30 +24,30 @@ in `CLAUDE.md`). Changing an enemy changes gameplay, so describe the new behavio
 
 On `main` (behaviour in `docs/mechanics.md`, Enemies):
 
-| Enemy | State | Test room |
+| Enemy | State |
+|---|---|
+| Ceiling bat | reworked |
+| Slime | done, tuned with the user over several play-test rounds |
+| Burrower | done, tuned with the user |
+| Mimic | merged |
+| Ceiling spitter | merged (started as a wall spitter) |
+
+On branches, waiting for play-testing (each with a test room on its branch):
+
+| Enemy | Branch | State |
 |---|---|---|
-| Ceiling bat | reworked | r_020 |
-| Slime | done, tuned with the user over several play-test rounds | r_022 |
-| Burrower | done, tuned with the user | r_023 |
-| Mimic | merged | r_027 |
-| Ceiling spitter | merged (started as a wall spitter) | r_028 |
-
-On branches, waiting for play-testing (each test room exists only on its branch):
-
-| Enemy | Branch | State | Test room |
-|---|---|---|---|
-| Worm (rework) | `enemy-rework-wip` | first version, not play-tested | r_021 |
-| Charger (new) | `enemy-rework-wip` | one round of the user's feedback | r_024 |
-| Shell beetle (new) | `enemy-beetle` (on top of `main`) | several rounds of the user's feedback | r_025 |
-| Rock thrower (new) | `enemy-rework-wip` | first version, not play-tested | r_026 |
-| Nest (new) | `enemy-rework-wip` | first version, not play-tested; needs the worm commit | r_029 |
-| Bat (rework) | `enemy-bat` (on top of `main`) and `enemy-rework-wip` | first version, not play-tested | r_030 |
+| Worm (rework) | `enemy-rework-wip` | first version, not play-tested |
+| Charger (new) | `enemy-rework-wip` | one round of the user's feedback |
+| Shell beetle (new) | `enemy-beetle` (on top of `main`) | several rounds of the user's feedback |
+| Rock thrower (new) | `enemy-rework-wip` | first version, not play-tested |
+| Nest (new) | `enemy-rework-wip` | first version, not play-tested; needs the worm commit |
+| Bat (rework) | `enemy-bat` (on top of `main`) and `enemy-rework-wip` | first version, not play-tested |
 
 `enemy-rework-wip` has one commit per enemy and its own notes on finishing one enemy
 (`docs/handoff/enemy-rework-wip.md` on that branch). Its mimic and wall spitter commits are
 already on `main`. When an enemy comes over, add its row to `enemies/registry.rs`.
 
-**How we tune an enemy:** the user plays its test room with `cargo run -- r_022` (opens the
+**How we tune an enemy:** the user plays its test room with `cargo run -- r_NNN` (opens the
 editor on the room and plays it: R restarts, Edit / Play to change the room), says what feels
 off, and each round of changes is a small commit. Work on one enemy at a time.
 

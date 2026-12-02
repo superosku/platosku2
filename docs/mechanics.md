@@ -148,7 +148,7 @@ are what was measured when a feature was written; re-measure before relying on t
   off its attack**: its wait is shortened by the ticks a hit freezes it (`HIT_FROZEN_TICKS`:
   hitstop and knockback, when its update doesn't run). From the **crouch to the landing** of an
   attack (crouching, hopping, bouncing back) `blocks_hit` shrugs off every hit (clink, no damage,
-  no knockback) and the hop goes on. No randomness. Test room: r_022.
+  no knockback) and the hop goes on. No randomness.
 - **Burrower** (`enemies/burrower.rs`, ASCII `u`, `HEALTH` health): keep an eye on the ground. A fixed
   cycle: digging underground (dirt flies, the tell; `FIRST_DIGGING_TICKS` at its own spot, then
   `DIGGING_TICKS`), coming up quickly (`COMING_UP_TICKS`, its animation), spitting a
@@ -160,7 +160,7 @@ are what was measured when a feature was written; re-measure before relying on t
   comes up right under the player, never in the same hole twice, and can't be waited out far
   away. With no such spot (a player against a wall has few) it takes one of the closest further
   away (if there is none at all: somewhere random nearby). It can be hit only while out; a hit
-  sends it down. Not knocked back. Test room: r_023.
+  sends it down. Not knocked back.
 - **Mimic** (`enemies/mimic.rs`, ASCII `m`, 3 health): look before you grab. The crate's size and
   look (its sprite is built from the crate's pixels). Disguised it doesn't move, hurt, get knocked
   back, show a health bar or **close the doors** (`Enemy::keeps_doors_closed`), and every
@@ -168,8 +168,7 @@ are what was measured when a feature was written; re-measure before relying on t
   It wakes when the player's center comes within `WAKE_RANGE_X` (and about level) or when hit:
   it shakes open for `OPENING_TICKS` (the doors close now), then hops after the player (short low
   hops with pauses, never into spikes or down a big drop, like the slime), 1 contact damage. Dead,
-  it spills `COINS` coins in a fixed fan (`Enemy::take_dropped_items`, `Item::popped_coin`). Test
-  room: r_027 (three crates and a mimic).
+  it spills `COINS` coins in a fixed fan (`Enemy::take_dropped_items`, `Item::popped_coin`).
 - **Ceiling spitter** (`enemies/spitter.rs`, ASCII `p`, 3 health, a plant; the type is still
   called `Spitter` in room files): watch above, don't stand still under it. On its first update
   it hangs from the first ceiling above its tile (within `CEILING_SEARCH`), centered in the
@@ -182,7 +181,7 @@ are what was measured when a feature was written; re-measure before relying on t
   hitting anything and hurt through the hurtbox like the burrower's spit. A carried item doesn't
   shield against it (the shield is in front of the player, the seed comes from above). It was a
   wall spitter first (seeds straight ahead); that didn't work. The sprite is the old wall
-  plant turned a quarter turn (`Sprite::turned`) so it points down. Test room: r_028.
+  plant turned a quarter turn (`Sprite::turned`) so it points down.
 - **A carried item blocks enemy shots** (the burrower's spit and other enemy projectiles,
   `Player::held_item_box`, checked in `Game::update` before the item moves): a clink, the shot is
   gone, and a carried crate breaks open (`Item::handle_being_swung`), its coins flying the way the
@@ -196,8 +195,7 @@ are what was measured when a feature was written; re-measure before relying on t
 
 ## Spikes (`state/spikes.rs`)
 
-`OverlayTile::Spikes` on an Empty tile, usually a one-tile pit in the floor (r_016, r_017 and
-r_018 have spikes). Not solid; items just rest in the pit. The deadly part is the tile's lower
+`OverlayTile::Spikes` on an Empty tile, usually a one-tile pit in the floor. Not solid; items just rest in the pit. The deadly part is the tile's lower
 half (`spike_box`, tips `SPIKE_TOP` below the tile top, art in `assets/sprites/spikes.aseprite`).
 
 **The rule is one function, `lands_on_spikes(map, before, after)`:** the creature was falling
@@ -250,9 +248,7 @@ velocity (they teleport), so spikes can't kill them; they don't surface on spike
   Side doors usually need none. One layer per door. Layers of different doors (and the variant)
   may paint the same cells; the later one wins, and keeping them compatible is the level
   designer's job (nothing checks reachability per combination).
-- `Room::set_pos` moves variants and door layers too. Examples: `r_016.json` has one variant;
-  `r_006.json` and `r_016.json` have up doors whose layers add the ladder and platform to reach
-  them.
+- `Room::set_pos` moves variants and door layers too.
 
   The format (`object_templates` may be left out):
   ```json
@@ -269,8 +265,7 @@ velocity (they teleport), so spikes can't kill them; they don't surface on spike
 
 `GameMap::new_random(&rooms, rng, room_count)` ignores disabled rooms, starts from the **first**
 room that has a StartDoor, then attaches rooms without a start or exit door, door to door, until
-there are `room_count - 1`. Then it attaches one **exit room** (a room with an ExitDoor, e.g.
-`r_019.json`) **last**, and not to the start room, so nothing is attached behind it (the future
+there are `room_count - 1`. Then it attaches one **exit room** (a room with an ExitDoor) **last**, and not to the start room, so nothing is attached behind it (the future
 boss room; a connector can still join it into a loop, see Connectors).
 
 - **Uniform choice:** each attempt (`try_attach_room`) picks the room to add **uniformly at
@@ -331,8 +326,7 @@ boss room; a connector can still join it into a loop, see Connectors).
 - **Measuring:** `cargo run --example map_stats` prints size, aspect, fill and room usage over
   many seeds (`-- --show N` draws game seed N's map as ASCII); `tests/content.rs` checks that
   rooms are used about equally and maps stay roughly square. Long rooms with doors only on
-  their short sides make maps wide (the old spike test room, 34 tiles wide, made a quarter of
-  the maps wider than 2:1).
+  their short sides make maps wide.
 - Unused doors of a room stay walls. `GameMap::exit_pos()` finds the exit. The rooms are then
   flattened into one tile grid (`rebuild_tile_cache`). `MapDoor` is a door between rooms (see Doors
   between rooms).
@@ -432,8 +426,8 @@ boss room; a connector can still join it into a loop, see Connectors).
   The Debug window then shows only **Edit** (back to the same editor, room and
   `current_room_file` unchanged) and **Restart (R)**. R and Z after game over restart with a
   **new seed** (`RoomPlay::rerolled`), so every start rolls the objects' chances again.
-- **Playing a room from the command line:** `cargo run -- r_016 [--variant N] [--seed N]`
-  (`debug_menu/play.rs`: `parse_args`, `find_room` takes `r_016`, `16` or `r_016.json`) opens the
+- **Playing a room from the command line:** `cargo run -- r_NNN [--variant N] [--seed N]`
+  (`debug_menu/play.rs`: `parse_args`, `find_room` takes `r_NNN`, the number alone or the file name) opens the
   editor on the room and plays it at once, the same as opening it and pressing Play: Edit, Play
   and R work as usual and edits are autosaved to the room's file. The editor's test player stands
   where they would after walking in (`room_start_pos`): at the start door, or just inside the
