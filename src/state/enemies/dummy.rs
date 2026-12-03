@@ -18,7 +18,6 @@ pub const HEALTH: u32 = 2;
 const IMMUNITY_TICKS: u32 = 20;
 /// Grey, drawn as a plain box (no sprite).
 const COLOR: [f32; 4] = [0.6, 0.6, 0.6, 1.0];
-const COLORS: &[[f32; 4]] = &[COLOR];
 
 pub struct Dummy {
     bb: BoundingBox,
@@ -60,10 +59,6 @@ impl Enemy for Dummy {
 
     fn feedback_mut(&mut self) -> &mut HitFeedback {
         &mut self.feedback
-    }
-
-    fn particle_colors(&self) -> &'static [[f32; 4]] {
-        COLORS
     }
 
     fn can_be_knocked_back(&self) -> bool {

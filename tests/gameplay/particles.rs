@@ -9,7 +9,7 @@ fn particle_count(sim: &Sim) -> usize {
     sim.game.particles.list.len()
 }
 
-fn breaking_a_crate_throws_wood_chips() {
+fn a_broken_crate_shatters_into_its_pixels() {
     let mut sim = sim_in(&[
         "##########", //
         "#........#", //
@@ -25,8 +25,8 @@ fn breaking_a_crate_throws_wood_chips() {
     assert_eq!(particle_count(&sim), 0);
     sim.tap(Key::Swing);
     sim.run_until(20, |g| !g.particles.list.is_empty())
-        .expect("the crate should break into wood chips");
-    assert_eq!(particle_count(&sim), 5);
+        .expect("the crate should shatter");
+    assert!(particle_count(&sim) > 50, "every pixel of the crate");
 }
 
 /// A tall shaft; the player starts `height` tiles above the floor (feet).
@@ -85,7 +85,7 @@ fn a_digging_burrower_throws_dirt() {
         .expect("a burrower digging should throw up dirt");
 }
 
-fn a_dead_enemy_bursts_into_particles() {
+fn a_dead_enemy_shatters_into_its_pixels() {
     // Bounce on a test dummy until it dies.
     let mut sim = sim_in(&[
         "#######", //
@@ -107,17 +107,17 @@ fn a_dead_enemy_bursts_into_particles() {
     }
     assert!(sim.game.enemies.is_empty(), "the dummy should die");
     assert!(
-        particle_count(&sim) >= before + 7,
-        "the dummy bursts on the tick it dies"
+        particle_count(&sim) >= before + 50,
+        "the dummy shatters on the tick it dies"
     );
 }
 
 pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
-        breaking_a_crate_throws_wood_chips,
+        a_broken_crate_shatters_into_its_pixels,
         a_long_fall_kicks_up_dust,
         short_falls_and_jumps_make_no_dust,
         a_digging_burrower_throws_dirt,
-        a_dead_enemy_bursts_into_particles,
+        a_dead_enemy_shatters_into_its_pixels,
     ]
 }

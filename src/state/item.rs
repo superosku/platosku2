@@ -511,9 +511,10 @@ impl Item {
     fn break_open(&mut self, dir: Dir, ctx: &mut UpdateCtx) -> Vec<ItemInteractionResult> {
         let mut results = vec![
             ItemInteractionResult::RemoveItem,
-            ItemInteractionResult::Effect(Effect::WoodChips {
-                x: self.bb.x + self.bb.w * 0.5,
-                y: self.bb.y + self.bb.h * 0.5,
+            ItemInteractionResult::Effect({
+                let mut drawn = DrawList::new();
+                self.draw(&mut drawn);
+                Effect::shatter(&drawn, self.bb.vx, self.bb.vy)
             }),
         ];
         let forward = dir.sign();

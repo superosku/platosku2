@@ -6,7 +6,6 @@ use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback};
 use crate::state::item::{Item, ItemType};
 use crate::state::map_like::{GameMap, MapLike};
-use crate::state::particles::SPITTER_COLORS;
 use crate::state::update_ctx::UpdateCtx;
 
 // The ceiling spitter (a plant hanging from the ceiling) asks the player to
@@ -142,10 +141,6 @@ impl Enemy for Spitter {
 
     fn feedback_mut(&mut self) -> &mut HitFeedback {
         &mut self.feedback
-    }
-
-    fn particle_colors(&self) -> &'static [[f32; 4]] {
-        SPITTER_COLORS
     }
 
     /// Rooted in its ceiling.

@@ -6,7 +6,7 @@ use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback};
 use crate::state::item::{Item, ItemType};
 use crate::state::map_like::{BaseTile, GameMap, MapLike};
-use crate::state::particles::{BURROWER_COLORS, Effect};
+use crate::state::particles::Effect;
 use crate::state::update_ctx::{GameRng, UpdateCtx};
 use rand::Rng;
 
@@ -210,10 +210,6 @@ impl Enemy for Burrower {
 
     fn feedback_mut(&mut self) -> &mut HitFeedback {
         &mut self.feedback
-    }
-
-    fn particle_colors(&self) -> &'static [[f32; 4]] {
-        BURROWER_COLORS
     }
 
     /// It sits in its hole.

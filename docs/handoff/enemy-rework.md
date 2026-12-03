@@ -74,8 +74,8 @@ From step 2 (combat feel), in `enemies/common.rs` and `Game::update`:
   `HITSTOP_TICKS` (3, **per entity**: the user chose that so multiplayer stays possible), the
   enemy flashes white (`HIT_FLASH_TICKS`) and is knocked back (`KNOCKBACK_*`, physics only, the
   enemy's own update is skipped meanwhile). Stomps: hitstop and flash. Thrown items: all three.
-- A killed enemy is removed on the tick it dies and bursts into particles in
-  `Enemy::particle_colors()`.
+- A killed enemy is removed on the tick it dies and shatters into the pixels of what its
+  `draw` drew (nothing to add for a new enemy).
 - Contact damage uses `Enemy::damage_box()` (the box minus 2 px per side) against the player's
   hurtbox (minus 1 px): about 4 px of real overlap. Override `damage_box` if an enemy needs a
   different one. Stomps and swings use the full box.

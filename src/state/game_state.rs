@@ -6,6 +6,7 @@ use crate::minimap::{Minimap, MinimapInput};
 use crate::sound_handler::{Sound, SoundPlayer};
 use crate::state::BoundingBox;
 use crate::state::Dir;
+use crate::state::draw::DrawList;
 use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{
     EnemyHitResult, EnemyHitType, EnemyUpdateResult, HITSTOP_TICKS, frozen_by_hit, react_to_hit,
@@ -812,7 +813,7 @@ impl Game {
                     item.leave_thrower();
                     self.items.push(item);
                 }
-                PlayerUpdateResult::Effect(effect) => self.particles.emit(&effect),
+                PlayerUpdateResult::Effect(effect) => self.particles.emit(&effect, &self.map),
                 PlayerUpdateResult::PickUpItem => self.pick_up_item(),
             }
         }
@@ -907,7 +908,9 @@ impl Game {
                     for result in held.handle_being_swung(dir, &mut ctx) {
                         match result {
                             ItemInteractionResult::SpawnItem { item } => new_items.push(item),
-                            ItemInteractionResult::Effect(effect) => self.particles.emit(&effect),
+                            ItemInteractionResult::Effect(effect) => {
+                                self.particles.emit(&effect, &self.map)
+                            }
                             _ => {}
                         }
                     }
@@ -935,7 +938,9 @@ impl Game {
                         ItemInteractionResult::SpawnEnemy(enemy) => {
                             new_enemies.push(enemy);
                         }
-                        ItemInteractionResult::Effect(effect) => self.particles.emit(&effect),
+                        ItemInteractionResult::Effect(effect) => {
+                            self.particles.emit(&effect, &self.map)
+                        }
                         ItemInteractionResult::PlayerGotHit => {
                             if self.player.can_be_hit() {
                                 sound.play(Sound::PlayerHit);
@@ -1090,7 +1095,7 @@ impl Game {
                             enemy.take_item(self.items.remove(index));
                         }
                     }
-                    EnemyUpdateResult::Effect(effect) => self.particles.emit(&effect),
+                    EnemyUpdateResult::Effect(effect) => self.particles.emit(&effect, &self.map),
                 }
             }
 
@@ -1112,6 +1117,7 @@ impl Game {
         // into items are replaced by them.
         let particles = &mut self.particles;
         let items = &mut self.items;
+        let map = &self.map;
         self.enemies.retain_mut(|e| {
             items.extend(e.take_dropped_items());
             if let Some(item) = e.take_item_form() {
@@ -1120,12 +1126,10 @@ impl Game {
             }
             let keep = !e.should_remove();
             if !keep {
-                let center = e.bb().center();
-                particles.emit(&Effect::Burst {
-                    x: center.x,
-                    y: center.y,
-                    colors: e.particle_colors(),
-                });
+                let mut drawn = DrawList::new();
+                e.draw(&mut drawn);
+                let bb = e.bb();
+                particles.emit(&Effect::shatter(&drawn, bb.vx, bb.vy), map);
             }
             keep
         });
