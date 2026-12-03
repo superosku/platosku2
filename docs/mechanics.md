@@ -426,7 +426,8 @@ boss room; a connector can still join it into a loop, see Connectors).
 - **Playing a room:** Play puts a `RoomPlay` (`debug_menu/play.rs`: the selected variant as it
   is now, unsaved edits included, the test player's position and a new random seed, printed as
   `Playing the room, seed: N`; each door is on or off half the time each, from the seed
-  (`RoomPlay::doors_on`), printed as `Doors on: Up (4, 0), ...`. A door that is on is built
+  (`RoomPlay::doors_on`), but two doors next to each other are never both on, because the map
+  generator can't connect both (the room beside one would cover the other), printed as `Doors on: Up (4, 0), ...`. A door that is on is built
   like a connected one (`MapSetup::SingleRoomWithOpenDoors`,
   `GameMap::from_single_room_with_open_doors`): an open doorway (leading nowhere), a `MapDoor`
   that closes while the room has enemies, and the door's layer; a door that is off stays wall; `RoomPlay::with_seed` replays a run) in
