@@ -6,6 +6,7 @@ use crate::state::GameRng;
 use crate::state::game_state::{Game, MapSetup};
 use crate::state::map_like::common::RoomDoor;
 use crate::state::map_like::{DoorDir, MapLike, Room};
+use rand::seq::SliceRandom;
 use rand::{Rng, SeedableRng};
 
 /// Mixed into a played room's seed for picking which doors are on.
@@ -66,14 +67,22 @@ impl RoomPlay {
     }
 
     /// Which of the room's doors are on (by index in its doors), half the
-    /// time each, from the seed.
+    /// time each, from the seed, but never two next to each other: the map
+    /// generator can't connect both (the room beside one door would cover the
+    /// other). The doors are rolled in a random order so that neither of two
+    /// neighbours is favoured.
     pub fn doors_on(&self) -> Vec<bool> {
         let mut rng = GameRng::seed_from_u64(self.seed ^ DOOR_SEED_SALT);
-        self.room
-            .get_doors()
-            .iter()
-            .map(|_| rng.random_bool(0.5))
-            .collect()
+        let doors = self.room.get_doors();
+        let mut order: Vec<usize> = (0..doors.len()).collect();
+        order.shuffle(&mut rng);
+        let mut on = vec![false; doors.len()];
+        for i in order {
+            let next_to_one_on =
+                (0..doors.len()).any(|j| on[j] && are_adjacent(&doors[i], &doors[j]));
+            on[i] = rng.random_bool(0.5) && !next_to_one_on;
+        }
+        on
     }
 
     /// The room with the doors that are on open, as on a generated map:
@@ -127,6 +136,10 @@ impl RoomPlay {
             doors.join(", ")
         }
     }
+}
+
+fn are_adjacent(a: &RoomDoor, b: &RoomDoor) -> bool {
+    a.x.abs_diff(b.x) + a.y.abs_diff(b.y) == 1
 }
 
 /// A seed for a room played from the editor. UI code, so wall-clock
@@ -359,6 +372,40 @@ mod tests {
             seen[on[up] as usize] += 1;
         }
         assert!(seen.iter().all(|&n| (30..=70).contains(&n)), "{seen:?}");
+    }
+
+    #[test]
+    fn doors_next_to_each_other_are_never_on_together() {
+        let room = Room::from_ascii(
+            0,
+            0,
+            &[
+                "##^^^###", //
+                "#......#", //
+                "#......>", //
+                "########", //
+            ],
+        );
+        let doors = room.get_doors().to_vec();
+        let index = |x, y| doors.iter().position(|d| (d.x, d.y) == (x, y)).unwrap();
+        let (left, middle, right, side) = (index(2, 0), index(3, 0), index(4, 0), index(7, 2));
+        let play = RoomPlay::with_seed(room, (1.0, 2.0), 0);
+        let mut times_on = vec![0; doors.len()];
+        for seed in 0..1000 {
+            let on = play.reseeded(seed).doors_on();
+            assert!(!(on[left] && on[middle]), "seed {seed}: {on:?}");
+            assert!(!(on[middle] && on[right]), "seed {seed}: {on:?}");
+            for (i, &door_on) in on.iter().enumerate() {
+                times_on[i] += door_on as usize;
+            }
+        }
+        // Each top door is on now and then, the outer two (mirror images of
+        // each other) about equally often; the side door, with no
+        // neighbours, half the time.
+        assert!(times_on[middle] > 100, "{times_on:?}");
+        let (l, r) = (times_on[left] as i32, times_on[right] as i32);
+        assert!(l > 200 && (l - r).abs() < 80, "{times_on:?}");
+        assert!((430..=570).contains(&times_on[side]), "{times_on:?}");
     }
 
     #[test]
