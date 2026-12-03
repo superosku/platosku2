@@ -247,14 +247,14 @@
       "object_type": "Slime"
     },
     {
-      "x": 2.9885964,
+      "x": 1.7348444,
       "y": 3.3749,
       "object_type": "Slime"
     },
     {
-      "x": 1.7348444,
+      "x": 0.77804035,
       "y": 3.3749,
-      "object_type": "Slime"
+      "object_type": "Burrower"
     }
   ],
   "disabled": false

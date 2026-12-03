@@ -7,6 +7,26 @@
     "Stone",
     "Stone",
     "Stone",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Stone",
+    "Stone",
+    "NotPartOfRoom",
+    "Stone",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Stone",
+    "Stone",
     "Stone",
     "Stone",
     "Empty",
@@ -17,15 +37,7 @@
     "Empty",
     "Stone",
     "Stone",
-    "Empty",
-    "Empty",
-    "Wood",
-    "Empty",
-    "Empty",
-    "Empty",
     "Stone",
-    "Stone",
-    "Empty",
     "Empty",
     "Empty",
     "Empty",
@@ -33,12 +45,6 @@
     "Empty",
     "Stone",
     "Stone",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
     "Stone",
     "Stone",
     "Stone",
@@ -62,15 +68,6 @@
     "None",
     "None",
     "None",
-    "Ladder",
-    "None",
-    "None",
-    "None",
-    "None",
-    "Platform",
-    "Platform",
-    "None",
-    "Ladder",
     "None",
     "None",
     "None",
@@ -78,7 +75,21 @@
     "None",
     "None",
     "None",
-    "Ladder",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
     "None",
     "None",
     "None",
@@ -86,7 +97,8 @@
     "None",
     "StartDoor",
     "None",
-    "Ladder",
+    "None",
+    "None",
     "None",
     "None",
     "None",
@@ -99,30 +111,123 @@
     "None",
     "None"
   ],
-  "x": -2,
+  "x": -3,
   "y": -1,
   "h": 6,
-  "w": 8,
+  "w": 9,
   "doors": [
     {
-      "x": 0,
+      "x": 8,
       "y": 4,
-      "dir": "Left"
+      "dir": "Right",
+      "layer": {
+        "x": 4,
+        "y": 3,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Empty"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
     },
     {
-      "x": 7,
-      "y": 4,
-      "dir": "Right"
-    },
-    {
-      "x": 3,
+      "x": 4,
       "y": 5,
       "dir": "Down"
     },
     {
-      "x": 2,
+      "x": 3,
       "y": 0,
-      "dir": "Up"
+      "dir": "Up",
+      "layer": {
+        "x": -2,
+        "y": 0,
+        "w": 5,
+        "h": 4,
+        "base": [
+          null,
+          "Empty",
+          null,
+          null,
+          "Empty",
+          "Wood",
+          "Empty",
+          "Empty",
+          "Wood",
+          "Empty",
+          null,
+          null,
+          null,
+          null,
+          "Empty",
+          null,
+          null,
+          null,
+          null,
+          "Empty"
+        ],
+        "overlay": [
+          null,
+          "None",
+          null,
+          null,
+          "Ladder",
+          "None",
+          "Platform",
+          "Platform",
+          "None",
+          "Ladder",
+          null,
+          null,
+          null,
+          null,
+          "Ladder",
+          null,
+          null,
+          null,
+          null,
+          "Ladder"
+        ]
+      }
+    },
+    {
+      "x": 8,
+      "y": 3,
+      "dir": "Right",
+      "layer": {
+        "x": 4,
+        "y": 3,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Stone"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
+    },
+    {
+      "x": 0,
+      "y": 4,
+      "dir": "Left",
+      "layer": {
+        "x": -2,
+        "y": 2,
+        "w": 1,
+        "h": 2,
+        "base": [
+          "Empty",
+          "Empty"
+        ],
+        "overlay": [
+          "None",
+          "None"
+        ]
+      }
     }
   ],
   "object_templates": [
