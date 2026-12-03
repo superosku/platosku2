@@ -331,6 +331,11 @@
       "x": 3.333942,
       "y": 0.0001,
       "object_type": "CeilingBat"
+    },
+    {
+      "x": -0.15570736,
+      "y": 4.3749,
+      "object_type": "Slime"
     }
   ],
   "disabled": false

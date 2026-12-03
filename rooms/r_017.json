@@ -106,27 +106,37 @@
   "doors": [
     {
       "x": 0,
-      "y": 2,
-      "dir": "Left"
-    },
-    {
-      "x": 0,
       "y": 3,
       "dir": "Left"
     },
     {
       "x": 0,
       "y": 1,
-      "dir": "Left"
+      "dir": "Left",
+      "layer": {
+        "x": -2,
+        "y": 2,
+        "w": 5,
+        "h": 1,
+        "base": [
+          "Empty",
+          "Empty",
+          "Empty",
+          "Empty",
+          "Wood"
+        ],
+        "overlay": [
+          "Platform",
+          "Platform",
+          "Platform",
+          "Platform",
+          "None"
+        ]
+      }
     },
     {
       "x": 7,
       "y": 1,
-      "dir": "Right"
-    },
-    {
-      "x": 7,
-      "y": 2,
       "dir": "Right"
     },
     {
