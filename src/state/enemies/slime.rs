@@ -305,6 +305,10 @@ impl Enemy for Slime {
         }
     }
 
+    fn flip_facing(&mut self) {
+        self.dir = self.dir.opposite();
+    }
+
     fn draw(&self, out: &mut DrawList) {
         out.sprite(
             Sprite::around("slime", self.animation_handler.get_atlas_index(), self.bb())

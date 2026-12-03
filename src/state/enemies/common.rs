@@ -265,6 +265,10 @@ pub trait Enemy {
         ""
     }
 
+    /// Spawned in a flipped room (`Room::flipped`): one that starts facing
+    /// or walking one way turns the other way, so the room plays mirrored.
+    fn flip_facing(&mut self) {}
+
     /// An enemy that turns into an item (e.g. curling up when stomped)
     /// returns it here; `Game` then replaces the enemy with the item
     /// (no death burst). Called once per tick, after the hits.

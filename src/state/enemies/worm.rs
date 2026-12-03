@@ -65,6 +65,10 @@ impl Enemy for Worm {
         &mut self.feedback
     }
 
+    fn flip_facing(&mut self) {
+        self.dir = self.dir.opposite();
+    }
+
     fn update(
         &mut self,
         map: &GameMap,

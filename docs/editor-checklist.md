@@ -30,6 +30,8 @@ refactors" in `CLAUDE.md`).
   slider changes the transparency, Delete removes it, a left click elsewhere closes it.
 - **Level table:** columns line up, sorting by a header and again reverses it, the enabled
   checkbox saves only the flag, the open room stays open while sorting.
+- **Flip:** the checkbox shows "↔" in the room's row (after it is saved), undo turns it back,
+  and Play on a flippable room is mirrored about every other start (`Flipped` in the log).
 - **Variants:** New / Duplicate / Delete, the selector switches the view, Erase only in a
   variant or door layer; the Doors tool does nothing in one.
 - **Door layers:** right-clicking a door shows the base faded and "Door ↑" in the selector,

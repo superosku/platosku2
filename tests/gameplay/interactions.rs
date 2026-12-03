@@ -608,6 +608,7 @@ fn falling_down_through_a_door_leaves_it_open() {
 /// The tests in this file, registered with the harness in main.rs.
 pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
+        a_flipped_room_plays_mirrored,
         touching_a_slime_hurts_and_gives_immunity_frames,
         stomping_a_slime_damages_it_and_bounces_the_player,
         stomping_an_enemy_again_and_again_kills_it,
@@ -1049,4 +1050,25 @@ fn running_adds_little_to_a_large_stone_thrown_forward() {
     let large_gain = gain(ItemType::LargeStone);
     let msg = format!("running adds: crate {crate_gain}, large stone {large_gain}");
     assert!(large_gain > 0.0 && large_gain < crate_gain * 0.4, "{msg}");
+}
+
+/// A flipped room (`Room::flipped`) plays mirrored: its enemies start facing
+/// the other way too (the worm starts walking left in the room as drawn).
+fn a_flipped_room_plays_mirrored() {
+    let rows = ["############", "#S...w.....#", "############"];
+    let worm_x = |room: Room| {
+        let mut sim = Sim::from_builder(Game::builder().seed(1).single_room(room));
+        sim.run(120);
+        let bb = sim.game.enemies[0].bb();
+        (bb.x, bb.w)
+    };
+    let (x, w) = worm_x(Room::from_ascii(0, 0, &rows));
+    let (flipped_x, _) = worm_x(Room::from_ascii(0, 0, &rows).flipped());
+    assert!(x < 5.0, "the worm walks left first: {x}");
+    let mirrored = mirror_x(x, w, 12.0, Key::Left);
+    // Many small steps from other starting points round differently.
+    assert!(
+        (flipped_x - mirrored).abs() < 1e-4,
+        "{flipped_x} vs {mirrored}"
+    );
 }

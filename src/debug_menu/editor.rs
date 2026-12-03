@@ -327,6 +327,11 @@ impl Editor {
             ),
         ];
         columns.push((
+            LevelColumn::Flippable,
+            Header::Text("↔"),
+            "Flip: mirrored left-right half the time".to_string(),
+        ));
+        columns.push((
             LevelColumn::Doors,
             Header::Doors,
             "Doors to other rooms (sorts by how many sides)".to_string(),
@@ -396,6 +401,11 @@ impl Editor {
                                         open = Some(index);
                                     }
                                 }
+                                (LevelColumn::Flippable, _) => {
+                                    if room.flippable {
+                                        ui.label("↔");
+                                    }
+                                }
                                 (_, Header::Icon(icon)) => {
                                     if column.has(room) {
                                         ui.add(
@@ -451,6 +461,8 @@ impl Editor {
             ));
         }
         self.variant_controls(ui);
+        ui.checkbox(&mut self.room.flippable, "Flip")
+            .on_hover_text("The map generator mirrors the room left-right half the time");
         ui.horizontal(|ui| {
             if !stage.current_room_file.is_empty() {
                 if ui.button("Save").clicked() {

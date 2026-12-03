@@ -227,15 +227,23 @@ impl Room {
     }
 
     /// A uniformly random version of the room (the base or a variant),
-    /// resolved. A room without variants uses no random numbers, so maps
-    /// from rooms without variants are the same as before variants existed.
+    /// resolved, and a flippable room flipped half the time. The flip is its
+    /// own roll, not more versions, so it doesn't make a room more likely. A
+    /// room without variants or the flip uses no random numbers, so maps
+    /// from such rooms are the same as before variants and flips existed.
     pub fn choose_version(&self, rng: &mut crate::state::update_ctx::GameRng) -> Room {
         use rand::Rng;
-        if self.variants.is_empty() {
-            return self.resolve(None);
+        let version = if self.variants.is_empty() {
+            None
+        } else {
+            rng.random_range(0..self.version_count()).checked_sub(1)
+        };
+        let room = self.resolve(version);
+        if self.flippable && rng.random_bool(0.5) {
+            room.flipped()
+        } else {
+            room
         }
-        let version = rng.random_range(0..self.version_count());
-        self.resolve(version.checked_sub(1))
     }
 }
 
