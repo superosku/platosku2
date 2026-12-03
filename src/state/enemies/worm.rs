@@ -5,7 +5,6 @@ use crate::state::draw::{DrawList, Sprite};
 use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback};
 use crate::state::map_like::GameMap;
-use crate::state::particles::WORM_COLORS;
 use crate::state::update_ctx::UpdateCtx;
 
 // Worm moves back and fort
@@ -64,10 +63,6 @@ impl Enemy for Worm {
 
     fn feedback_mut(&mut self) -> &mut HitFeedback {
         &mut self.feedback
-    }
-
-    fn particle_colors(&self) -> &'static [[f32; 4]] {
-        WORM_COLORS
     }
 
     fn update(

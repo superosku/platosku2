@@ -201,8 +201,6 @@ pub trait Enemy {
     fn bb_mut(&mut self) -> &mut BoundingBox;
     fn feedback(&self) -> &HitFeedback;
     fn feedback_mut(&mut self) -> &mut HitFeedback;
-    /// The colors of the particle burst when the enemy dies.
-    fn particle_colors(&self) -> &'static [[f32; 4]];
     /// Whether hits push the enemy back.
     fn can_be_knocked_back(&self) -> bool {
         true

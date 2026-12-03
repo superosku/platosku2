@@ -8,7 +8,6 @@ use crate::state::enemies::common::{
 };
 use crate::state::item::Item;
 use crate::state::map_like::{GameMap, MapLike};
-use crate::state::particles::MIMIC_COLORS;
 use crate::state::update_ctx::UpdateCtx;
 
 // The mimic asks the player to look before they grab. It sits among the
@@ -158,10 +157,6 @@ impl Enemy for Mimic {
 
     fn feedback_mut(&mut self) -> &mut HitFeedback {
         &mut self.feedback
-    }
-
-    fn particle_colors(&self) -> &'static [[f32; 4]] {
-        MIMIC_COLORS
     }
 
     fn debug_state(&self) -> &'static str {

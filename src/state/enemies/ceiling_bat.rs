@@ -7,7 +7,6 @@ use crate::state::enemies::common::{
     EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback, line_of_sight,
 };
 use crate::state::map_like::GameMap;
-use crate::state::particles::BAT_COLORS;
 use crate::state::update_ctx::UpdateCtx;
 
 // A bat that hangs from the ceiling, asleep. When the player passes below it
@@ -184,10 +183,6 @@ impl Enemy for CeilingBat {
 
     fn feedback_mut(&mut self) -> &mut HitFeedback {
         &mut self.feedback
-    }
-
-    fn particle_colors(&self) -> &'static [[f32; 4]] {
-        BAT_COLORS
     }
 
     fn update(

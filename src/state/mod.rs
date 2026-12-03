@@ -10,6 +10,7 @@ pub mod map_like;
 pub mod particles;
 pub mod player;
 pub mod spikes;
+pub mod sprite_pixels;
 pub mod update_ctx;
 
 pub use common::{BoundingBox, Dir, Pos};

@@ -8,7 +8,6 @@ use crate::state::enemies::common::{
     hop_lands_safely,
 };
 use crate::state::map_like::GameMap;
-use crate::state::particles::SLIME_COLORS;
 use crate::state::update_ctx::UpdateCtx;
 
 // The slime teaches timing. It sits still for a while, then crouches (the
@@ -156,10 +155,6 @@ impl Enemy for Slime {
 
     fn feedback_mut(&mut self) -> &mut HitFeedback {
         &mut self.feedback
-    }
-
-    fn particle_colors(&self) -> &'static [[f32; 4]] {
-        SLIME_COLORS
     }
 
     fn debug_state(&self) -> &'static str {

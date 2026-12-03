@@ -71,15 +71,24 @@ are what was measured when a feature was written; re-measure before relying on t
   f)` flashes everything an entity drew. The renderer passes it as vertex RGB above 1, which the
   sprite shader mixes towards white (values up to 1 multiply as before).
 - **Particles** (`state/particles.rs`): single-pixel squares with gravity that bounce off tiles
-  and disappear all at once (no alpha fade: pixel art). Kept few and low (play-testing said more
-  looked like fireworks). `Game::particles` updates them every tick and `draw_world` draws them
-  after the enemies. They have **their own RNG** (game seed ^ `PARTICLE_SEED_SALT`), so cosmetic
-  particles never change the game's random numbers. Entities return an `Effect` (`WoodChips`,
-  `LandingDust`, `Dirt`, `Burst`) in their result enum and `Game` emits it. Uses: a broken
-  crate, landing faster than `LANDING_DUST_MIN_VY` (a fall of 3+ tiles; a full jump stays below
-  it), a burrower digging underground or coming up (every `DIRT_EVERY_TICKS`; not going back
-  down its hole), and a burst in `Enemy::particle_colors()` when an enemy dies. Colors come from
-  the sprites.
+  and disappear all at once (no alpha fade: pixel art). `Game::particles` updates them every
+  tick and `draw_world` draws them after the enemies. They have **their own RNG** (game seed ^
+  `PARTICLE_SEED_SALT`), so cosmetic particles never change the game's random numbers. Entities
+  return an `Effect` (`LandingDust`, `Dirt`, `Shatter`) in their result enum and `Game` emits it.
+  Dust and dirt are kept few and low (play-testing said more looked like fireworks): landing
+  faster than `LANDING_DUST_MIN_VY` (a fall of 3+ tiles; a full jump stays below it), and a
+  burrower digging underground or coming up (every `DIRT_EVERY_TICKS`; not going back down its
+  hole).
+- **Shattering:** a dying enemy and a broken crate break into **every opaque pixel of what they
+  drew** on that tick (the enemy's own `draw`, so its current frame, facing and turn; rectangles
+  count too), in the sprite's real colors even when it flashes. The pixel colors come from the
+  atlas (`state/sprite_pixels.rs`, loaded once). The pixels start exactly where they were drawn,
+  keep part of the thing's velocity (all of a swing's knockback threw them up to 5 tiles away,
+  which felt wrong), and spread from its middle: the left edge gets a little extra speed to the
+  left, the right edge to the right, the bottom edge downwards and the top edge none, with
+  everything in between scaled. Each pixel's share of the spread and a small extra speed are
+  random, because exact values made the pixels move in rows and columns. Pixels that overlap a solid tile are dropped, so none start
+  stuck in a wall.
 
 ## Items (`state/item.rs`)
 
