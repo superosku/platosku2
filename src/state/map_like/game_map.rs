@@ -517,6 +517,9 @@ impl GameMap {
                 if self.is_door_at_i(door_world_pos.0, door_world_pos.1) {
                     continue; // already leads to another room
                 }
+                if self.covered_by_another_room(door_world_pos, existing_index) {
+                    continue; // its wall would stay in the doorway
+                }
                 for new_door in new_room.get_doors() {
                     if new_door.dir != door.dir.opposite() {
                         continue;
@@ -547,6 +550,16 @@ impl GameMap {
             }
         }
         placements
+    }
+
+    /// Whether a room on the map other than `room` has a tile at `pos` (walls
+    /// can be shared, so a door can lie under another room's wall).
+    fn covered_by_another_room(&self, pos: (i32, i32), room: usize) -> bool {
+        (self.rooms.iter().enumerate())
+            .filter(|&(index, _)| index != room)
+            .any(|(_, other)| {
+                matches!(other.get_relative(pos.0, pos.1), Some((tile, _)) if tile != BaseTile::NotPartOfRoom)
+            })
     }
 
     /// Whether `room`, moved to `pos`, overlaps no room on the map. Tiles
@@ -582,14 +595,14 @@ impl GameMap {
         (self.doors.len() + 1).saturating_sub(self.rooms.len())
     }
 
-    /// The doors of the rooms on the map that don't lead anywhere yet, in
-    /// room and door order.
+    /// The doors of the rooms on the map that don't lead anywhere yet and
+    /// aren't under another room's wall, in room and door order.
     fn free_doors(&self) -> Vec<FreeDoor> {
         let mut doors = Vec::new();
         for (index, room) in self.rooms.iter().enumerate() {
             for door in room.get_doors() {
                 let pos = room.rel_to_abs((door.x, door.y));
-                if !self.is_door_at_i(pos.0, pos.1) {
+                if !self.is_door_at_i(pos.0, pos.1) && !self.covered_by_another_room(pos, index) {
                     doors.push(FreeDoor {
                         pos,
                         dir: door.dir,
@@ -1046,6 +1059,23 @@ mod tests {
                 vec![door(0, 0), door(1, 1), door(2, 2)],
                 vec![door(0, 0), door(2, 2), door(3, 1)],
             ]
+        );
+    }
+
+    #[test]
+    fn a_door_under_a_third_rooms_wall_is_not_used() {
+        // B's corner covers A's door: a room attached through it would get a
+        // doorway that B's wall still fills.
+        let a = Room::from_ascii(0, 0, &["#####", "#...#", "##v##"]);
+        let b = Room::from_ascii(-2, 2, &["#####", "#...#", "#####"]);
+        let c = Room::from_ascii(0, 0, &["^####", "#...#", "#####"]);
+        let mut map = GameMap::from_single_room(a);
+        map.rooms.push(b);
+        let placements = map.placements_for(&c, false);
+        assert!(
+            placements.iter().all(|p| p.existing_door != (2, 2)),
+            "attached at {:?}",
+            placements.iter().map(|p| p.pos).collect::<Vec<_>>()
         );
     }
 
