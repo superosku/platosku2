@@ -13,6 +13,11 @@ use rand::{Rng, SeedableRng};
 const DOOR_SEED_SALT: u64 = 0x444f_4f52_5341_4c54;
 /// Mixed into a played room's seed for picking the door the player starts at.
 const START_SEED_SALT: u64 = 0x5354_4152_5444_4f52;
+/// Mixed into a played room's seed for flipping a flippable room.
+const FLIP_SEED_SALT: u64 = 0x464c_4950_464c_4950;
+
+const PLAYER_W: f32 = 9.0 / 16.0;
+const PLAYER_H: f32 = 13.0 / 16.0;
 
 /// A room played from the editor: a single-room game with all the game rules
 /// (enemies from the room's templates, damage, doors, particles) and the
@@ -23,7 +28,8 @@ const START_SEED_SALT: u64 = 0x5354_4152_5444_4f52;
 /// each door is on (as if connected, with its layer) or off at random. The
 /// player starts just inside one of the doors that are on, picked from the
 /// seed too, as if they had walked in; with no door on they start at the
-/// editor's test player position. The seed is printed, and
+/// editor's test player position. A flippable room is played flipped half
+/// the time, from the seed too. The seed is printed, and
 /// [`RoomPlay::with_seed`] plays a run again.
 #[derive(Clone)]
 pub struct RoomPlay {
@@ -54,12 +60,32 @@ impl RoomPlay {
         self.reseeded(random_seed()).logged()
     }
 
-    /// Prints the doors that are on (UI output, with the seed's line).
+    /// Prints the doors that are on and the flip (UI output, with the
+    /// seed's line).
     fn logged(self) -> RoomPlay {
         if !self.room.get_doors().is_empty() {
             println!("Doors on: {}", self.describe_doors_on());
         }
+        if self.flipped() {
+            println!("Flipped");
+        }
         self
+    }
+
+    /// Whether the room is played flipped: half the time for a flippable
+    /// room, from the seed.
+    pub fn flipped(&self) -> bool {
+        self.room.flippable && GameRng::seed_from_u64(self.seed ^ FLIP_SEED_SALT).random_bool(0.5)
+    }
+
+    /// The room as played: flipped or not. Flipping keeps the doors' order,
+    /// so [`RoomPlay::doors_on`] means the same doors either way.
+    fn played_room(&self) -> Room {
+        if self.flipped() {
+            self.room.flipped()
+        } else {
+            self.room.clone()
+        }
     }
 
     pub fn reseeded(&self, seed: u64) -> RoomPlay {
@@ -96,7 +122,7 @@ impl RoomPlay {
         Game::builder()
             .seed(self.seed)
             .map(MapSetup::SingleRoomWithOpenDoors(
-                Box::new(self.room.clone()),
+                Box::new(self.played_room()),
                 open_doors,
             ))
             .player_pos(x, y)
@@ -105,15 +131,22 @@ impl RoomPlay {
 
     /// Where the player starts: just inside one of the doors that are on (see
     /// [`inside_door`]), picked from the seed, or the test player's position
-    /// when no door is on (or none has room to stand next to it).
+    /// when no door is on (or none has room to stand next to it), mirrored
+    /// when the room is flipped.
     pub fn start_pos(&self) -> (f32, f32) {
-        let doors = self.room.get_doors();
+        let room = self.played_room();
+        let doors = room.get_doors();
         let spots: Vec<(f32, f32)> = (self.doors_on().into_iter().enumerate())
             .filter(|&(_, on)| on)
-            .filter_map(|(i, _)| inside_door(&self.room, &doors[i]))
+            .filter_map(|(i, _)| inside_door(&room, &doors[i]))
             .collect();
         if spots.is_empty() {
-            return self.player_pos;
+            let (x, y) = self.player_pos;
+            if self.flipped() {
+                let (left, width) = (room.get_pos().0 as f32, room.w as f32);
+                return (2.0 * left + width - x - PLAYER_W, y);
+            }
+            return (x, y);
         }
         let mut rng = GameRng::seed_from_u64(self.seed ^ START_SEED_SALT);
         spots[rng.random_range(0..spots.len())]
@@ -242,8 +275,6 @@ pub fn room_start_pos(room: &Room) -> (f32, f32) {
 /// from the tile's bottom). `None` when the player doesn't fit there (played
 /// alone, a door can be a wall).
 fn inside_door(room: &Room, door: &RoomDoor) -> Option<(f32, f32)> {
-    const PLAYER_W: f32 = 9.0 / 16.0;
-    const PLAYER_H: f32 = 13.0 / 16.0;
     let (rx, ry) = room.get_pos();
     let (dx, dy) = match door.dir {
         DoorDir::Left => (1, 0),
@@ -518,6 +549,31 @@ mod tests {
             }
         }
         assert!(by.iter().all(|&n| n > 5), "both doors get picked: {by:?}");
+    }
+
+    #[test]
+    fn a_flippable_room_is_played_flipped_half_the_time() {
+        let mut play = room_play();
+        let width = play.room.w as f32;
+        play.room.flippable = true;
+        let mut flipped = 0;
+        for seed in 0..100 {
+            let play = play.reseeded(seed);
+            let game = play.build_game();
+            // The slime is in the left half of the room as drawn
+            let slime_left = game.enemies[0].bb().x < width / 2.0;
+            assert_eq!(slime_left, !play.flipped(), "seed {seed}");
+            let x = game.player().bb.x;
+            if play.flipped() {
+                flipped += 1;
+                assert_eq!(x, width - 1.0 - PLAYER_W, "the editor's position, mirrored");
+            } else {
+                assert_eq!(x, 1.0);
+            }
+        }
+        assert!((35..=65).contains(&flipped), "{flipped} of 100");
+        play.room.flippable = false;
+        assert!((0..100).all(|seed| !play.reseeded(seed).flipped()));
     }
 
     #[test]

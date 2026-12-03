@@ -258,6 +258,16 @@ velocity (they teleport), so spikes can't kill them; they don't surface on spike
   may paint the same cells; the later one wins, and keeping them compatible is the level
   designer's job (nothing checks reachability per combination).
 - `Room::set_pos` moves variants and door layers too.
+- **Flipping** (`map_like/flip.rs`; `Room::flippable`, JSON `"flippable"`, left out when false):
+  a flippable room is played mirrored left-right half the time, for variety without designing
+  another version. It's off by default because some rooms only work one way round (a jump
+  that is only fair from one side), and only the level designer can tell. `Room::flipped`
+  mirrors the room in place: tiles, doors (left and right doors swap), door layers, variants
+  and objects (each keeps its distance from the other wall). Enemies spawned from a flipped
+  room's templates face the other way (`Enemy::flip_facing`: the worm and slime; the mimic
+  stays as it is, because its disguise is the crate drawn facing left, and it turns to the
+  player when it wakes anyway). Never flipped up and down: gravity, ladders and ceiling
+  enemies make up and down too different.
 
   The format (`object_templates` may be left out):
   ```json
@@ -281,7 +291,9 @@ boss room; a connector can still join it into a loop, see Connectors).
   random** (so no room or kind of room is favoured). Whenever a room is picked (the start room
   too), `Room::choose_version` picks one of its versions (base or a variant) **uniformly** and
   resolves it, so a room with many variants isn't picked more often; a room without variants
-  takes no random number. Rooms are classified (start, exit, normal) **by their base**; the
+  takes no random number. Then a flippable room is flipped half the time, a roll of its own
+  (not extra versions), so flipping doesn't make a room more likely either; a room that can't
+  flip takes no random number for it, so its maps stay the same. Rooms are classified (start, exit, normal) **by their base**; the
   content test `variants_keep_the_start_and_exit_doors_of_their_room` makes every variant (and
   door layer) keep them. Rooms on a `GameMap` have no variants.
 - **Door layers last:** when every room is placed, `GameMap::apply_door_layers` paints each
@@ -296,6 +308,9 @@ boss room; a connector can still join it into a loop, see Connectors).
   `ASPECT_LIMIT` (inside 1:2..2:1 only the area counts). It picks randomly among the placements
   within `PLACEMENT_COST_TOLERANCE` of the cheapest, for variety. The exit room is placed the
   same way.
+- **Doors under walls:** since walls are shared, a room's door can end up under another room's
+  wall (where three rooms meet at a corner). Such a door is never used, by a room or a
+  connector (`covered_by_another_room`): the other room's wall would stay in the doorway.
 - **Stopping:** a room with no valid placement is a failed attempt; when every candidate has
   failed since the last added room, the generator stops early (else `MAX_ATTACH_ATTEMPTS`). A
   candidate counts as failed when the version drawn for it didn't fit, even if another version
@@ -402,7 +417,11 @@ boss room; a connector can still join it into a loop, see Connectors).
   has a room-to-room door; sorts by how many sides), so similar rooms line up; clicking a column
   header sorts by it (again: reversed); only the sorted column shows an arrow, drawn over the
   header so column widths never change. `DebugMenu` tracks the open room by file name
-  (`current_room_file`), so sorting doesn't change it. Rooms with variants show "(+N)".
+  (`current_room_file`), so sorting doesn't change it. Rooms with variants show "(+N)", and
+  flippable rooms a "↔" in their own column.
+- **Flip:** the room controls' "Flip" checkbox sets `Room::flippable`. It is part of the
+  room's content (`Room::same_content`), so it is undone and autosaved like an edit, unlike
+  the level table's enabled checkbox. The editor always shows the room as drawn.
 - **Right-clicking** a placed enemy or item opens its menu (`Editor::object_menu`, an egui window
   at the click: a Chance slider 0-100 % and Delete; the object blinks white meanwhile). A left
   click in the room or the window's X closes it; the right button never paints tiles
@@ -435,7 +454,9 @@ boss room; a connector can still join it into a loop, see Connectors).
   `SingleRoom` game with all the rules) and keeps the `Editor` in `Stage::playing` meanwhile.
   The Debug window then shows only **Edit** (back to the same editor, room and
   `current_room_file` unchanged) and **Restart (R)**. R and Z after game over restart with a
-  **new seed** (`RoomPlay::rerolled`), so every start rolls the objects' chances again.
+  **new seed** (`RoomPlay::rerolled`), so every start rolls the objects' chances again. A
+  flippable room is played flipped half the time, from the seed (`RoomPlay::flipped`, printed
+  as `Flipped`); flipping keeps the doors' order, so the same doors are on either way.
 - **Playing a room from the command line:** `cargo run -- r_NNN [--variant N] [--seed N]`
   (`debug_menu/play.rs`: `parse_args`, `find_room` takes `r_NNN`, the number alone or the file name) opens the
   editor on the room and plays it at once, the same as opening it and pressing Play: Edit, Play

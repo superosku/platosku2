@@ -15,9 +15,17 @@ fn all_rooms() -> Vec<(String, Room)> {
 /// Every version of every room (the base and each variant), resolved, named
 /// `r_NNN.json` (base) or `r_NNN.json variant N`, each also with all its
 /// door layers applied (`... all doors`), as if every door were connected.
+/// A flippable room adds all of them flipped too (`r_NNN.json flipped ...`).
 fn all_versions() -> Vec<(String, Room)> {
     all_rooms()
         .into_iter()
+        .flat_map(|(name, room)| {
+            let mut sides = vec![(name.clone(), room.clone())];
+            if room.flippable {
+                sides.push((format!("{name} flipped"), room.flipped()));
+            }
+            sides
+        })
         .flat_map(|(name, room)| {
             (0..room.version_count())
                 .flat_map(|version| {
@@ -170,11 +178,15 @@ fn no_room_has_both_a_start_and_an_exit_door() {
 #[test]
 fn variants_keep_the_start_and_exit_doors_of_their_room() {
     for (name, room) in all_rooms() {
-        let base = room.resolve(None);
         for (version, resolved) in all_versions()
             .into_iter()
             .filter(|(version, _)| version.starts_with(&name))
         {
+            let base = if version.starts_with(&format!("{name} flipped")) {
+                room.flipped().resolve(None)
+            } else {
+                room.resolve(None)
+            };
             assert_eq!(
                 (resolved.get_start_pos(), resolved.get_exit_pos()),
                 (base.get_start_pos(), base.get_exit_pos()),
@@ -253,12 +265,26 @@ const USAGE_SEEDS: u64 = 1000;
 
 #[test]
 fn map_generation_works_for_many_seeds() {
-    let candidates = room_candidates();
+    check_generated_maps(&room_candidates());
+}
+
+/// Rooms are flippable one by one in the editor; this checks maps where all
+/// of them are, so turning it on for any room can't break map generation.
+#[test]
+fn map_generation_works_with_every_room_flippable() {
+    let mut candidates = room_candidates();
+    for room in &mut candidates {
+        room.flippable = true;
+    }
+    check_generated_maps(&candidates);
+}
+
+fn check_generated_maps(candidates: &[Room]) {
     for seed in 0..SEEDS {
         let mut rng = GameRng::seed_from_u64(seed);
         // Every room count the floors use (see `FloorConfig`).
         let room_count = 5 + (seed % 6) as usize;
-        let map = GameMap::new_random(&candidates, &mut rng, room_count);
+        let map = GameMap::new_random(candidates, &mut rng, room_count);
         assert!(
             map.rooms.iter().all(|room| !room.disabled),
             "seed {seed}: a disabled room was used"

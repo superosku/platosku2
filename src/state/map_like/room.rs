@@ -23,6 +23,10 @@ pub struct Room {
     pub object_templates: Vec<ObjectTemplate>,
     #[serde(default = "std::default::Default::default")]
     pub disabled: bool,
+    /// The map generator may play the room mirrored left-right (half the
+    /// time; see `Room::choose_version`). Not saved when false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flippable: bool,
     /// Alternative versions of the room (see [`Room::resolve`]). Not saved
     /// when there are none, so room files without variants stay as they were.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -68,7 +72,7 @@ impl Room {
     }
 
     /// Whether two rooms hold the same content: tiles, position, size, doors,
-    /// objects and variants. The `disabled` flag (the level list's checkbox,
+    /// objects, variants and whether it can be flipped. The `disabled` flag (the level list's checkbox,
     /// not an edit) and the caches are left out. The editor's undo uses it.
     pub fn same_content(&self, other: &Room) -> bool {
         self.base == other.base
@@ -77,6 +81,7 @@ impl Room {
             && self.doors == other.doors
             && self.object_templates == other.object_templates
             && self.variants == other.variants
+            && self.flippable == other.flippable
     }
 
     /// Renews the tile revision, so the renderer rebuilds its tile mesh (e.g.
@@ -100,6 +105,7 @@ impl Room {
             object_templates: Vec::new(),
             all_overlays: Vec::new(),
             disabled: false,
+            flippable: false,
             variants: Vec::new(),
             connector: false,
             tile_revision: new_tile_revision(),
@@ -515,6 +521,10 @@ impl Room {
     }
 
     /// The layer of door `index` (see [`RoomDoor::layer`]).
+    pub(super) fn doors_mut(&mut self) -> &mut Vec<RoomDoor> {
+        &mut self.doors
+    }
+
     pub fn door_layer_mut(&mut self, index: usize) -> Option<&mut RoomVariant> {
         self.doors.get_mut(index).map(|door| &mut door.layer)
     }

@@ -46,6 +46,7 @@ This is my platformer game (prototype) written in rust.
      * [ ] Revert: throw away the open room's edits (reload it from its file; needs to be a proper feature, e.g. with undo)
      * [x] Room variants: alternative versions painted over a room's inside (tiles and objects); the generator picks one version uniformly
      * [x] Door layers: tiles and objects a door adds when it gets connected (right-click a door in the editor; Play opens a random set of doors); a room's outside never changes
+     * [x] Flippable rooms: a "Flip" checkbox per room (off by default); the generator mirrors such a room left-right half the time
      * [ ] Room variants: show which tiles a variant paints with Empty more clearly, and an overview of all versions
    * [x] Door between rooms
    * [x] Floors: an exit room (added last, a dead end) with an exit door; Up in front of it goes to the next floor

@@ -54,6 +54,7 @@ pub enum LevelColumn {
     Name,
     StartDoor,
     ExitDoor,
+    Flippable,
     /// Which sides have a door to another room; sorted by how many.
     Doors,
     Enemy(ObjectTemplateType),
@@ -69,6 +70,7 @@ impl LevelColumn {
             LevelColumn::Name => 0,
             LevelColumn::StartDoor => usize::from(room.has_start_door()),
             LevelColumn::ExitDoor => usize::from(room.get_exit_pos().is_some()),
+            LevelColumn::Flippable => usize::from(room.flippable),
             LevelColumn::Doors => door_sides(room).iter().filter(|&&side| side).count(),
             LevelColumn::Enemy(object_type) => usize::from(room.has_enemy(object_type)),
         }

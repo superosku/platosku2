@@ -211,6 +211,10 @@ pub struct ObjectTemplate {
     /// is made). Missing in room files means 1, and 1 isn't saved.
     #[serde(default = "full_chance", skip_serializing_if = "is_full_chance")]
     pub chance: f32,
+    /// In a flipped room (see `Room::flipped`): an enemy spawns facing the
+    /// other way. Not saved: room files are never flipped.
+    #[serde(skip, default)]
+    flipped: bool,
 }
 
 impl ObjectTemplate {
@@ -220,6 +224,7 @@ impl ObjectTemplate {
             y,
             object_type,
             chance: 1.0,
+            flipped: false,
         }
     }
 
@@ -229,6 +234,10 @@ impl ObjectTemplate {
 
     pub fn object_type(&self) -> ObjectTemplateType {
         self.object_type
+    }
+
+    pub(super) fn toggle_flipped(&mut self) {
+        self.flipped = !self.flipped;
     }
 
     pub fn translate(&mut self, dx: f32, dy: f32) {
@@ -267,7 +276,13 @@ impl ObjectTemplate {
                 let (w, h) = item_type.size();
                 Spawn::Item(Item::new(x + w / 2.0, y + h / 2.0, item_type))
             }
-            None => Spawn::Enemy((self.enemy_kind().spawn)(x, y, rng)),
+            None => {
+                let mut enemy = (self.enemy_kind().spawn)(x, y, rng);
+                if self.flipped {
+                    enemy.flip_facing();
+                }
+                Spawn::Enemy(enemy)
+            }
         }
     }
 

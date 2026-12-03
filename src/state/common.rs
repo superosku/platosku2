@@ -40,6 +40,13 @@ impl Dir {
         matches!(self, Dir::Right)
     }
 
+    pub fn opposite(self) -> Dir {
+        match self {
+            Dir::Left => Dir::Right,
+            Dir::Right => Dir::Left,
+        }
+    }
+
     /// -1.0 for left, 1.0 for right.
     pub fn sign(self) -> f32 {
         match self {
