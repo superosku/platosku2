@@ -11,7 +11,7 @@ use crate::state::update_ctx::UpdateCtx;
 
 // A bat that hangs from the ceiling, asleep. When the player passes below it
 // (and it can see them), it shivers for a moment (the tell), then swoops down
-// in an arc at where the player was when it started shivering, and hangs from
+// in an arc at where the player is when it starts to move, and hangs from
 // the first ceiling at its home height that it reaches (often right where the
 // arc ends, so it moves around the room).
 
@@ -70,9 +70,8 @@ enum CeilingBatState {
     FindingCeiling { rest: u32 },
     /// Asleep at home. Can't wake for `rest` more ticks.
     Hanging { rest: u32 },
-    /// The tell: shivering, about to swoop at `target` (the player's center
-    /// when it woke up).
-    Waking { ticks_left: u32, target: Pos },
+    /// The tell: shivering, about to swoop at the player.
+    Waking { ticks_left: u32 },
     /// Hit by a thrown item: swoops at the player on its next update (after
     /// the hit's knockback), without the tell.
     Provoked,
@@ -245,16 +244,13 @@ impl Enemy for CeilingBat {
                 if *rest == 0 && self.sees_player_below(map, player) {
                     self.state = CeilingBatState::Waking {
                         ticks_left: SHIVER_TICKS,
-                        target: player.center(),
                     };
                 }
             }
-            CeilingBatState::Waking { ticks_left, target } => {
+            CeilingBatState::Waking { ticks_left } => {
                 *ticks_left -= 1;
                 if *ticks_left == 0 {
-                    // Aim at where the player was when it woke up.
-                    let target = *target;
-                    self.start_swoop(target);
+                    self.start_swoop(player.center());
                 }
             }
             CeilingBatState::Provoked => {

@@ -146,8 +146,8 @@ are what was measured when a feature was written; re-measure before relying on t
   while) and still has time to walk out from under it. When the player's center is below it, within
   `WAKE_RANGE_X` sideways and `WAKE_RANGE_Y` down, with a clear line of sight (no solid tiles in
   between), it shivers for `SHIVER_TICKS` (the tell: eyes open and a 1 px jitter), then swoops in
-  a parabola: lowest at the player's position when it **started shivering** (straight down at a
-  player right below it), after `SWOOP_HALF_TICKS`, back up at the same height on the other
+  a parabola: lowest at the player's position when it **starts to move** (straight down at a
+  player right below it; the shiver only warns, it doesn't fix the aim), after `SWOOP_HALF_TICKS`, back up at the same height on the other
   side. Any collision ends the swoop. It hangs from the first ceiling at **exactly its home
   height** it touches: usually right where the arc ends, so the bat moves around the room and
   the player can't learn one safe spot. Otherwise it flies towards home at `RETURN_SPEED`,
