@@ -79,10 +79,10 @@ fn ceiling_bat_shivers_before_it_swoops_at_a_player_below() {
     }
 }
 
-fn ceiling_bat_swoops_at_where_the_player_was_when_it_woke() {
+fn ceiling_bat_swoops_at_where_the_player_is_when_it_starts_moving() {
     for side in [-1.0, 1.0] {
         // The player wakes the bat on one side, then walks to the other side
-        // while it shivers. The swoop still goes to the first side.
+        // while it shivers. The swoop follows them there.
         let mut sim = sim_with_player_center_at(BAT_CX + side);
         sim.run(FIRST_WAKE_TICK);
         let key = if side < 0.0 { Key::Right } else { Key::Left };
@@ -94,7 +94,7 @@ fn ceiling_bat_swoops_at_where_the_player_was_when_it_woke() {
             "side {side}: the player didn't cross"
         );
         assert!(
-            (bat(&sim).x - HOME.0) * side > 0.0,
+            (bat(&sim).x - HOME.0) * side < 0.0,
             "side {side}: {:?}",
             bat(&sim)
         );
@@ -179,9 +179,8 @@ fn ceiling_bat_misses_a_player_who_keeps_walking() {
 const BAT_W: f32 = 14.0 / 16.0;
 const ROOM_W: f32 = 20.0;
 
-/// In `rows` facing `dir`, the player wakes the bat a tile to the `dir` side
-/// of it, then walks back out of reach, so the swoop (to the `dir` side)
-/// misses. Returns where the bat hangs afterwards, mirrored back to facing
+/// In `rows` facing `dir`, the player stands a tile to the `dir` side of the
+/// bat until it swoops there, then walks back out of reach, so it misses. Returns where the bat hangs afterwards, mirrored back to facing
 /// right.
 fn where_bat_hangs_after_a_swoop(rows: &[&str], dir: Key) -> (f32, f32) {
     let px = mirror_x(BAT_CX + 1.0 - PLAYER_W / 2.0, PLAYER_W, ROOM_W, dir);
@@ -190,7 +189,10 @@ fn where_bat_hangs_after_a_swoop(rows: &[&str], dir: Key) -> (f32, f32) {
             .single_room(room_facing(rows, dir))
             .player_pos(px, START_Y),
     );
-    sim.run(FIRST_WAKE_TICK + 5);
+    sim.run(2);
+    let home = bat(&sim);
+    sim.run_until(200, |g| g.enemies[0].bb().x != home.x)
+        .expect("no swoop");
     let back = if dir == Key::Right {
         Key::Left
     } else {
@@ -419,7 +421,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
         ceiling_bat_hangs_still_while_the_player_is_away,
         ceiling_bat_shivers_before_it_swoops_at_a_player_below,
-        ceiling_bat_swoops_at_where_the_player_was_when_it_woke,
+        ceiling_bat_swoops_at_where_the_player_is_when_it_starts_moving,
         ceiling_bat_drops_straight_down_at_a_player_right_below_it,
         ceiling_bat_only_wakes_for_a_player_close_below_it,
         ceiling_bat_does_not_see_through_walls,
