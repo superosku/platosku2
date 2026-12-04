@@ -47,44 +47,35 @@ pub enum EditorSelection {
     },
 }
 
-/// A column of the editor's level table, which can be sorted by.
+/// The level list's filter: shows only the rooms that have this one thing.
+/// One at a time: a room has one or two kinds of enemy, so "rooms with this"
+/// is the question. Enemies count in the base room and in any variant.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum LevelColumn {
-    Enabled,
-    Name,
+pub enum LevelFilter {
     StartDoor,
     ExitDoor,
-    Flippable,
-    /// Which sides have a door to another room; sorted by how many.
-    Doors,
     Enemy(ObjectTemplateType),
 }
 
-impl LevelColumn {
-    /// How much of this column's thing the room has (1 or 0 for yes/no
-    /// columns, the number of door sides for `Doors`, 0 for the name).
-    /// Sorting puts the highest first.
-    pub fn score(self, room: &Room) -> usize {
+impl LevelFilter {
+    pub fn matches(self, room: &Room) -> bool {
         match self {
-            LevelColumn::Enabled => usize::from(!room.disabled),
-            LevelColumn::Name => 0,
-            LevelColumn::StartDoor => usize::from(room.has_start_door()),
-            LevelColumn::ExitDoor => usize::from(room.get_exit_pos().is_some()),
-            LevelColumn::Flippable => usize::from(room.flippable),
-            LevelColumn::Doors => door_sides(room).iter().filter(|&&side| side).count(),
-            LevelColumn::Enemy(object_type) => usize::from(room.has_enemy(object_type)),
+            LevelFilter::StartDoor => room.has_start_door(),
+            LevelFilter::ExitDoor => room.get_exit_pos().is_some(),
+            LevelFilter::Enemy(enemy) => has_enemy_in_any_version(room, enemy),
         }
-    }
-
-    /// Whether the room has what this yes/no column shows.
-    pub fn has(self, room: &Room) -> bool {
-        self.score(room) > 0
     }
 }
 
-/// Which sides of the room have a door to another room: up, right, down, left.
-pub fn door_sides(room: &Room) -> [bool; 4] {
-    [DoorDir::Up, DoorDir::Right, DoorDir::Down, DoorDir::Left].map(|dir| room.has_door(dir))
+/// Whether the enemy is in the room itself or in any of its variants.
+pub fn has_enemy_in_any_version(room: &Room, object_type: ObjectTemplateType) -> bool {
+    room.has_enemy(object_type)
+        || room.variants.iter().any(|variant| {
+            variant
+                .object_templates
+                .iter()
+                .any(|t| t.object_type() == object_type)
+        })
 }
 
 pub struct DebugMenu {
@@ -95,8 +86,8 @@ pub struct DebugMenu {
     pub all_rooms: Vec<(String, Room)>,
     /// File name of the room open in the editor (an index would change when sorting).
     pub current_room_file: String,
-    /// The level table's sort column, and whether it is reversed.
-    pub level_sort: (LevelColumn, bool),
+    /// Not saved: every start shows all rooms.
+    pub level_filter: Option<LevelFilter>,
     pub is_game: bool,
     pub zoom_show_full: bool,
     pub show_dark: bool,
@@ -128,7 +119,7 @@ impl DebugMenu {
             snap_top: false,
             all_rooms,
             current_room_file,
-            level_sort: (LevelColumn::Name, false),
+            level_filter: None,
             is_game: true,
             zoom_show_full: true,
             show_dark: true,
@@ -139,33 +130,9 @@ impl DebugMenu {
         }
     }
 
-    /// Clicking a column header sorts by it; clicking it again reverses the order.
-    pub fn click_sort_column(&mut self, column: LevelColumn) {
-        self.level_sort = if self.level_sort.0 == column {
-            (column, !self.level_sort.1)
-        } else {
-            (column, false)
-        };
-        self.sort_rooms();
-    }
-
-    /// Sorts the level list by `level_sort`: the highest `score` first
-    /// (reversed: last), ties by name.
-    pub fn sort_rooms(&mut self) {
-        let (column, reversed) = self.level_sort;
-        self.all_rooms.sort_by(|a, b| {
-            let order = column
-                .score(&b.1)
-                .cmp(&column.score(&a.1))
-                .then_with(|| a.0.cmp(&b.0));
-            if reversed { order.reverse() } else { order }
-        });
-    }
-
-    /// Reloads the rooms from `rooms/`, keeping the sort order.
+    /// Reloads the rooms from `rooms/` (sorted by name).
     pub fn reload_rooms(&mut self) {
         self.all_rooms = Room::load_rooms_from_folder();
-        self.sort_rooms();
     }
 }
 
@@ -194,4 +161,42 @@ pub trait GameStateDebugMenu: GameState {
     /// Undo (Cmd+Z) and redo (Cmd+Shift+Z) in the editor. Nothing for the game.
     fn undo_edit(&mut self) {}
     fn redo_edit(&mut self) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::map_like::{ObjectTemplate, RoomVariant};
+
+    fn room(rows: &[&str]) -> Room {
+        Room::from_ascii(0, 0, rows)
+    }
+
+    #[test]
+    fn the_enemy_filter_shows_rooms_with_that_enemy() {
+        let slime = LevelFilter::Enemy(ObjectTemplateType::Slime);
+        assert!(slime.matches(&room(&["####", "#sb#", "####"])));
+        assert!(!slime.matches(&room(&["####", "#.b#", "####"])));
+    }
+
+    #[test]
+    fn an_enemy_only_in_a_variant_counts() {
+        let mut with_variant = room(&["####", "#..#", "####"]);
+        let mut variant = RoomVariant::default();
+        variant
+            .object_templates
+            .push(ObjectTemplate::new(1.0, 1.0, ObjectTemplateType::Slime));
+        with_variant.variants.push(variant);
+        assert!(LevelFilter::Enemy(ObjectTemplateType::Slime).matches(&with_variant));
+    }
+
+    #[test]
+    fn the_door_filters_show_rooms_with_that_door() {
+        let start = room(&["####", "#S.#", "####"]);
+        let exit = room(&["####", "#.E#", "####"]);
+        assert!(LevelFilter::StartDoor.matches(&start));
+        assert!(!LevelFilter::StartDoor.matches(&exit));
+        assert!(LevelFilter::ExitDoor.matches(&exit));
+        assert!(!LevelFilter::ExitDoor.matches(&start));
+    }
 }

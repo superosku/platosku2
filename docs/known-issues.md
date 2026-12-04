@@ -56,4 +56,4 @@ fixed.
 - **`tile_revision` is a process-wide counter**, not game state. It only invalidates the
   renderer's tile cache; game logic must never read it.
 - **The editor's egui panels can't be captured** (`capture --editor` draws only the world view),
-  so the tool rows, level table and menus are checked by hand (`docs/editor-checklist.md`).
+  so the tool rows, level list and menus are checked by hand (`docs/editor-checklist.md`).

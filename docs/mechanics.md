@@ -382,7 +382,7 @@ boss room; a connector can still join it into a loop, see Connectors).
 ## Editor and room play (`src/debug_menu/`)
 
 - **Editor UI** (`debug_menu/editor.rs`): four tool rows (Tiles, Enemies, Items, Doors; clicking
-  an icon picks the tool; the Enemies row's Remove removes items too), the level table, then the
+  an icon picks the tool; the Enemies row's Remove removes items too), the level list, then the
   open room's Save / Del / New room / Play. The editor's own test player only moves around the
   room (no enemies, items or damage); Play runs the room as a real game.
 - **Snap bottom / Snap top** (`snap_to_floor`, `snap_to_ceiling`): a placed enemy or item moves
@@ -390,7 +390,7 @@ boss room; a connector can still join it into a loop, see Connectors).
   Every tile column the box covers counts, with `floor` so negative coordinates work. A floor is
   a solid tile or a one-way platform; a ceiling is a solid tile only. Snap bottom wins when both
   are on. Clicking inside a solid tile is not handled (the object is placed where the scan stops).
-- **Autosave** (`GameStateDebugMenu::autosave`): opening another room from the level table, New
+- **Autosave** (`GameStateDebugMenu::autosave`): opening another room from the level list, New
   room, Play, switching to Game and closing the window (`Stage::quit_requested_event`, also while
   playing a room) save the open room to its file, shrunk like Save, but only if it changed
   (`Room::save_json_if_changed` compares the rooms, not the text, so files in an older format
@@ -412,16 +412,18 @@ boss room; a connector can still join it into a loop, see Connectors).
   Spikes over a ladder) paints a `LadderPlatform` / `LadderSpikes`; painting repeats on every
   mouse move while the button is held, so painting a combined tile with either of its tools
   keeps it (to undo one, Clear it first).
-- **Level table** (`egui_extras::TableBuilder`): one column each for the start and exit door and
-  every enemy type, plus a "Doors" column (a 16 px square with a small arrow on each side that
-  has a room-to-room door; sorts by how many sides), so similar rooms line up; clicking a column
-  header sorts by it (again: reversed); only the sorted column shows an arrow, drawn over the
-  header so column widths never change. `DebugMenu` tracks the open room by file name
-  (`current_room_file`), so sorting doesn't change it. Rooms with variants show "(+N)", and
-  flippable rooms a "↔" in their own column.
+- **Level list:** always sorted by name (sorting by other things went unused). Each row shows
+  the room's name ("(+N)" for its variants) and then icons, packed one after another in a fixed
+  order: start door, exit door, then its enemies. Only what defines a room: no items, enemy
+  counts, flip or door sides (most rooms have doors on every side by design). Enemies count in
+  the base and in every variant, alike. The list keeps one height and the icon column one width
+  (scrolling instead), so the window doesn't change size when the filter does.
+- **Level filter:** a button above the list for each of those things; one can be on at a time
+  (a room has one or two kinds of enemy, so "rooms with this" is the question). The filter
+  isn't saved: every start shows all rooms. A filtered-out open room stays open.
 - **Flip:** the room controls' "Flip" checkbox sets `Room::flippable`. It is part of the
   room's content (`Room::same_content`), so it is undone and autosaved like an edit, unlike
-  the level table's enabled checkbox. The editor always shows the room as drawn.
+  the level list's enabled checkbox. The editor always shows the room as drawn.
 - **Right-clicking** a placed enemy or item opens its menu (`Editor::object_menu`, an egui window
   at the click: a Chance slider 0-100 % and Delete; the object blinks white meanwhile). A left
   click in the room or the window's X closes it; the right button never paints tiles

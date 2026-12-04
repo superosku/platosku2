@@ -28,8 +28,10 @@ refactors" in `CLAUDE.md`).
   opening another room starts over.
 - **Right-click menu:** opens at the click on an enemy or item, the object blinks, the Chance
   slider changes the transparency, Delete removes it, a left click elsewhere closes it.
-- **Level table:** columns line up, sorting by a header and again reverses it, the enabled
-  checkbox saves only the flag, the open room stays open while sorting.
+- **Level list:** sorted by name, each row's icons match the room (an enemy only in a variant
+  shows too), the enabled checkbox saves only the flag. Filter: a button narrows the list and
+  the "N / M rooms" count, another button replaces it, clicking it again shows all; the window
+  keeps its size throughout.
 - **Flip:** the checkbox shows "↔" in the room's row (after it is saved), undo turns it back,
   and Play on a flippable room is mirrored about every other start (`Flipped` in the log).
 - **Variants:** New / Duplicate / Delete, the selector switches the view, Erase only in a

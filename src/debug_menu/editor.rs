@@ -1,7 +1,7 @@
 use super::RoomPlay;
 use super::common::{
-    DebugMenu, DoorSelection, EditorSelection, GameStateDebugMenu, LevelColumn, ObjectSelection,
-    TileSelection, door_sides,
+    DebugMenu, DoorSelection, EditorSelection, GameStateDebugMenu, LevelFilter, ObjectSelection,
+    TileSelection, has_enemy_in_any_version,
 };
 use super::icons::atlas_icon;
 use crate::physics::EPS;
@@ -12,7 +12,7 @@ use crate::state::map_like::{
     DoorDir, MapLike, ObjectTemplate, ObjectTemplateType, Room, RoomVariant,
 };
 use crate::state::{BaseTile, OverlayTile};
-use egui::{Sense, Ui, Vec2};
+use egui::{Ui, Vec2};
 use egui_extras::{Column, TableBuilder};
 use std::fs;
 use std::path::Path;
@@ -231,7 +231,7 @@ impl GameStateDebugMenu for Editor {
         self.object_menu_window(ui.ctx());
         tool_palette(ui, stage);
         ui.separator();
-        self.level_table(ui, stage);
+        self.level_list(ui, stage);
         ui.separator();
         self.room_controls(ui, stage);
     }
@@ -305,130 +305,86 @@ impl Editor {
         stage.current_room_file = file_name.clone();
     }
 
-    /// The level list as a table: one column per thing a room can have, so
-    /// similar rooms line up. Clicking a column header sorts by it.
-    fn level_table(&mut self, ui: &mut Ui, stage: &mut DebugMenu) {
-        let mut columns = vec![
-            (
-                LevelColumn::Enabled,
-                Header::Text("On"),
-                "Enabled (used by the map generator)".to_string(),
-            ),
-            (LevelColumn::Name, Header::Text("Name"), "Name".to_string()),
-            (
-                LevelColumn::StartDoor,
-                Header::Icon(start_door_icon()),
-                "Start door".to_string(),
-            ),
-            (
-                LevelColumn::ExitDoor,
-                Header::Icon(exit_door_icon()),
-                "Exit door".to_string(),
-            ),
-        ];
-        columns.push((
-            LevelColumn::Flippable,
-            Header::Text("↔"),
-            "Flip: mirrored left-right half the time".to_string(),
-        ));
-        columns.push((
-            LevelColumn::Doors,
-            Header::Doors,
-            "Doors to other rooms (sorts by how many sides)".to_string(),
-        ));
-        for (object_type, icon) in enemy_icons() {
-            columns.push((
-                LevelColumn::Enemy(object_type),
-                Header::Icon(icon),
-                format!("{object_type:?}"),
-            ));
-        }
+    /// The level list, by name: a filter bar, then one row per room that
+    /// passes it, with an icon for each thing the room has, packed one after
+    /// another in a fixed order.
+    fn level_list(&mut self, ui: &mut Ui, stage: &mut DebugMenu) {
+        level_filter_bar(ui, stage);
 
-        let mut sort_by: Option<LevelColumn> = None;
+        let filter = stage.level_filter;
+        let shown: Vec<usize> = (0..stage.all_rooms.len())
+            .filter(|&index| filter.is_none_or(|f| f.matches(&stage.all_rooms[index].1)))
+            .collect();
+        let enemies = enemy_icons();
+        // Wide and tall enough for any row and room count, so the window
+        // doesn't change size when the filter changes
+        let icons_width = (2 + enemies.len()) as f32 * (LIST_ICON_SIZE + LIST_ICON_GAP);
         let mut open: Option<usize> = None;
         let mut toggle_enabled: Option<usize> = None;
 
-        // Narrow gaps between the columns, so the table isn't too wide
-        let spacing = ui.spacing().item_spacing.x;
-        ui.spacing_mut().item_spacing.x = LEVEL_TABLE_COLUMN_GAP;
-        let mut table = TableBuilder::new(ui)
-            .id_salt("level_table")
+        TableBuilder::new(ui)
+            .id_salt("level_list")
             .striped(true)
             .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
-            .max_scroll_height(LEVEL_TABLE_MAX_HEIGHT);
-        for (column, _, _) in &columns {
-            table = table.column(match column {
-                LevelColumn::Name => Column::auto().at_least(100.0),
-                _ => Column::auto(),
-            });
-        }
-        table
-            .header(20.0, |mut header| {
-                for (column, head, hover) in &columns {
-                    header.col(|ui| {
-                        let sort = (stage.level_sort.0 == *column).then_some(stage.level_sort.1);
-                        if sort_header(ui, head, sort, hover) {
-                            sort_by = Some(*column);
-                        }
-                    });
-                }
-            })
-            .body(|mut body| {
-                for (index, (file_name, room)) in stage.all_rooms.iter().enumerate() {
+            .min_scrolled_height(LEVEL_LIST_HEIGHT)
+            .max_scroll_height(LEVEL_LIST_HEIGHT)
+            .auto_shrink([false, false])
+            .column(Column::auto())
+            .column(Column::auto().at_least(90.0))
+            .column(Column::auto().at_least(icons_width))
+            .body(|body| {
+                body.rows(LIST_ICON_SIZE + 2.0, shown.len(), |mut row| {
+                    let index = shown[row.index()];
+                    let (file_name, room) = &stage.all_rooms[index];
                     let is_current = *file_name == stage.current_room_file;
-                    body.row(18.0, |mut row| {
-                        row.set_selected(is_current);
-                        for (column, head, _) in &columns {
-                            row.col(|ui| match (column, head) {
-                                (LevelColumn::Enabled, _) => {
-                                    // Disabled rooms are left out of map generation
-                                    let mut enabled = !room.disabled;
-                                    if ui.add(egui::Checkbox::without_text(&mut enabled)).changed()
-                                    {
-                                        toggle_enabled = Some(index);
-                                    }
-                                }
-                                (LevelColumn::Name, _) => {
-                                    let name = match room.variants.len() {
-                                        0 => room_name(file_name).to_string(),
-                                        n => format!("{} (+{n})", room_name(file_name)),
-                                    };
-                                    if ui
-                                        .selectable_label(is_current, name)
-                                        .on_hover_text("(+N): the room's variants")
-                                        .clicked()
-                                    {
-                                        open = Some(index);
-                                    }
-                                }
-                                (LevelColumn::Flippable, _) => {
-                                    if room.flippable {
-                                        ui.label("↔");
-                                    }
-                                }
-                                (_, Header::Icon(icon)) => {
-                                    if column.has(room) {
-                                        ui.add(
-                                            egui::Image::new(icon.clone())
-                                                .fit_to_exact_size(Vec2::splat(TABLE_ICON_SIZE)),
-                                        );
-                                    }
-                                }
-                                (_, Header::Doors) => {
-                                    paint_door_sides(ui, door_sides(room));
-                                }
-                                (_, Header::Text(_)) => {}
-                            });
+                    row.set_selected(is_current);
+                    row.col(|ui| {
+                        // Disabled rooms are left out of map generation
+                        let mut enabled = !room.disabled;
+                        if ui
+                            .add(egui::Checkbox::without_text(&mut enabled))
+                            .on_hover_text("Enabled (used by the map generator)")
+                            .changed()
+                        {
+                            toggle_enabled = Some(index);
                         }
                     });
-                }
+                    row.col(|ui| {
+                        let name = match room.variants.len() {
+                            0 => room_name(file_name).to_string(),
+                            n => format!("{} (+{n})", room_name(file_name)),
+                        };
+                        if ui
+                            .selectable_label(is_current, name)
+                            .on_hover_text("(+N): the room's variants")
+                            .clicked()
+                        {
+                            open = Some(index);
+                        }
+                    });
+                    row.col(|ui| {
+                        ui.spacing_mut().item_spacing.x = LIST_ICON_GAP;
+                        let icon = |ui: &mut Ui, icon: Icon| {
+                            ui.add(
+                                egui::Image::new(icon)
+                                    .fit_to_exact_size(Vec2::splat(LIST_ICON_SIZE)),
+                            );
+                        };
+                        if room.has_start_door() {
+                            icon(ui, start_door_icon());
+                        }
+                        if room.get_exit_pos().is_some() {
+                            icon(ui, exit_door_icon());
+                        }
+                        for (object_type, enemy_icon) in &enemies {
+                            if has_enemy_in_any_version(room, *object_type) {
+                                icon(ui, enemy_icon.clone());
+                            }
+                        }
+                    });
+                });
             });
 
-        ui.spacing_mut().item_spacing.x = spacing;
-
-        if let Some(column) = sort_by {
-            stage.click_sort_column(column);
-        }
         if let Some(index) = toggle_enabled {
             // Save only the flag: the file's own room with `disabled` flipped. The
             // edited room keeps its unsaved changes but gets the new flag, so a
@@ -443,8 +399,6 @@ impl Editor {
         if let Some(index) = open {
             self.autosave(stage);
             self.open_room(stage, index);
-            // The saved room may sort elsewhere now
-            stage.sort_rooms();
         }
     }
 
@@ -604,12 +558,11 @@ fn room_name(file_name: &str) -> &str {
 
 /// Size of the tool buttons' icons.
 const TOOL_ICON_SIZE: f32 = 20.0;
-/// Size of the icons in the level table.
-const TABLE_ICON_SIZE: f32 = 16.0;
-/// Horizontal gap between the level table's columns (egui's default is 8).
-const LEVEL_TABLE_COLUMN_GAP: f32 = 2.0;
-/// The level table scrolls when it gets taller than this.
-const LEVEL_TABLE_MAX_HEIGHT: f32 = 300.0;
+/// Size of the icons in the level list's rows.
+const LIST_ICON_SIZE: f32 = 22.0;
+const LIST_ICON_GAP: f32 = 2.0;
+/// The level list's height, whatever the number of rooms shown: it scrolls.
+const LEVEL_LIST_HEIGHT: f32 = 300.0;
 
 fn start_door_icon() -> Icon {
     egui::include_image!("../../assets/ui_sprites/start_door.png")
@@ -660,7 +613,7 @@ fn tile_icons() -> [(TileSelection, Icon); 10] {
 }
 
 /// Every editor enemy with its icon (cut from the atlas): the Enemies tool and
-/// the level table's columns. The list is `enemies::registry::ENEMIES`.
+/// the level list. The list is `enemies::registry::ENEMIES`.
 fn enemy_icons() -> Vec<(ObjectTemplateType, Icon)> {
     editor_enemies()
         .map(|kind| (kind.object_type, atlas_icon(kind.sprite)))
@@ -689,7 +642,7 @@ fn item_icons() -> [(ObjectTemplateType, Icon); 4] {
     ]
 }
 
-/// Room-to-room doors (the arrows drawn in the editor): the Doors tool and the level table.
+/// Room-to-room doors (the arrows drawn in the editor): the Doors tool and the level list.
 fn door_icons() -> [(DoorDir, Icon); 4] {
     [
         (
@@ -803,93 +756,48 @@ fn tool_palette(ui: &mut Ui, stage: &mut DebugMenu) {
     }
 }
 
-/// A level table column header: a text or an icon.
-enum Header {
-    Text(&'static str),
-    Icon(Icon),
-    /// The door sides column: all four arrows.
-    Doors,
-}
-
-/// A clickable column header: `sort` is `Some(reversed)` on the column the
-/// table is sorted by. Returns true when clicked.
-fn sort_header(ui: &mut Ui, head: &Header, sort: Option<bool>, hover: &str) -> bool {
-    let response = match head {
-        Header::Text(text) => ui.add(
-            egui::Label::new(egui::RichText::new(*text).strong())
-                .selectable(false)
-                .sense(Sense::click()),
+/// The level list's filter: a button for each thing a room's row can show;
+/// one can be on at a time. Then the number of rooms shown.
+fn level_filter_bar(ui: &mut Ui, stage: &mut DebugMenu) {
+    let mut choices = vec![
+        (
+            LevelFilter::StartDoor,
+            start_door_icon(),
+            "Start door".to_string(),
         ),
-        Header::Icon(icon) => ui.add(
-            egui::Image::new(icon.clone())
-                .fit_to_exact_size(Vec2::splat(TABLE_ICON_SIZE))
-                .sense(Sense::click()),
+        (
+            LevelFilter::ExitDoor,
+            exit_door_icon(),
+            "Exit door".to_string(),
         ),
-        Header::Doors => paint_door_sides(ui, [true; 4]).interact(Sense::click()),
-    };
-    if let Some(reversed) = sort {
-        paint_sort_arrow(ui, response.rect, reversed);
-    }
-    response
-        .on_hover_text(hover)
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
-}
-
-/// Color of the room door arrows (the editor's door sprites).
-const DOOR_ARROW_COLOR: egui::Color32 = egui::Color32::from_rgb(172, 50, 50);
-
-/// A table icon sized square with a small arrow at each side that has a door
-/// (`sides`: up, right, down, left), pointing out of the room.
-fn paint_door_sides(ui: &mut Ui, sides: [bool; 4]) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(Vec2::splat(TABLE_ICON_SIZE), Sense::hover());
-    let center = rect.center();
-    // Distances from the center: to the arrow's tip, to its base, and half its width
-    let (tip, base, half_width) = (
-        TABLE_ICON_SIZE / 2.0 - 1.0,
-        TABLE_ICON_SIZE / 2.0 - 4.5,
-        3.0,
-    );
-    let out_dirs = [
-        egui::vec2(0.0, -1.0),
-        egui::vec2(1.0, 0.0),
-        egui::vec2(0.0, 1.0),
-        egui::vec2(-1.0, 0.0),
     ];
-    for (out, has_door) in out_dirs.into_iter().zip(sides) {
-        if has_door {
-            let across = egui::vec2(-out.y, out.x);
-            ui.painter().add(egui::Shape::convex_polygon(
-                vec![
-                    center + out * tip,
-                    center + out * base + across * half_width,
-                    center + out * base - across * half_width,
-                ],
-                DOOR_ARROW_COLOR,
-                egui::Stroke::NONE,
-            ));
-        }
+    for (object_type, icon) in enemy_icons() {
+        let hover = format!("{object_type:?} (in any version)");
+        choices.push((LevelFilter::Enemy(object_type), icon, hover));
     }
-    response
-}
-
-/// The sort column's arrow (up: normal order, down: reversed), drawn over the
-/// header's bottom right corner so it takes no room: the columns keep their
-/// width whichever one is sorted.
-fn paint_sort_arrow(ui: &Ui, rect: egui::Rect, reversed: bool) {
-    let visuals = ui.visuals();
-    let center = rect.right_bottom() - egui::vec2(3.0, 3.0);
-    let (tip, base) = if reversed { (2.5, -2.5) } else { (-2.5, 2.5) };
-    ui.painter().add(egui::Shape::convex_polygon(
-        vec![
-            center + egui::vec2(0.0, tip),
-            center + egui::vec2(3.5, base),
-            center + egui::vec2(-3.5, base),
-        ],
-        visuals.strong_text_color(),
-        // An outline in the background color keeps it readable over the icon
-        egui::Stroke::new(1.0_f32, visuals.window_fill),
-    ));
+    ui.horizontal_wrapped(|ui| {
+        for (choice, icon, hover) in choices {
+            let on = stage.level_filter == Some(choice);
+            let image = egui::Image::new(icon).fit_to_exact_size(Vec2::splat(TOOL_ICON_SIZE));
+            if ui
+                .add(egui::Button::image(image).selected(on))
+                .on_hover_text(hover)
+                .clicked()
+            {
+                stage.level_filter = (!on).then_some(choice);
+            }
+        }
+    });
+    // Always shown, so the window doesn't change size
+    let shown = match stage.level_filter {
+        Some(filter) => stage
+            .all_rooms
+            .iter()
+            .filter(|(_, room)| filter.matches(room))
+            .count(),
+        None => stage.all_rooms.len(),
+    };
+    ui.label(format!("{shown} / {} rooms", stage.all_rooms.len()));
 }
 
 #[cfg(test)]
