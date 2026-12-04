@@ -2,7 +2,6 @@
 
 use super::Renderer;
 use crate::camera::Camera;
-use crate::state::BaseTile;
 use crate::state::GameState;
 use crate::state::draw::{DrawList, Sprite};
 use crate::state::game_state::{Editor, Game, Layer};
@@ -88,16 +87,13 @@ impl DrawableGameState for Game {
         let (cur_room, prev_room, ratio, door_pos) = self.get_rooms_for_display();
 
         if ratio == 1.0 || ratio == 0.0 {
-            // Everything outside the current room is dark.
+            // Everything outside the current room is dark, its deep walls too.
             return Some(Box::new(move |x, y| {
-                !matches!(
-                    cur_room.and_then(|room| room.get_relative(x, y)),
-                    Some((base, _)) if base != BaseTile::NotPartOfRoom
-                )
+                !cur_room.is_some_and(|(_, parts)| parts.shows(x, y))
             }));
         }
 
-        let (Some(room1), Some(room2)) = (cur_room, prev_room) else {
+        let (Some((room1, parts1)), Some((room2, parts2))) = (cur_room, prev_room) else {
             return None;
         };
         // Room transition: the dark spreads from the door over the previous
@@ -108,19 +104,19 @@ impl DrawableGameState for Game {
             let room_max_dist = room1.h.max(room1.w);
             let distance_ratio = dist_to_door as f32 / room_max_dist as f32;
 
-            if let Some((base, _overlay)) = room1.get_relative(x, y) {
+            if room1.get_relative(x, y).is_some() {
                 if (1.0 - distance_ratio) < ratio {
                     return true;
                 }
-                if base != BaseTile::NotPartOfRoom {
+                if parts1.shows(x, y) {
                     return false;
                 }
             }
-            if let Some((base, _overlay)) = room2.get_relative(x, y) {
+            if room2.get_relative(x, y).is_some() {
                 if distance_ratio / 2.0 + 0.5 > ratio {
                     return true;
                 }
-                if base != BaseTile::NotPartOfRoom {
+                if parts2.shows(x, y) {
                     return false;
                 }
             }

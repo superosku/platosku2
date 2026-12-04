@@ -3,6 +3,7 @@ pub mod connector;
 mod flip;
 pub mod game_map;
 pub mod room;
+pub mod room_parts;
 pub mod variant;
 
 pub use common::{

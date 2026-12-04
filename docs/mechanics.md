@@ -339,7 +339,8 @@ boss room; a connector can still join it into a loop, see Connectors).
   the outer edge of both** (`Room::is_room_border`, diagonals included). A tile deeper in a thick
   wall can't be shared: a door layer may open it (the passage behind a door), and the flattened
   map takes each tile from the first room placed there, so the other room's wall would block
-  the doorway.
+  the doorway. So thick walls leave a gap between rooms; that is accepted to
+  keep the generator simple.
 - **Doors under walls:** since walls are shared, a room's door can end up under another room's
   wall (where three rooms meet at a corner). Such a door is never used, by a room or a
   connector (`covered_by_another_room`): the other room's wall would stay in the doorway.
@@ -522,11 +523,20 @@ boss room; a connector can still join it into a loop, see Connectors).
   them into texture segments (one draw call per texture change). Colored rectangles use a 1x1
   white texture. `GpuMesh` grows (and frees) its buffers as needed; each buffer is uploaded at
   most once per frame.
-- The "dark" overlay hides rooms other than the current one and animates during room
-  transitions (`DrawableGameState::dark_tiles`). It is rebuilt every frame.
+- **Room parts** (`map_like/room_parts.rs`, `GameMap::room_parts`): rooms have walls thicker
+  than one tile so door layers can open a passage through them, but the minimap and the dark
+  overlay show a room up to the **inner face** of its outer wall. The outer wall is every solid
+  tile joined side by side through solid tiles to the room's outer edge; its tiles that touch the
+  rest (diagonals included) are the border, the others deep wall. A ledge, pillar or wood block
+  standing on the outer wall can't be told apart from a thicker wall, so it counts as wall (shown
+  on the minimap, its far side dark); free-standing inner walls are inside. Worked out once per
+  room when the map is built, after the door layers, so an opened passage is inside.
+- The "dark" overlay hides everything but the current room's inside and border (its deep wall is
+  dark too) and animates during room transitions (`DrawableGameState::dark_tiles`). It is
+  rebuilt every frame.
 - **Minimap** (`minimap.rs`): built as a CPU pixel image and uploaded only when the room changes
   (`Renderer::set_minimap_image`). `minimap_cell` classifies each tile of a visited room. It
-  shows **only the room's border** (`is_room_border`; stone or wood wall) and its **doors to other rooms** (a wooden door, side or
+  shows **only the room's border** (see Room parts; stone or wood wall; deep wall is hidden) and its **doors to other rooms** (a wooden door, side or
   floor/ceiling); everything inside the room (inner walls, ladders, platforms, start and exit
   doors, spikes) is plain open space, current room or not. Neighbouring rooms share their border
   tiles, so a shared tile shows if any room that has it is visited and is "current" if one of them
