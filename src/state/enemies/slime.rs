@@ -14,11 +14,11 @@ use crate::state::update_ctx::UpdateCtx;
 // tell: it squashes down, leaning back, eyes on the way it will go) and
 // makes a quick low hop, always the same, two tiles towards the player. A
 // hop that hits the player bounces a little back off them. From the
-// crouch to the landing it shrugs off hits; sitting, every swing hits it,
-// and hits don't hold off its next attack. A player far away it approaches
-// with casual little steps. Jump over it, or
-// hit it again and again (it takes many hits). It doesn't hop where it would land in spikes or fall
-// far.
+// crouch to the landing it shrugs off swings and stomps, but thrown items
+// still hit it; sitting, every swing hits it, and hits don't hold off its
+// next attack. A player far away it approaches with casual little steps.
+// Jump over it, hit it again and again, or throw things at it. It doesn't
+// hop where it would land in spikes or fall far.
 
 #[derive(PartialEq)]
 enum SlimeAnimationState {
@@ -39,8 +39,8 @@ impl AnimationConfig for SlimeAnimationState {
     }
 }
 
-/// Hits it takes: many, so it is a tough blob to whittle down.
-pub const HEALTH: u32 = 4;
+/// Hits it takes.
+pub const HEALTH: u32 = 3;
 /// Ticks a new slime sits still before its first hop (tests rely on it
 /// standing still at first).
 pub const FIRST_IDLE_TICKS: u32 = 100;
@@ -263,12 +263,14 @@ impl Enemy for Slime {
     }
 
     /// Crouching (winding up its attack) and in the air attacking, it
-    /// shrugs off every hit: no damage, no knockback, and the hop goes on.
-    fn blocks_hit(&self, _hit_type: &EnemyHitType, _from_x: f32) -> bool {
-        matches!(
-            self.state,
-            SlimeState::Crouching { .. } | SlimeState::Hopping | SlimeState::Bouncing
-        )
+    /// shrugs off swings and stomps: no damage, no knockback, and the hop
+    /// goes on. Thrown items still hit it.
+    fn blocks_hit(&self, hit_type: &EnemyHitType, _from_x: f32) -> bool {
+        !matches!(hit_type, EnemyHitType::Projectile)
+            && matches!(
+                self.state,
+                SlimeState::Crouching { .. } | SlimeState::Hopping | SlimeState::Bouncing
+            )
     }
 
     /// Every swing hits (`Game` lets a swing hit once); the immunity is for

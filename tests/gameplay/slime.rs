@@ -10,7 +10,8 @@ use platosku2::state::enemies::common::HITSTOP_TICKS;
 use platosku2::state::enemies::slime::{
     ATTACK_RANGE_X, CROUCH_TICKS, FIRST_IDLE_TICKS, HEALTH, HOP_DISTANCE, IDLE_TICKS, STEP_DISTANCE,
 };
-use platosku2::state::game_state::Game;
+use platosku2::state::game_state::{Game, GameBuilder};
+use platosku2::state::item::ItemType;
 use platosku2::state::map_like::Room;
 use platosku2::state::player::SWING_TICKS;
 
@@ -47,18 +48,19 @@ fn sim_facing(dir: Key, x: f32) -> Sim {
 /// The player `gap` tiles from the slime, on its left (mirrored: right),
 /// measured from where the slime is.
 fn sim_beside(dir: Key, gap: f32) -> Sim {
+    Sim::from_builder(beside(dir, gap).empty_handed())
+}
+
+fn beside(dir: Key, gap: f32) -> GameBuilder {
     let slime = *sim_facing(dir, 2.0).game.enemies[0].bb();
     let x = if dir == Key::Right {
         slime.x - gap - PLAYER_W
     } else {
         slime.x + slime.w + gap
     };
-    Sim::from_builder(
-        Game::builder()
-            .single_room(room_facing(ROOM, dir))
-            .player_pos(x, ON_FLOOR_Y)
-            .empty_handed(),
-    )
+    Game::builder()
+        .single_room(room_facing(ROOM, dir))
+        .player_pos(x, ON_FLOOR_Y)
 }
 
 /// A slime at x 12 and a pillar at x 9 to stand on.
@@ -344,10 +346,10 @@ fn every_swing_hits_a_slime() {
     for dir in [Key::Right, Key::Left] {
         let mut sim = sim_beside(dir, 0.1);
         sim.tap(dir).run(1);
-        let healths = swing_repeatedly(&mut sim, dir, 3);
+        let healths = swing_repeatedly(&mut sim, dir, 2);
         assert_eq!(
             healths,
-            vec![HEALTH - 1, HEALTH - 2, HEALTH - 3],
+            vec![HEALTH - 1, HEALTH - 2],
             "{dir:?}: one hit per swing"
         );
         results.push(healths);
@@ -385,6 +387,34 @@ fn a_crouching_or_hopping_slime_shrugs_off_hits() {
     }
 }
 
+/// Crouching or in the air, a thrown item still hits it (it doesn't bounce
+/// off like it would off armor), and a hop goes on to land. The same both
+/// ways, except where it lands: a throw starts 1 px further back to the
+/// left (`docs/known-issues.md`), which shifts the hit by a tick.
+fn a_thrown_item_hits_a_crouching_or_hopping_slime() {
+    let mut results = Vec::new();
+    for dir in [Key::Right, Key::Left] {
+        let mut dir_results = Vec::new();
+        for wait_for in ["crouching", "hopping"] {
+            let mut sim = Sim::from_builder(beside(dir, 2.5).carried_item(ItemType::SmallStone));
+            sim.tap(dir);
+            sim.run_until(FIRST_IDLE_TICKS + CROUCH_TICKS + 5, |g| {
+                g.enemies[0].debug_state() == wait_for
+            })
+            .unwrap_or_else(|| panic!("{dir:?}: never {wait_for}"));
+            sim.clear_sounds().tap(Key::Swing);
+            let hit = sim.run_until(30, |g| g.enemies[0].get_health().current < HEALTH);
+            assert!(hit.is_some(), "{dir:?}: the item hits a {wait_for} slime");
+            assert!(!sim.sounds().contains(&Sound::Clink), "{dir:?}: no clink");
+            sim.run_until(90, |g| g.enemies[0].debug_state() == "idle")
+                .unwrap_or_else(|| panic!("{dir:?}: lands after the hit"));
+            dir_results.push(sim.game.enemies[0].get_health().current);
+        }
+        results.push(dir_results);
+    }
+    assert_eq!(results[0], results[1], "mirrored");
+}
+
 pub fn tests() -> Vec<(&'static str, fn())> {
     crate::tests![
         slime_hops_towards_the_player,
@@ -394,6 +424,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         an_idle_slime_looks_at_the_player,
         every_swing_hits_a_slime,
         a_crouching_or_hopping_slime_shrugs_off_hits,
+        a_thrown_item_hits_a_crouching_or_hopping_slime,
         a_slime_steps_towards_a_far_player,
         hits_do_not_hold_off_the_attack,
     ]

@@ -142,7 +142,7 @@ are what was measured when a feature was written; re-measure before relying on t
   still gets hit. A swing or stomp sends it home; a **thrown item** makes it swoop at the player
   at once (`Provoked`: after the hit's knockback, no tell, no range or sight check; long swoops
   are slowed to `SWOOP_MAX_VX`). Contact damage also while hanging.
-- **Slime** (`enemies/slime.rs`, ASCII `s`, `HEALTH` health: many hits): teaches timing. Sits
+- **Slime** (`enemies/slime.rs`, ASCII `s`, `HEALTH` health): teaches timing. Sits
   still (`FIRST_IDLE_TICKS` at first, so tests can place the player next to it), always turned to
   look at the player. A player further than `ATTACK_RANGE_X` away it approaches casually: little
   hops of `STEP_DISTANCE` with no tell, `STEP_IDLE_TICKS` apart. Within range it attacks: crouches
@@ -156,8 +156,8 @@ are what was measured when a feature was written; re-measure before relying on t
   `Player::swing_count`; its `IMMUNITY_TICKS` only hold off thrown items), and hits **don't hold
   off its attack**: its wait is shortened by the ticks a hit freezes it (`HIT_FROZEN_TICKS`:
   hitstop and knockback, when its update doesn't run). From the **crouch to the landing** of an
-  attack (crouching, hopping, bouncing back) `blocks_hit` shrugs off every hit (clink, no damage,
-  no knockback) and the hop goes on. No randomness.
+  attack (crouching, hopping, bouncing back) `blocks_hit` shrugs off swings and stomps (clink, no
+  damage, no knockback) and the hop goes on; **thrown items still hit it** (they don't bounce off). No randomness.
 - **Burrower** (`enemies/burrower.rs`, ASCII `u`, `HEALTH` health): keep an eye on the ground. A fixed
   cycle: digging underground (dirt flies, the tell; `FIRST_DIGGING_TICKS` at its own spot, then
   `DIGGING_TICKS`), coming up quickly (`COMING_UP_TICKS`, its animation), spitting a
