@@ -15,7 +15,7 @@ pub struct EnemyKind {
     pub letter: char,
     /// Its atlas sprite; frame 0 is also its editor icon.
     pub sprite: &'static str,
-    /// Placeable in the editor (and a column in its level table).
+    /// Placeable in the editor (and in its level list and filter).
     pub in_editor: bool,
     /// Makes one with its bounding box's top-left at `(x, y)`.
     pub spawn: fn(f32, f32, &mut GameRng) -> Box<dyn Enemy>,

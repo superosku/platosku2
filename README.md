@@ -37,7 +37,7 @@ This is my platformer game (prototype) written in rust.
    * [x] Ceiling spitter (hangs from the ceiling, swells, then spits a seed down towards the player, aimed within 20 degrees of straight down)
  * Map
    * [x] Map editor
-     * [x] Tool palette (tiles, enemies, doors) and a sortable level table (start/exit door, door sides and enemy type columns)
+     * [x] Tool palette (tiles, enemies, doors) and a level list with icons (start/exit door, enemies) and a filter
      * [x] Play the edited room as a real game (Play starts at a random open door; R restarts with the chances and doors rolled again, Edit goes back to the editor)
      * [x] Place items (crate, stones, coin) in the editor; there are no random items any more
      * [x] Every placed enemy and item has a spawn chance (right-click it in the editor: chance slider and Delete)
