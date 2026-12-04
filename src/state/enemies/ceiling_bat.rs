@@ -56,12 +56,18 @@ pub const RETURN_SPEED: f32 = 0.04;
 const RETURN_GIVE_UP_TICKS: u32 = 300;
 /// Ticks the bat stays asleep after getting back before it can wake again.
 pub const REST_TICKS: u32 = 60;
+/// Ticks the bat sleeps after first finding its ceiling, before it can wake.
+/// Enemies only update while the player is in their room, so this counts from
+/// the player coming in: one who comes up through a door right below the bat
+/// has time to step out from under it.
+pub const FIRST_REST_TICKS: u32 = 90;
 /// Ticks of immunity after any hit (swing, stomp or thrown item).
 const IMMUNITY_TICKS: u32 = 20;
 
 enum CeilingBatState {
     /// Flying straight up until it touches the ceiling, which becomes home.
-    FindingCeiling,
+    /// Then it hangs, unable to wake for `rest` ticks.
+    FindingCeiling { rest: u32 },
     /// Asleep at home. Can't wake for `rest` more ticks.
     Hanging { rest: u32 },
     /// The tell: shivering, about to swoop at `target` (the player's center
@@ -108,7 +114,9 @@ impl CeilingBat {
             },
             feedback: HitFeedback::default(),
             health: Health::new(2),
-            state: CeilingBatState::FindingCeiling,
+            state: CeilingBatState::FindingCeiling {
+                rest: FIRST_REST_TICKS,
+            },
             home: Pos::new(x, y),
             facing_right: false,
             immunity_ticks: 0,
@@ -194,7 +202,8 @@ impl Enemy for CeilingBat {
         self.immunity_ticks = self.immunity_ticks.saturating_sub(1);
 
         match &mut self.state {
-            CeilingBatState::FindingCeiling => {
+            CeilingBatState::FindingCeiling { rest } => {
+                let rest = *rest;
                 self.bb.vx = 0.0;
                 self.bb.vy = -RETURN_SPEED;
                 let res = integrate_kinematic(map, &self.bb, false);
@@ -202,7 +211,7 @@ impl Enemy for CeilingBat {
                 if res.on_top {
                     self.bb.vy = 0.0;
                     self.home = Pos::new(self.bb.x, self.bb.y);
-                    self.state = CeilingBatState::Hanging { rest: 0 };
+                    self.state = CeilingBatState::Hanging { rest };
                 }
             }
             CeilingBatState::Hanging { rest } => {
@@ -265,7 +274,7 @@ impl Enemy for CeilingBat {
                     self.bb.vy = 0.0;
                     self.state = CeilingBatState::Hanging { rest: REST_TICKS };
                 } else if *ticks > RETURN_GIVE_UP_TICKS {
-                    self.state = CeilingBatState::FindingCeiling;
+                    self.state = CeilingBatState::FindingCeiling { rest: 0 };
                 } else {
                     self.bb.vx = dx / dist * RETURN_SPEED;
                     self.bb.vy = dy / dist * RETURN_SPEED;
@@ -281,7 +290,7 @@ impl Enemy for CeilingBat {
         self.animation_handler.set_state(match self.state {
             CeilingBatState::Hanging { .. } => CeilingBatAnimationState::Hanging,
             CeilingBatState::Waking { .. } => CeilingBatAnimationState::Waking,
-            CeilingBatState::FindingCeiling
+            CeilingBatState::FindingCeiling { .. }
             | CeilingBatState::Provoked
             | CeilingBatState::Swooping { .. }
             | CeilingBatState::Returning { .. } => CeilingBatAnimationState::Flying,

@@ -2,8 +2,8 @@
 
 use platosku2::sim::{Key, Sim};
 use platosku2::state::common::BoundingBox;
-use platosku2::state::enemies::ceiling_bat::{SHIVER_TICKS, WAKE_RANGE_X};
-use platosku2::state::game_state::Game;
+use platosku2::state::enemies::ceiling_bat::{FIRST_REST_TICKS, SHIVER_TICKS, WAKE_RANGE_X};
+use platosku2::state::game_state::{Game, MapSetup};
 use platosku2::state::map_like::Room;
 
 /// A bat (`c`, 14 px wide) hanging centered in tile (10, 1): its left edge at
@@ -24,6 +24,11 @@ const PLAYER_W: f32 = 9.0 / 16.0;
 /// The player's start y in `ROOM`: just above the floor, landing on it in a
 /// few ticks. (Exactly on the floor would count as stuck in it.)
 const START_Y: f32 = 6.0;
+
+/// The tick on which a bat in the player's starting room can first wake: tick
+/// 1 updates no enemies (the current room isn't known yet), on tick 2 the bat
+/// finds the ceiling, and then it sleeps for `FIRST_REST_TICKS`.
+const FIRST_WAKE_TICK: u32 = 2 + FIRST_REST_TICKS;
 
 fn sim_at(rows: &[&str], x: f32, y: f32) -> Sim {
     Sim::from_builder(
@@ -62,12 +67,10 @@ fn ceiling_bat_hangs_still_while_the_player_is_away() {
 fn ceiling_bat_shivers_before_it_swoops_at_a_player_below() {
     for side in [-1.0, 1.0] {
         let mut sim = sim_with_player_center_at(BAT_CX + side);
-        // Tick 1 updates no enemies (the current room isn't known yet), on
-        // tick 2 the bat finds the ceiling and on tick 3 it notices the
-        // player. Then it shivers in place for SHIVER_TICKS and moves on the
-        // tick after.
+        // It notices the player as soon as it can, shivers in place for
+        // SHIVER_TICKS and moves on the tick after.
         let still = sim.run_until(200, |g| !bat_at_home(g)).expect("no swoop");
-        assert_eq!(still, 4 + SHIVER_TICKS, "side {side}");
+        assert_eq!(still, FIRST_WAKE_TICK + SHIVER_TICKS + 1, "side {side}");
         // Towards the player, and down.
         let b = bat(&sim);
         assert!((b.x - HOME.0) * side > 0.0, "side {side}: {b:?}");
@@ -80,6 +83,7 @@ fn ceiling_bat_swoops_at_where_the_player_was_when_it_woke() {
         // The player wakes the bat on one side, then walks to the other side
         // while it shivers. The swoop still goes to the first side.
         let mut sim = sim_with_player_center_at(BAT_CX + side);
+        sim.run(FIRST_WAKE_TICK);
         let key = if side < 0.0 { Key::Right } else { Key::Left };
         sim.press(key);
         sim.run_until(200, |g| !bat_at_home(g)).expect("no swoop");
@@ -99,7 +103,7 @@ fn ceiling_bat_swoops_at_where_the_player_was_when_it_woke() {
 fn ceiling_bat_only_wakes_for_a_player_close_below_it() {
     for side in [-1.0, 1.0] {
         let mut near = sim_with_player_center_at(BAT_CX + side * (WAKE_RANGE_X - 0.05));
-        near.run(SHIVER_TICKS + 10);
+        near.run(FIRST_WAKE_TICK + SHIVER_TICKS + 10);
         assert!(!at_home(&near), "side {side}: should have swooped");
 
         let mut far = sim_with_player_center_at(BAT_CX + side * (WAKE_RANGE_X + 0.1));
@@ -136,7 +140,7 @@ fn ceiling_bat_swoop_hurts_a_player_who_stands_still() {
     for side in [-1.0, 1.0] {
         let mut sim = sim_with_player_center_at(BAT_CX + side);
         let full = sim.player().health.current;
-        sim.run(3 + SHIVER_TICKS + 80);
+        sim.run(FIRST_WAKE_TICK + SHIVER_TICKS + 80);
         assert_eq!(sim.player().health.current, full - 1, "side {side}");
     }
 }
@@ -214,7 +218,7 @@ fn landings_on_rising_bat(side: f32) -> Vec<(u32, u32, Landing, u32)> {
     for wait in 0..40 {
         for hold in [10, 25] {
             let mut sim = sim_with_player_center_at(BAT_CX + side);
-            sim.run(3);
+            sim.run(FIRST_WAKE_TICK);
             sim.press(away).run(20).release_all();
             sim.run_until(200, |g| !bat_at_home(g)).expect("no swoop");
             sim.run(wait);
@@ -250,6 +254,69 @@ fn ceiling_bat_rising_back_up_is_stomped_not_touched() {
     let hurt: Vec<_> = right.iter().filter(|l| l.2 == Landing::Hurt).collect();
     assert!(hurt.is_empty(), "hurt landing on the bat: {hurt:?}");
     assert!(right.len() > 10, "too few landings to test: {right:?}");
+}
+
+/// The player climbs a ladder in room 0 and jumps up through the floor door
+/// (x = 3) of room 1, where a bat hangs right above the door. Returns the sim
+/// on the tick the player entered room 1.
+fn enter_room_below_a_bat() -> Sim {
+    let a = Room::from_ascii(
+        0,
+        0,
+        &[
+            "###^###", //
+            "#..H..#", //
+            "#..H..#", //
+            "#S.H..#", //
+            "#######", //
+        ],
+    );
+    let b = Room::from_ascii(
+        0,
+        0,
+        &[
+            "#######", //
+            "#..c..#", //
+            "#.....#", //
+            "#.....#", //
+            "###v###", //
+        ],
+    );
+    let mut sim = Sim::from_builder(Game::builder().map(MapSetup::Random(vec![a, b])));
+    assert_eq!(sim.game.map.rooms.len(), 2, "the two rooms should connect");
+    sim.press(Key::Right)
+        .run_until(120, |g| g.player.bb.x >= 2.9)
+        .expect("never reached the ladder");
+    sim.release(Key::Right).press(Key::Up);
+    sim.run_until(120, |g| g.player.bb.y < 1.0)
+        .expect("never reached the top of the ladder");
+    sim.release(Key::Up).tap(Key::Jump);
+    sim.run_until(60, |g| g.current_room_index() == Some(1))
+        .expect("never entered the room above");
+    sim
+}
+
+fn ceiling_bat_lets_a_player_who_just_came_in_below_it_get_away() {
+    // Standing still under it: the bat finds the ceiling on the tick the
+    // player comes in, rests, shivers, and moves on the tick after.
+    let mut sim = enter_room_below_a_bat();
+    let home = bat(&sim);
+    let moved = |g: &Game| (g.enemies[0].bb().x, g.enemies[0].bb().y) != (home.x, home.y);
+    let still = sim.run_until(300, moved).expect("no swoop");
+    assert_eq!(still, FIRST_REST_TICKS + SHIVER_TICKS + 2);
+
+    // Walking off right after landing on the door (which takes a while:
+    // the jump through the door and the push out of it): out of reach before
+    // the bat can wake, so it never does.
+    for key in [Key::Left, Key::Right] {
+        let mut sim = enter_room_below_a_bat();
+        let full = sim.player().health.current;
+        sim.run_until(60, |g| g.player.is_on_ground())
+            .expect("never landed");
+        sim.press(key).run(30).release_all();
+        sim.run_observing(300, |g| assert!(!moved(g), "{key:?}: the bat woke up"));
+        assert_eq!(sim.player().health.current, full, "{key:?}");
+    }
 }
 
 /// A low room: the player can throw (holding Up) at the bat from the floor.
@@ -294,5 +361,6 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         ceiling_bat_dies_after_two_swing_hits,
         ceiling_bat_attacks_at_once_when_something_is_thrown_at_it,
         ceiling_bat_rising_back_up_is_stomped_not_touched,
+        ceiling_bat_lets_a_player_who_just_came_in_below_it_get_away,
     ]
 }
