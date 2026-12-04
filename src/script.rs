@@ -10,7 +10,7 @@
 //! seed 42                          // RNG seed (default 0)
 //! map random                       // random map from rooms/ (default)
 //! map room rooms/r_008.json    // a single room loaded from a file
-//! map room rooms/r_013.json variant 1  // ... its first variant (0: the base)
+//! map room rooms/r_013.json variant 1  // ... with only its first variant on (0: none)
 //! map ascii                        // a single room as ASCII art (see Room::from_ascii)
 //! #######
 //! #S....#
@@ -43,7 +43,7 @@ pub enum Step {
 #[derive(Debug, Clone)]
 pub enum ScriptMap {
     Random,
-    /// A room file and the version: 0 is the base, N the Nth variant.
+    /// A room file and the variant that is on: 0 none, N the Nth.
     RoomFile(String, usize),
     Ascii(Vec<String>),
 }
@@ -194,10 +194,11 @@ impl Script {
             ScriptMap::Random => MapSetup::RandomFromFolder,
             ScriptMap::RoomFile(path, version) => {
                 let room = Room::load_json(path).map_err(|e| format!("{path}: {e}"))?;
-                if *version >= room.version_count() {
+                if *version > room.variants.len() {
                     return Err(format!("{path} has no variant {version}"));
                 }
-                MapSetup::SingleRoom(Box::new(room.resolve(version.checked_sub(1))))
+                let on: Vec<usize> = version.checked_sub(1).into_iter().collect();
+                MapSetup::SingleRoom(Box::new(room.resolve(&on)))
             }
             ScriptMap::Ascii(rows) => {
                 let rows: Vec<&str> = rows.iter().map(String::as_str).collect();

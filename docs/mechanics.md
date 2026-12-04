@@ -259,22 +259,30 @@ velocity (they teleport), so spikes can't kill them; they don't surface on spike
   `variants_and_door_layers_stay_inside_the_room`: they paint only on the room's own tiles,
   never `NotPartOfRoom`, never over a door).
 - **Variants** (`map_like/variant.rs`): `Room::variants: Vec<RoomVariant>` (JSON `"variants"`,
-  left out when empty): alternative versions of the inside, for variety. A `RoomVariant` is a
-  tile grid with its own `x, y, w, h` (in the room file's coordinates, like the room's `x, y`
-  and its objects) of `Option<BaseTile>` / `Option<OverlayTile>` (`null` = no change), plus
-  added `object_templates`. `Room::resolve(Some(i))` makes the room of variant `i` (`None`: the
-  base without variants):
+  left out when empty): random changes to the inside, for variety (a pit that is there or not).
+  **Each variant is on half the time, on its own roll** (`Room::roll_variants`), so every
+  combination is equally likely and a few small variants give many versions of a room: n
+  variants make 2^n. There is no chance per variant and no "one of these" groups, to keep it
+  simple; groups can come when a room needs them. A `RoomVariant` is a tile grid with its own
+  `x, y, w, h` (in the room file's coordinates, like the room's `x, y` and its objects) of
+  `Option<BaseTile>` / `Option<OverlayTile>` (`null` = no change), plus added
+  `object_templates`. `Room::resolve(&on)` makes the room with the variants in `on` painted, in
+  the variants' order (`&[]`: the base):
   - a painted base tile replaces the base tile **and its overlay** (with the variant's overlay
     there, or none), so Stone over a ladder clears the ladder; an overlay alone replaces just the
     overlay (`"None"` removes it); `Empty` clears.
+  - Where variants paint the same cell, the later one wins. Variants that clash (two pits side by
+    side making a jump too long, a pit cutting the way to a door) are the level designer's to
+    avoid: nothing checks the combinations for reachability.
   - Cells painted outside the room are ignored; position, size and doors stay the base's.
-  - Objects: the base's, then the variant's (a variant can't remove any).
+  - Objects: the base's, then each variant's (a variant can't remove any).
 - **Door layers** (`RoomDoor::layer`, a `RoomVariant`; JSON `"layer"` on the door, left out when
   empty): what a door needs when it leads somewhere, e.g. the ladder and platforms up to a top
   door. The base is the room with every door closed; a door's layer is painted (with the same
-  rules as a variant, after it) only when the door is connected (`Room::apply_door_layers`).
-  Side doors usually need none. One layer per door. Layers of different doors (and the variant)
-  may paint the same cells; the later one wins, and keeping them compatible is the level
+  rules as a variant, after the variants, so a door's ladder wins over a variant's pit) only
+  when the door is connected (`Room::apply_door_layers`). Side doors usually need none. One
+  layer per door. Layers of different doors (and the variants) may paint the same cells; the
+  later one wins, and keeping them compatible is the level
   designer's job (nothing checks reachability per combination).
 - `Room::set_pos` moves variants and door layers too.
 - **Flipping** (`map_like/flip.rs`; `Room::flippable`, JSON `"flippable"`, left out when false):
@@ -308,13 +316,13 @@ boss room; a connector can still join it into a loop, see Connectors).
 
 - **Uniform choice:** each attempt (`try_attach_room`) picks the room to add **uniformly at
   random** (so no room or kind of room is favoured). Whenever a room is picked (the start room
-  too), `Room::choose_version` picks one of its versions (base or a variant) **uniformly** and
-  resolves it, so a room with many variants isn't picked more often; a room without variants
-  takes no random number. Then a flippable room is flipped half the time, a roll of its own
+  too), `Room::choose_version` rolls each of its variants (on half the time) and resolves it,
+  so a room with many variants isn't picked more often; a room without variants takes no random
+  number. Then a flippable room is flipped half the time, a roll of its own
   (not extra versions), so flipping doesn't make a room more likely either; a room that can't
   flip takes no random number for it, so its maps stay the same. Rooms are classified (start, exit, normal) **by their base**; the
-  content test `variants_keep_the_start_and_exit_doors_of_their_room` makes every variant (and
-  door layer) keep them. Rooms on a `GameMap` have no variants.
+  content test `variants_keep_the_start_and_exit_doors_of_their_room` makes every combination of
+  variants (and the door layers) keep them. Rooms on a `GameMap` have no variants.
 - **Door layers last:** when every room is placed, `GameMap::apply_door_layers` paints each
   room's layers of the doors that lead to another room (a `MapDoor` there) and drops the rest,
   before the tiles are flattened and objects spawned. Placement never looks at layers: they only
@@ -468,9 +476,11 @@ boss room; a connector can still join it into a loop, see Connectors).
   sets a cell back to "no change", and placing or removing objects works on the layer's. Doors
   belong to the base: the Doors tool does nothing while a layer is selected. The right-click
   menu finds the layer's objects first, then the base's (`ObjectMenu::in_variant`).
-- **Playing a room:** Play puts a `RoomPlay` (`debug_menu/play.rs`: the selected variant as it
-  is now, unsaved edits included, the test player's position and a new random seed, printed as
-  `Playing the room, seed: N`; each door is on or off half the time each, from the seed
+- **Playing a room:** Play puts a `RoomPlay` (`debug_menu/play.rs`: the room as it is now,
+  unsaved edits included, the selected variant, the test player's position and a new random
+  seed, printed as `Playing the room, seed: N`; each variant is on half the time, from the seed
+  (`RoomPlay::variants_on`), and **the selected variant always**, so the one being edited is
+  always played, printed as `Variants on: V1, V3`; each door is on or off half the time each, from the seed
   (`RoomPlay::doors_on`), but two doors next to each other are never both on, because the map
   generator can't connect both (the room beside one would cover the other), printed as `Doors on: Up (4, 0), ...`. A door that is on is built
   like a connected one (`MapSetup::SingleRoomWithOpenDoors`,
@@ -485,7 +495,7 @@ boss room; a connector can still join it into a loop, see Connectors).
   as `Flipped`); flipping keeps the doors' order, so the same doors are on either way.
 - **Playing a room from the command line:** `cargo run -- r_NNN [--variant N] [--seed N]`
   (`debug_menu/play.rs`: `parse_args`, `find_room` takes `r_NNN`, the number alone or the file name) opens the
-  editor on the room and plays it at once, the same as opening it and pressing Play: Edit, Play
+  editor on the room (with variant N selected, so always on) and plays it at once, the same as opening it and pressing Play: Edit, Play
   and R work as usual and edits are autosaved to the room's file. The editor's test player stands
   where they would after walking in (`room_start_pos`): at the start door, or just inside the
   first door (leftmost, then highest; played alone the doors are walls), or in the center. Play

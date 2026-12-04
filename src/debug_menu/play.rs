@@ -15,6 +15,8 @@ const DOOR_SEED_SALT: u64 = 0x444f_4f52_5341_4c54;
 const START_SEED_SALT: u64 = 0x5354_4152_5444_4f52;
 /// Mixed into a played room's seed for flipping a flippable room.
 const FLIP_SEED_SALT: u64 = 0x464c_4950_464c_4950;
+/// Mixed into a played room's seed for rolling the room's variants.
+const VARIANT_SEED_SALT: u64 = 0x5641_5249_414e_5453;
 
 const PLAYER_W: f32 = 9.0 / 16.0;
 const PLAYER_H: f32 = 13.0 / 16.0;
@@ -28,12 +30,16 @@ const PLAYER_H: f32 = 13.0 / 16.0;
 /// each door is on (as if connected, with its layer) or off at random. The
 /// player starts just inside one of the doors that are on, picked from the
 /// seed too, as if they had walked in; with no door on they start at the
-/// editor's test player position. A flippable room is played flipped half
-/// the time, from the seed too. The seed is printed, and
-/// [`RoomPlay::with_seed`] plays a run again.
+/// editor's test player position. Each variant is on half the time and a
+/// flippable room is played flipped half the time, from the seed too. The
+/// seed is printed, and [`RoomPlay::with_seed`] plays a run again.
 #[derive(Clone)]
 pub struct RoomPlay {
+    /// The room with its variants (rolled by [`RoomPlay::variants_on`]).
     pub room: Room,
+    /// The variant selected in the editor: always on, so the one being
+    /// edited is always played.
+    pub selected_variant: Option<usize>,
     /// Top-left of the player's bounding box, in tiles, when no door is on
     /// (the editor's test player position).
     pub player_pos: (f32, f32),
@@ -42,16 +48,24 @@ pub struct RoomPlay {
 
 impl RoomPlay {
     /// Playing `room` with a new random seed (printed).
-    pub fn new(room: Room, player_pos: (f32, f32)) -> RoomPlay {
-        RoomPlay::with_seed(room, player_pos, random_seed()).logged()
+    pub fn new(room: Room, selected_variant: Option<usize>, player_pos: (f32, f32)) -> RoomPlay {
+        RoomPlay::with_seed(room, player_pos, random_seed())
+            .with_selected_variant(selected_variant)
+            .logged()
     }
 
     pub fn with_seed(room: Room, player_pos: (f32, f32), seed: u64) -> RoomPlay {
         RoomPlay {
             room,
+            selected_variant: None,
             player_pos,
             seed,
         }
+    }
+
+    pub fn with_selected_variant(mut self, variant: Option<usize>) -> RoomPlay {
+        self.selected_variant = variant;
+        self
     }
 
     /// The same room and position with a new random seed (printed): a restart
@@ -60,9 +74,20 @@ impl RoomPlay {
         self.reseeded(random_seed()).logged()
     }
 
-    /// Prints the doors that are on and the flip (UI output, with the
-    /// seed's line).
+    /// Prints the variants and doors that are on and the flip (UI output,
+    /// with the seed's line).
     fn logged(self) -> RoomPlay {
+        if !self.room.variants.is_empty() {
+            let on: Vec<String> = (self.variants_on().iter())
+                .map(|i| format!("V{}", i + 1))
+                .collect();
+            let on = if on.is_empty() {
+                "none".to_string()
+            } else {
+                on.join(", ")
+            };
+            println!("Variants on: {on}");
+        }
         if !self.room.get_doors().is_empty() {
             println!("Doors on: {}", self.describe_doors_on());
         }
@@ -78,18 +103,30 @@ impl RoomPlay {
         self.room.flippable && GameRng::seed_from_u64(self.seed ^ FLIP_SEED_SALT).random_bool(0.5)
     }
 
-    /// The room as played: flipped or not. Flipping keeps the doors' order,
-    /// so [`RoomPlay::doors_on`] means the same doors either way.
-    fn played_room(&self) -> Room {
-        if self.flipped() {
-            self.room.flipped()
-        } else {
-            self.room.clone()
+    /// The variants that are on (indices in the room's variants): each half
+    /// the time, from the seed, and the selected one always.
+    pub fn variants_on(&self) -> Vec<usize> {
+        let mut rng = GameRng::seed_from_u64(self.seed ^ VARIANT_SEED_SALT);
+        let mut on = self.room.roll_variants(&mut rng);
+        if let Some(selected) = self.selected_variant
+            && !on.contains(&selected)
+        {
+            on.push(selected);
         }
+        on
+    }
+
+    /// The room as played: its variants that are on, flipped or not.
+    /// Variants keep the doors, and flipping keeps their order, so
+    /// [`RoomPlay::doors_on`] means the same doors either way.
+    fn played_room(&self) -> Room {
+        let room = self.room.resolve(&self.variants_on());
+        if self.flipped() { room.flipped() } else { room }
     }
 
     pub fn reseeded(&self, seed: u64) -> RoomPlay {
         RoomPlay::with_seed(self.room.clone(), self.player_pos, seed)
+            .with_selected_variant(self.selected_variant)
     }
 
     /// Which of the room's doors are on (by index in its doors), half the
@@ -186,7 +223,7 @@ fn random_seed() -> u64 {
 /// A room to play straight away, from the command line:
 ///
 ///     cargo run -- r_016                # the room (also `16` or `r_016.json`)
-///     cargo run -- r_016 --variant 2    # its second variant
+///     cargo run -- r_016 --variant 2    # its second variant always on
 ///     cargo run -- r_016 --seed 123     # the same rolls on every start
 ///
 /// The game opens the editor on the room and plays it from its first door;
@@ -195,7 +232,7 @@ fn random_seed() -> u64 {
 pub struct StartRoom {
     /// What was asked for (matched by [`find_room`]).
     pub room: String,
-    /// The variant (1 is the first; `None`: the base room).
+    /// The variant selected and always on (1 is the first; `None`: the base selected).
     pub variant: Option<usize>,
     /// A seed kept on every start (Play and R) instead of a new random one.
     pub seed: Option<u64>,
@@ -406,6 +443,41 @@ mod tests {
     }
 
     #[test]
+    fn every_start_rolls_the_variants_and_the_selected_one_is_always_on() {
+        use crate::state::map_like::{BaseTile, MapLike, RoomVariant};
+        let mut room = room_play().room;
+        // V1: wood at (2, 1), V2: wood at (4, 1)
+        for x in [2, 4] {
+            let mut variant = RoomVariant::default();
+            variant.set(x, 1, Some(BaseTile::Wood), None);
+            room.variants.push(variant);
+        }
+        let wood = |game: &Game| [2, 4].map(|x| game.map.get_at(x, 1).0 == BaseTile::Wood);
+        let play = RoomPlay::with_seed(room, (1.0, 2.0), 0);
+        let mut combinations = [0; 4];
+        for seed in 0..400 {
+            let play = play.reseeded(seed);
+            let on = play.variants_on();
+            assert_eq!(on, play.variants_on(), "the same seed, the same variants");
+            let game = play.build_game();
+            assert_eq!(
+                wood(&game),
+                [on.contains(&0), on.contains(&1)],
+                "seed {seed}"
+            );
+            combinations[usize::from(on.contains(&0)) + 2 * usize::from(on.contains(&1))] += 1;
+
+            let selected = play.with_selected_variant(Some(1));
+            assert!(selected.variants_on().contains(&1), "seed {seed}");
+            assert_eq!(selected.reseeded(seed + 1).selected_variant, Some(1));
+        }
+        assert!(
+            combinations.iter().all(|&n| (70..=130).contains(&n)),
+            "{combinations:?}"
+        );
+    }
+
+    #[test]
     fn doors_next_to_each_other_are_never_on_together() {
         let room = Room::from_ascii(
             0,
@@ -463,7 +535,7 @@ mod tests {
 
     #[test]
     fn every_start_picks_a_new_seed() {
-        let play = RoomPlay::new(chance_play().room, (1.0, 2.0));
+        let play = RoomPlay::new(chance_play().room, None, (1.0, 2.0));
         let seeds: Vec<u64> = (0..5).map(|_| play.rerolled().seed).collect();
         assert!(seeds.iter().all(|&s| s != play.seed), "{seeds:?}");
         assert!(seeds.windows(2).all(|w| w[0] != w[1]), "{seeds:?}");

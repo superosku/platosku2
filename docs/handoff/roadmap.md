@@ -41,7 +41,8 @@ Agreed order: 1) core loop, 2) combat feel, 3) enemy rework, 4) floor configs an
 - **Steps 1 and 2** (core loop: coins, floors, game over, the run's seed; combat feel) are done.
 - **Step 3, enemies:** on `main`: ceiling bat, slime, burrower, mimic, ceiling spitter (plus the
   test dummy for tests). On branches, waiting for play-testing: see `enemy-rework.md`.
-- **Step 4, level variety**, partly done: spikes, items with spawn chances, room variants, door
+- **Step 4, level variety**, partly done: spikes, items with spawn chances, room variants (each on
+  half the time, independently), door
   layers, flippable rooms (off by default; the level designer turns it on per room), compact
   maps, connector rooms that make loops; the editor got Play, autosave and undo.
 - **Step 5** is not designed yet.
