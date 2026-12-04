@@ -301,16 +301,21 @@ boss room; a connector can still join it into a loop, see Connectors).
   door layer) keep them. Rooms on a `GameMap` have no variants.
 - **Door layers last:** when every room is placed, `GameMap::apply_door_layers` paints each
   room's layers of the doors that lead to another room (a `MapDoor` there) and drops the rest,
-  before the tiles are flattened and objects spawned. Placement never looks at layers, since
-  they can't change a room's outside.
+  before the tiles are flattened and objects spawned. Placement never looks at layers: they only
+  change tiles that no other room may share (see Compact placement).
 - **Compact placement:** all valid placements of the chosen version are listed
   (`placements_for`: a not yet used door of a placed room, an opposite door of the new room, no
-  overlap; rooms may share identical wall tiles) and scored with
+  overlap) and scored with
   `placement_cost(old_size, new_size)` on the map's bounding box: the relative area growth (a
   room inside the bounding box costs 0) plus `ASPECT_PENALTY` per unit of aspect ratio beyond
   `ASPECT_LIMIT` (inside 1:2..2:1 only the area counts). It picks randomly among the placements
   within `PLACEMENT_COST_TOLERANCE` of the cheapest, for variety. The exit room is placed the
   same way.
+- **Shared walls:** rooms may overlap only on wall tiles that are the same in both rooms **and on
+  the outer edge of both** (`Room::is_room_border`, diagonals included). A tile deeper in a thick
+  wall can't be shared: a door layer may open it (the passage behind a door), and the flattened
+  map takes each tile from the first room placed there, so the other room's wall would block
+  the doorway.
 - **Doors under walls:** since walls are shared, a room's door can end up under another room's
   wall (where three rooms meet at a corner). Such a door is never used, by a room or a
   connector (`covered_by_another_room`): the other room's wall would stay in the doorway.
