@@ -1,6 +1,7 @@
 use crate::camera::Camera;
 use crate::render::{Renderer, UvRect};
 use crate::state::item::{Item, ItemType};
+use crate::state::map_like::room_parts::RoomPart;
 use crate::state::map_like::{BaseTile, GameMap, MapLike};
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
@@ -198,7 +199,8 @@ impl MinimapCell {
 
 /// Classifies tile `(tx, ty)` for the minimap. Only visited rooms are shown,
 /// and only their borders and doors: the inside of a room is plain open space
-/// (no inner walls, ladders, platforms or spikes).
+/// (no inner walls, ladders, platforms or spikes), and the deeper part of a
+/// thick outer wall is hidden (see [`RoomParts`]).
 /// A wall tile shared by neighbouring rooms shows when any of them is visited,
 /// and counts as the current room's when it is one of them.
 pub fn minimap_cell(
@@ -208,24 +210,23 @@ pub fn minimap_cell(
     visited_rooms: &BTreeSet<usize>,
     current_room_index: usize,
 ) -> MinimapCell {
-    let mut visited_here = map
+    let shown_here: Vec<usize> = map
         .room_indices_at_i(tx, ty)
-        .filter(|index| visited_rooms.contains(index))
-        .peekable();
-    if visited_here.peek().is_none() {
+        .filter(|index| visited_rooms.contains(index) && map.room_parts(*index).shows(tx, ty))
+        .collect();
+    if shown_here.is_empty() {
         return MinimapCell::Hidden;
     }
-    let visited_here: Vec<usize> = visited_here.collect();
-    let current = visited_here.contains(&current_room_index);
+    let current = shown_here.contains(&current_room_index);
     let open = |overlay| MinimapCell::Open { current, overlay };
     if let Some(door) = map.doors.iter().find(|door| door.x == tx && door.y == ty) {
         return open(OpenOverlay::Door {
             goes_up_down: door.goes_up_down,
         });
     }
-    let on_border = visited_here
+    let on_border = shown_here
         .iter()
-        .any(|&index| map.rooms[index].is_room_border(tx, ty));
+        .any(|&index| map.room_parts(index).at(tx, ty) == RoomPart::Border);
     if !on_border {
         return open(OpenOverlay::None);
     }
@@ -822,6 +823,36 @@ mod tests {
         // a ladder, a platform, the start door, spikes, ladder spikes.
         for (x, y) in [(1, 1), (4, 2), (3, 1), (3, 3), (1, 3), (5, 1), (5, 2)] {
             assert_eq!(cell_at(&map, x, y, &[0]), inside, "({x}, {y})");
+        }
+    }
+
+    #[test]
+    fn a_thick_wall_shows_only_its_inner_face() {
+        let map = GameMap::from_single_room(Room::from_ascii(
+            0,
+            0,
+            &["#####", "#####", "##.##", "#####", "#####"],
+        ));
+        let visited: BTreeSet<usize> = [0].into_iter().collect();
+        let stone = MinimapCell::Wall { wood: false };
+        for (x, y) in [
+            (1, 1),
+            (2, 1),
+            (3, 1),
+            (1, 2),
+            (3, 2),
+            (1, 3),
+            (2, 3),
+            (3, 3),
+        ] {
+            assert_eq!(minimap_cell(&map, x, y, &visited, 0), stone, "({x}, {y})");
+        }
+        for (x, y) in [(0, 0), (2, 0), (4, 2), (2, 4), (4, 4)] {
+            assert_eq!(
+                minimap_cell(&map, x, y, &visited, 0),
+                MinimapCell::Hidden,
+                "({x}, {y})"
+            );
         }
     }
 

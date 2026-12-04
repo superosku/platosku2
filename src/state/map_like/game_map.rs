@@ -4,6 +4,7 @@ use super::connector::{
     door_on_edge, grow, windows_for,
 };
 use super::room::Room;
+use super::room_parts::RoomParts;
 use crate::state::animation_handler::{AnimationConfig, AnimationConfigResult, AnimationHandler};
 use crate::state::common::BoundingBox;
 use crate::state::enemies::Enemy;
@@ -198,6 +199,8 @@ pub struct GameMap {
     h: u32,
     /// See [`MapLike::tile_revision`]. Renewed by `rebuild_tile_cache`.
     tile_revision: u64,
+    /// The parts of each room of `rooms`, made by `rebuild_tile_cache`.
+    room_parts: Vec<RoomParts>,
 }
 
 impl GameMap {
@@ -329,6 +332,7 @@ impl GameMap {
             overlay: Vec::new(),
             base: Vec::new(),
             tile_revision: 0,
+            room_parts: Vec::new(),
         };
         game_map.apply_door_layers();
         game_map.rebuild_tile_cache();
@@ -385,6 +389,7 @@ impl GameMap {
             overlay: Vec::new(),
             base: Vec::new(),
             tile_revision: 0,
+            room_parts: Vec::new(),
         };
 
         let normal_count = if exit_rooms.is_empty() {
@@ -847,6 +852,13 @@ impl GameMap {
             .iter()
             .flat_map(|room| room.get_overlays().clone())
             .collect();
+        self.room_parts = self.rooms.iter().map(RoomParts::of).collect();
+    }
+
+    /// Which tiles of room `index` are its wall, border and inside (see
+    /// [`RoomParts`]).
+    pub fn room_parts(&self, index: usize) -> &RoomParts {
+        &self.room_parts[index]
     }
 
     fn get_at_from_room(&self, tx: i32, ty: i32) -> (BaseTile, OverlayTile) {

@@ -1,5 +1,9 @@
 use super::edit_history::{EditHistory, Snapshot};
+use super::map_like::room_parts::RoomParts;
 use super::map_like::{GameMap, MapLike, ObjectTemplate, Room, RoomVariant};
+
+/// A room of the map with its parts.
+pub type RoomView<'a> = (&'a Room, &'a RoomParts);
 use super::player::{Player, PlayerState, PlayerUpdateResult};
 use crate::camera::Camera;
 use crate::minimap::{Minimap, MinimapInput};
@@ -637,9 +641,15 @@ impl Game {
         ))
     }
 
-    pub fn get_rooms_for_display(&self) -> (Option<&Room>, Option<&Room>, f32, (i32, i32)) {
-        let cur_room = self.cur_room_index.map(|index| &self.map.rooms[index]);
-        let mut prev_room = self.prev_room_index.map(|index| &self.map.rooms[index]);
+    /// The current room and the previous one (while the dark moves over it
+    /// in a room transition), each with its parts; how far the transition
+    /// is (1.0 at its start, 0.0 when done) and where it started.
+    pub fn get_rooms_for_display(
+        &self,
+    ) -> (Option<RoomView<'_>>, Option<RoomView<'_>>, f32, (i32, i32)) {
+        let view = |index: usize| (&self.map.rooms[index], self.map.room_parts(index));
+        let cur_room = self.cur_room_index.map(view);
+        let mut prev_room = self.prev_room_index.map(view);
         if self.prev_room_show_frames == 0 {
             prev_room = None
         }
@@ -1242,7 +1252,7 @@ impl GameState for Game {
             camera.slowly_follow(camera_x, camera_y, camera_zoom);
         } else {
             let rooms = self.get_rooms_for_display();
-            if let Some(room) = rooms.0 {
+            if let Some((room, _)) = rooms.0 {
                 let room_pos = room.get_pos();
                 let camera_x = room_pos.0 as f32 + room.w as f32 * 0.5;
                 let camera_y = room_pos.1 as f32 + room.h as f32 * 0.5;
