@@ -162,7 +162,7 @@ are what was measured when a feature was written; re-measure before relying on t
   look at the player. A player further than `ATTACK_RANGE_X` away it approaches casually: little
   hops of `STEP_DISTANCE` with no tell, `STEP_IDLE_TICKS` apart. Within range it attacks: crouches
   for `CROUCH_TICKS` (the tell: the squash frames lean back, the eyes on the way it will go), then
-  a quick low hop, always the same: `HOP_DISTANCE` (two tiles) forward at a steady `HOP_VX`,
+  a quick low hop, always the same: `HOP_DISTANCE` (a tile and a half) forward at a steady `HOP_VX`,
   `HOP_VY` up (about 5 px high), then sits for `IDLE_TICKS`. It doesn't hop where it would land in
   spikes or more than `SAFE_DROP` tiles lower (`hop_lands_safely`; a wall in the way cuts the hop
   short): it sits on instead. 1 contact damage; an attack hop that hurts the player **bounces

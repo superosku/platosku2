@@ -39,7 +39,7 @@ pub const TWITCH_EVERY_TICKS: u32 = 180;
 /// ... for this many ticks.
 pub const TWITCH_TICKS: u32 = 12;
 /// It wakes when the player's center comes this close sideways (tiles)...
-pub const WAKE_RANGE_X: f32 = 1.5;
+pub const WAKE_RANGE_X: f32 = 2.5;
 /// ... and at most this far above or below its center.
 const WAKE_RANGE_Y: f32 = 1.0;
 /// Ticks it shakes open before the first hop.

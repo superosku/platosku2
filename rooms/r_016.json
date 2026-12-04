@@ -419,17 +419,17 @@
   ],
   "object_templates": [
     {
-      "x": -3.1866984,
-      "y": 3.3749,
-      "object_type": "Slime"
-    },
-    {
-      "x": -1.883065,
-      "y": 3.3749,
-      "object_type": "Slime"
-    },
-    {
       "x": 2.1721091,
+      "y": 3.3749,
+      "object_type": "Slime"
+    },
+    {
+      "x": 0.9767928,
+      "y": 3.3749,
+      "object_type": "Slime"
+    },
+    {
+      "x": -0.67909503,
       "y": 3.3749,
       "object_type": "Slime"
     }
