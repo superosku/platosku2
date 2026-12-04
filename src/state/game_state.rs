@@ -318,7 +318,8 @@ pub struct Game {
     /// pulsing markers); game logic counts its own ticks.
     ticks: u64,
     /// The seed the run started with (shown on the game over screen, so the
-    /// run can be reproduced with [`Game::new_with_seed`]). Presentation only.
+    /// run can be reproduced with [`Game::new_with_seed`]). Each floor after
+    /// the first is generated from it.
     pub seed: u64,
     /// Cosmetic particles, with their own random generator.
     pub particles: Particles,
@@ -548,8 +549,12 @@ impl Game {
     /// keeps their health, coins and carried item.
     fn next_floor(&mut self) {
         self.floor += 1;
-        self.map = Self::make_map(&self.map_setup, self.floor, &mut self.rng);
-        let (enemies, items) = self.map.spawn_objects(&mut self.rng);
+        // Its own generator, so the floor depends only on the seed: play on
+        // the earlier floors draws from `self.rng` in ways no seed can repeat.
+        let mut floor_rng = GameRng::seed_from_u64(self.seed);
+        floor_rng.set_stream(self.floor.into());
+        self.map = Self::make_map(&self.map_setup, self.floor, &mut floor_rng);
+        let (enemies, items) = self.map.spawn_objects(&mut floor_rng);
         self.enemies = enemies;
         self.items = items;
         let (x, y) = self.map.start_door_pos().unwrap_or(self.start_pos);
@@ -1614,6 +1619,27 @@ mod tests {
             let mut again = Game::new_with_seed(seed);
             again.next_floor();
             assert_eq!(snapshot(&again), snapshot(&game), "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn later_floors_depend_only_on_the_seed_not_on_play() {
+        for seed in 0..20 {
+            let mut fresh = Game::new_with_seed(seed);
+            let mut played = Game::new_with_seed(seed);
+            // Enemies and items draw from the game's generator while playing.
+            for _ in 0..1000 {
+                let _: u32 = played.rng.random();
+            }
+            for floor in 2..=4 {
+                fresh.next_floor();
+                played.next_floor();
+                assert_eq!(
+                    snapshot(&played),
+                    snapshot(&fresh),
+                    "seed {seed} floor {floor}"
+                );
+            }
         }
     }
 

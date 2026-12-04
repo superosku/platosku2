@@ -12,7 +12,10 @@ are what was measured when a feature was written; re-measure before relying on t
 - **Floors:** a run is a series of floors in one `Game` (`Game::floor`, from 1, endless for now).
   Holding **Up** while standing in front of the exit door (`OverlayTile::ExitDoor`, on the
   ground, `PlayerState::Normal`) calls `Game::next_floor()` at the start of the tick: a new map,
-  enemies and items from the same `GameRng` (so runs stay deterministic). The player keeps
+  enemies and items. Each floor after the first gets **its own generator** (the seed, with the
+  floor number as the ChaCha stream), so a seed always gives the same floors. With the game's
+  `GameRng`, floor 2 would depend on how floor 1 was played, because enemies and items draw from
+  that generator. Floor 1 still comes from the game's `GameRng`; it is made before any play. The player keeps
   health, coins and the carried item (`Player::enter_floor_at`); room tracking and the minimap
   reset. `FloorConfig::for_floor(n)` (`state/floor.rs`) sets the room count (it grows per floor
   up to a cap). With `SingleRoom`, the next floor is the same room again. A floor without a
