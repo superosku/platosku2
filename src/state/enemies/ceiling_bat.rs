@@ -45,9 +45,6 @@ pub const SWOOP_HALF_TICKS: u32 = 36;
 /// The swoop's fastest sideways speed (tiles per tick): a swoop that goes far
 /// sideways (at a player who threw something from afar) takes longer.
 const SWOOP_MAX_VX: f32 = 0.08;
-/// The swoop goes at least this far sideways to its lowest point (tiles),
-/// so a bat right above the player still swoops instead of dropping.
-const SWOOP_MIN_DX: f32 = 1.5;
 /// The swoop goes at least this deep (tiles).
 const SWOOP_MIN_DEPTH: f32 = 1.0;
 /// How far above the bat a ceiling may be for it to grab on (tiles).
@@ -156,15 +153,10 @@ impl CeilingBat {
     /// Starts a swoop from where the bat is towards `target`.
     fn start_swoop(&mut self, target: Pos) {
         let me = self.bb.center();
-        let mut dx = target.x - me.x;
-        if dx.abs() < SWOOP_MIN_DX {
-            dx = if dx < 0.0 {
-                -SWOOP_MIN_DX
-            } else {
-                SWOOP_MIN_DX
-            };
+        let dx = target.x - me.x;
+        if dx != 0.0 {
+            self.facing_right = dx > 0.0;
         }
-        self.facing_right = dx > 0.0;
         let half_ticks = ((dx.abs() / SWOOP_MAX_VX).ceil() as u32).max(SWOOP_HALF_TICKS);
         self.state = CeilingBatState::Swooping {
             start: Pos::new(self.bb.x, self.bb.y),
