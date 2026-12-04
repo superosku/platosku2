@@ -12,11 +12,11 @@ use crate::state::update_ctx::UpdateCtx;
 
 // The slime teaches timing. It sits still for a while, then crouches (the
 // tell: it squashes down, leaning back, eyes on the way it will go) and
-// makes a quick low hop, always the same, two tiles towards the player. A
-// hop that hits the player bounces a little back off them. From the
-// crouch to the landing it shrugs off swings and stomps, but thrown items
-// still hit it; sitting, every swing hits it, and hits don't hold off its
-// next attack. A player far away it approaches with casual little steps.
+// makes a quick low hop, always the same, a tile and a half towards the
+// player. A hop that hits the player bounces a little back off them. From
+// the crouch to the landing it shrugs off swings and stomps, but thrown
+// items still hit it; sitting, every swing hits it, and hits don't hold off
+// its next attack. A player far away it approaches with casual little steps.
 // Jump over it, hit it again and again, or throw things at it. It doesn't
 // hop where it would land in spikes or fall far.
 
@@ -46,20 +46,20 @@ pub const HEALTH: u32 = 3;
 pub const FIRST_IDLE_TICKS: u32 = 100;
 /// Ticks it sits still between hops (2 s).
 pub const IDLE_TICKS: u32 = 120;
-/// Ticks it crouches before a hop (the tell, its "charge"): a slow wind-up.
-pub const CROUCH_TICKS: u32 = 40;
+/// Ticks it crouches before a hop (the tell, its "charge").
+pub const CROUCH_TICKS: u32 = 20;
 /// The hop's start speed up (tiles per tick): always the same small hop,
 /// about 5 px high (v² / 2g), in the air for `HOP_AIR_TICKS`.
 const HOP_VY: f32 = -0.066;
 const HOP_AIR_TICKS: f32 = 2.0 * -HOP_VY / GRAVITY;
 /// How far a hop goes sideways (tiles), always, towards the player (a quick
 /// lunge)...
-pub const HOP_DISTANCE: f32 = 2.0;
+pub const HOP_DISTANCE: f32 = 1.5;
 /// ... at this steady speed (tiles per tick).
 const HOP_VX: f32 = HOP_DISTANCE / HOP_AIR_TICKS;
 /// It attacks (crouch, then the hop) when the player's center is at most
 /// this far to the side of its own (tiles). Further away it steps closer.
-pub const ATTACK_RANGE_X: f32 = 4.0;
+pub const ATTACK_RANGE_X: f32 = 5.0;
 /// A casual step towards a player who is far away: a little hop, no tell,
 /// about 2 px high and half a tile forward...
 const STEP_VY: f32 = -0.045;
