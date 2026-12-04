@@ -101,6 +101,19 @@ fn ceiling_bat_swoops_at_where_the_player_was_when_it_woke() {
     }
 }
 
+fn ceiling_bat_drops_straight_down_at_a_player_right_below_it() {
+    let mut sim = sim_with_player_center_at(BAT_CX);
+    let full = sim.player().health.current;
+    let mut lowest = HOME.1;
+    sim.run_observing(FIRST_WAKE_TICK + SHIVER_TICKS + 40, |g| {
+        let b = g.enemies[0].bb();
+        assert_eq!(b.x, HOME.0, "moved sideways: {b:?}");
+        lowest = lowest.max(b.y);
+    });
+    assert!(lowest > HOME.1 + 3.0, "never came down: {lowest}");
+    assert_eq!(sim.player().health.current, full - 1);
+}
+
 fn ceiling_bat_only_wakes_for_a_player_close_below_it() {
     for side in [-1.0, 1.0] {
         let mut near = sim_with_player_center_at(BAT_CX + side * (WAKE_RANGE_X - 0.05));
@@ -201,9 +214,10 @@ fn assert_mirrored(left: (f32, f32), right: (f32, f32)) {
 fn ceiling_bat_hangs_where_its_swoop_ends() {
     let right = where_bat_hangs_after_a_swoop(ROOM, Key::Right);
     assert_mirrored(where_bat_hangs_after_a_swoop(ROOM, Key::Left), right);
-    // The arc ends at home height, a few tiles over, under the same ceiling.
+    // The arc ends at home height, on the far side of the player, under the
+    // same ceiling.
     assert_eq!(right.1, HOME.1);
-    assert!(right.0 > HOME.0 + 2.0, "{right:?}");
+    assert!(right.0 > HOME.0 + 1.0, "{right:?}");
 }
 
 fn ceiling_bat_does_not_hang_from_a_lower_ceiling() {
@@ -259,18 +273,20 @@ enum Landing {
 }
 
 /// The player wakes the bat, steps away so the swoop misses, and jumps on it
-/// as it climbs back up at many timings. Feet above the bat before the touch
+/// as it climbs back up at many distances and timings. Feet above the bat before the touch
 /// must always mean a stomp, even though the bat rises faster than the player
 /// falls near the top of the jump. Returns, per timing, the landings from
 /// above (and the tick of the touch).
-fn landings_on_rising_bat(side: f32) -> Vec<(u32, u32, Landing, u32)> {
+fn landings_on_rising_bat(side: f32) -> Vec<(u32, u32, u32, Landing, u32)> {
     let away = if side < 0.0 { Key::Left } else { Key::Right };
     let mut landings = vec![];
-    for wait in 0..40 {
-        for hold in [10, 25] {
+    for (walk, wait, hold) in
+        (0..4).flat_map(|w| (0..40).flat_map(move |t| [10, 25].map(move |h| (10 + w * 10, t, h))))
+    {
+        {
             let mut sim = sim_with_player_center_at(BAT_CX + side);
             sim.run(FIRST_WAKE_TICK);
-            sim.press(away).run(20).release_all();
+            sim.press(away).run(walk).release_all();
             sim.run_until(200, |g| !bat_at_home(g)).expect("no swoop");
             sim.run(wait);
             sim.press(Key::Jump).run(hold).release(Key::Jump);
@@ -288,7 +304,7 @@ fn landings_on_rising_bat(side: f32) -> Vec<(u32, u32, Landing, u32)> {
                         } else {
                             Landing::Stomped
                         };
-                        landings.push((wait, hold, landing, t));
+                        landings.push((walk, wait, hold, landing, t));
                     }
                     break;
                 }
@@ -302,7 +318,7 @@ fn ceiling_bat_rising_back_up_is_stomped_not_touched() {
     let left = landings_on_rising_bat(-1.0);
     let right = landings_on_rising_bat(1.0);
     assert_eq!(left, right, "left and right differ");
-    let hurt: Vec<_> = right.iter().filter(|l| l.2 == Landing::Hurt).collect();
+    let hurt: Vec<_> = right.iter().filter(|l| l.3 == Landing::Hurt).collect();
     assert!(hurt.is_empty(), "hurt landing on the bat: {hurt:?}");
     assert!(right.len() > 10, "too few landings to test: {right:?}");
 }
@@ -404,6 +420,7 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         ceiling_bat_hangs_still_while_the_player_is_away,
         ceiling_bat_shivers_before_it_swoops_at_a_player_below,
         ceiling_bat_swoops_at_where_the_player_was_when_it_woke,
+        ceiling_bat_drops_straight_down_at_a_player_right_below_it,
         ceiling_bat_only_wakes_for_a_player_close_below_it,
         ceiling_bat_does_not_see_through_walls,
         ceiling_bat_swoop_hurts_a_player_who_stands_still,
