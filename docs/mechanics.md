@@ -145,9 +145,13 @@ are what was measured when a feature was written; re-measure before relying on t
   between), it shivers for `SHIVER_TICKS` (the tell: eyes open and a 1 px jitter), then swoops in
   a parabola: lowest at the player's position when it **started shivering** (at least
   `SWOOP_MIN_DX` sideways), after `SWOOP_HALF_TICKS`, back up at the same height on the other
-  side. Any collision ends the swoop. It then flies home at `RETURN_SPEED` and rests for
+  side. Any collision ends the swoop. It hangs from the first ceiling at **exactly its home
+  height** it touches: usually right where the arc ends, so the bat moves around the room and
+  the player can't learn one safe spot. Otherwise it flies towards home at `RETURN_SPEED`,
+  grabbing such a ceiling on the way. Only that height, so it never settles under a low overhang
+  where the player couldn't get past. Where it hangs becomes home; it rests there for
   `REST_TICKS` before it can wake again. A player who keeps walking gets away; one who stands
-  still gets hit. A swing or stomp sends it home; a **thrown item** makes it swoop at the player
+  still gets hit. A swing or stomp sends it back up (as above); a **thrown item** makes it swoop at the player
   at once (`Provoked`: after the hit's knockback, no tell, no range or sight check; long swoops
   are slowed to `SWOOP_MAX_VX`). Contact damage also while hanging.
 - **Slime** (`enemies/slime.rs`, ASCII `s`, `HEALTH` health: many hits): teaches timing. Sits
