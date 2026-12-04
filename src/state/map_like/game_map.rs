@@ -563,8 +563,14 @@ impl GameMap {
     }
 
     /// Whether `room`, moved to `pos`, overlaps no room on the map. Tiles
-    /// outside a room or the same in both rooms (shared walls) are fine.
+    /// outside a room are fine, and so are shared walls: tiles that are the
+    /// same in both rooms and on the outer edge of both. A tile deeper in a
+    /// thick wall can't be shared, because a door layer may open it, and the
+    /// other room's wall would then still fill the doorway.
     fn fits(&self, room: &Room, pos: (i32, i32)) -> bool {
+        let (room_x, room_y) = room.get_pos();
+        let on_new_room_edge =
+            |x: i32, y: i32| room.is_room_border(x - pos.0 + room_x, y - pos.1 + room_y);
         for existing in &self.rooms {
             let (ex, ey) = existing.get_pos();
             let overlap_x = ex.max(pos.0)..(ex + existing.w as i32).min(pos.0 + room.w as i32);
@@ -575,7 +581,10 @@ impl GameMap {
                     let existing_tile = existing.get_at(x, y).0;
                     match (new_tile, existing_tile) {
                         (BaseTile::NotPartOfRoom, _) | (_, BaseTile::NotPartOfRoom) => {}
-                        (a, b) if a == b => {}
+                        (a, b)
+                            if a == b
+                                && on_new_room_edge(x, y)
+                                && existing.is_room_border(x, y) => {}
                         _ => return false,
                     }
                 }
@@ -1076,6 +1085,20 @@ mod tests {
             placements.iter().all(|p| p.existing_door != (2, 2)),
             "attached at {:?}",
             placements.iter().map(|p| p.pos).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn rooms_share_only_the_outer_edge_of_their_walls() {
+        // A's tile (1, 1) is inside its thick wall, where a door layer could
+        // open it.
+        let a = Room::from_ascii(0, 0, &["#####", "##..#", "#...#", "#####"]);
+        let b = Room::from_ascii(0, 0, &["###", "###", "###"]);
+        let map = GameMap::from_single_room(a);
+        assert!(map.fits(&b, (-2, -2)), "sharing A's corner (0, 0)");
+        assert!(
+            !map.fits(&b, (-1, -1)),
+            "sharing A's inner wall tile (1, 1)"
         );
     }
 

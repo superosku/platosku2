@@ -332,7 +332,7 @@ fn check_generated_maps(candidates: &[Room]) {
             "seed {seed}: player starts inside a solid tile"
         );
 
-        // Every door must connect two rooms: open tiles on both sides.
+        // Every door must connect two rooms, open on both sides.
         for door in &map.doors {
             let (a, b) = if door.goes_up_down {
                 ((door.x, door.y - 1), (door.x, door.y + 1))
@@ -345,6 +345,14 @@ fn check_generated_maps(candidates: &[Room]) {
                 door.x,
                 door.y
             );
+            for side in [a, b] {
+                assert!(
+                    !map.is_solid_at_tile(side.0, side.1),
+                    "seed {seed}: door at ({}, {}) is blocked at {side:?}",
+                    door.x,
+                    door.y
+                );
+            }
             let (room_a, room_b) = (map.get_room_at_i(a.0, a.1), map.get_room_at_i(b.0, b.1));
             assert!(
                 room_a.is_some() && room_b.is_some(),
