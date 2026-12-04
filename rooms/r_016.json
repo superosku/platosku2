@@ -435,6 +435,7 @@
     }
   ],
   "disabled": false,
+  "flippable": true,
   "variants": [
     {
       "x": -2,

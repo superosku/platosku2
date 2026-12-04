@@ -340,5 +340,6 @@
       "object_type": "Burrower"
     }
   ],
-  "disabled": false
+  "disabled": false,
+  "flippable": true
 }

@@ -137,33 +137,26 @@
     {
       "x": 7,
       "y": 1,
-      "dir": "Right"
+      "dir": "Right",
+      "layer": {
+        "x": 2,
+        "y": 2,
+        "w": 2,
+        "h": 1,
+        "base": [
+          "Wood",
+          "Empty"
+        ],
+        "overlay": [
+          "None",
+          "Platform"
+        ]
+      }
     },
     {
       "x": 7,
       "y": 3,
       "dir": "Right"
-    },
-    {
-      "x": 1,
-      "y": 0,
-      "dir": "Up",
-      "layer": {
-        "x": -2,
-        "y": 1,
-        "w": 1,
-        "h": 3,
-        "base": [
-          "Empty",
-          "Empty",
-          "Empty"
-        ],
-        "overlay": [
-          "Ladder",
-          "Ladder",
-          "Ladder"
-        ]
-      }
     },
     {
       "x": 6,
@@ -174,8 +167,26 @@
       "x": 1,
       "y": 4,
       "dir": "Down"
+    },
+    {
+      "x": 5,
+      "y": 0,
+      "dir": "Up",
+      "layer": {
+        "x": 2,
+        "y": 2,
+        "w": 1,
+        "h": 1,
+        "base": [
+          "Wood"
+        ],
+        "overlay": [
+          "None"
+        ]
+      }
     }
   ],
   "object_templates": [],
-  "disabled": false
+  "disabled": false,
+  "flippable": true
 }

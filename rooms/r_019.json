@@ -202,5 +202,6 @@
     }
   ],
   "object_templates": [],
-  "disabled": false
+  "disabled": false,
+  "flippable": true
 }

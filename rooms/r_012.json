@@ -323,5 +323,6 @@
       "object_type": "Worm"
     }
   ],
-  "disabled": false
+  "disabled": false,
+  "flippable": true
 }

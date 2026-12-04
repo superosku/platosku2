@@ -338,5 +338,6 @@
       "object_type": "Slime"
     }
   ],
-  "disabled": false
+  "disabled": false,
+  "flippable": true
 }

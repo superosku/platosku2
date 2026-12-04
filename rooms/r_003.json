@@ -196,5 +196,6 @@
       "object_type": "SmallStone"
     }
   ],
-  "disabled": false
+  "disabled": false,
+  "flippable": true
 }

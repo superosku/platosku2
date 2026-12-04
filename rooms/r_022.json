@@ -261,45 +261,21 @@
       "y": 2,
       "dir": "Up",
       "layer": {
-        "x": 3,
+        "x": 6,
         "y": 2,
-        "w": 4,
+        "w": 1,
         "h": 4,
         "base": [
-          "Wood",
-          "Empty",
-          null,
-          null,
-          null,
           "Empty",
           "Empty",
           "Empty",
-          null,
-          "Empty",
-          null,
-          null,
-          null,
-          "Empty",
-          null,
-          null
+          "Empty"
         ],
         "overlay": [
-          "None",
           "Ladder",
-          null,
-          null,
-          null,
-          "LadderPlatform",
-          "Platform",
-          "Platform",
-          null,
           "Ladder",
-          null,
-          null,
-          null,
           "Ladder",
-          null,
-          null
+          "Ladder"
         ]
       }
     },
@@ -356,5 +332,6 @@
       "object_type": "CeilingBat"
     }
   ],
-  "disabled": false
+  "disabled": false,
+  "flippable": true
 }

@@ -222,12 +222,8 @@
       "x": 2.2990196,
       "y": 3.3749,
       "object_type": "Crate"
-    },
-    {
-      "x": -1.5897324,
-      "y": 3.3749,
-      "object_type": "Crate"
     }
   ],
-  "disabled": false
+  "disabled": false,
+  "flippable": true
 }

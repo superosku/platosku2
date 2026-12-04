@@ -289,5 +289,6 @@
       "object_type": "Crate"
     }
   ],
-  "disabled": false
+  "disabled": false,
+  "flippable": true
 }
