@@ -36,6 +36,11 @@ are what was measured when a feature was written; re-measure before relying on t
   `ENEMY_DAMAGE_INSET` per side) to overlap `Player::hurtbox()` (minus `PLAYER_HURTBOX_INSET`),
   so a few pixels of real overlap; projectiles also use the hurtbox. Stomps, the swing and item
   pickups use the full boxes, so they stay generous.
+- **Stomps:** a falling player whose feet have gone into the enemy by less than two ticks of
+  their closing speed this tick lands on it (`Player::check_if_could_stomp`). The closing speed
+  includes the enemy's speed *upwards* (never downwards): a bat climbing back up from a swoop
+  rises faster than the player falls near the top of a jump, and counting only the player's
+  fall turned those landings into contact damage.
 - **Getting hurt:** `Player::got_hit` sets `ticks_since_hurt` (advanced by `Game` each tick).
   `Game::camera_shake()` gives a fading, alternating offset for `SHAKE_TICKS`, which
   `update_camera` puts in `Camera::shake` (world pixels added to the view only). The HUD heart

@@ -196,6 +196,62 @@ fn ceiling_bat_dies_after_two_swing_hits() {
     assert_eq!(healths, vec![2, 1]);
 }
 
+/// What happened when the player first touched the bat.
+#[derive(Debug, PartialEq)]
+enum Landing {
+    Stomped,
+    Hurt,
+}
+
+/// The player wakes the bat, steps away so the swoop misses, and jumps on it
+/// as it climbs back up at many timings. Feet above the bat before the touch
+/// must always mean a stomp, even though the bat rises faster than the player
+/// falls near the top of the jump. Returns, per timing, the landings from
+/// above (and the tick of the touch).
+fn landings_on_rising_bat(side: f32) -> Vec<(u32, u32, Landing, u32)> {
+    let away = if side < 0.0 { Key::Left } else { Key::Right };
+    let mut landings = vec![];
+    for wait in 0..40 {
+        for hold in [10, 25] {
+            let mut sim = sim_with_player_center_at(BAT_CX + side);
+            sim.run(3);
+            sim.press(away).run(20).release_all();
+            sim.run_until(200, |g| !bat_at_home(g)).expect("no swoop");
+            sim.run(wait);
+            sim.press(Key::Jump).run(hold).release(Key::Jump);
+            let full = sim.player().health.current;
+            for t in 0..90 {
+                let (b, p) = (bat(&sim), sim.player().bb);
+                let from_above = p.y + p.h <= b.y;
+                sim.run(1);
+                let stomped = sim.game.enemies[0].get_health().current < 2;
+                let hurt = sim.player().health.current < full;
+                if stomped || hurt {
+                    if from_above {
+                        let landing = if hurt {
+                            Landing::Hurt
+                        } else {
+                            Landing::Stomped
+                        };
+                        landings.push((wait, hold, landing, t));
+                    }
+                    break;
+                }
+            }
+        }
+    }
+    landings
+}
+
+fn ceiling_bat_rising_back_up_is_stomped_not_touched() {
+    let left = landings_on_rising_bat(-1.0);
+    let right = landings_on_rising_bat(1.0);
+    assert_eq!(left, right, "left and right differ");
+    let hurt: Vec<_> = right.iter().filter(|l| l.2 == Landing::Hurt).collect();
+    assert!(hurt.is_empty(), "hurt landing on the bat: {hurt:?}");
+    assert!(right.len() > 10, "too few landings to test: {right:?}");
+}
+
 /// A low room: the player can throw (holding Up) at the bat from the floor.
 const LOW_ROOM: &[&str] = &[
     "####################",
@@ -237,5 +293,6 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         ceiling_bat_flies_back_to_its_spot,
         ceiling_bat_dies_after_two_swing_hits,
         ceiling_bat_attacks_at_once_when_something_is_thrown_at_it,
+        ceiling_bat_rising_back_up_is_stomped_not_touched,
     ]
 }

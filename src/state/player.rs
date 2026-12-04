@@ -331,8 +331,14 @@ impl Player {
         !matches!(self.state, PlayerState::OnLadder | PlayerState::Dead)
     }
 
-    pub fn check_if_could_stomp(&mut self, other_bb: &BoundingBox) -> bool {
-        self.bb.vy > 0.0 && (self.bb.y + self.bb.h) - other_bb.y < self.bb.vy * 2.0
+    /// Whether the player, falling, came down onto `other_bb` from above this
+    /// tick. An enemy rising into the player's feet adds to the overlap
+    /// (otherwise a slow fall near the top of a jump onto a bat climbing back
+    /// up counted as a touch from the side); one moving down doesn't make it
+    /// stricter.
+    pub fn check_if_could_stomp(&self, other_bb: &BoundingBox) -> bool {
+        let closing = self.bb.vy - other_bb.vy.min(0.0);
+        self.bb.vy > 0.0 && (self.bb.y + self.bb.h) - other_bb.y < closing * 2.0
     }
 
     pub fn apply_stomping(&mut self, other_top_y: f32) {
