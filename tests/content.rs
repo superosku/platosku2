@@ -433,13 +433,18 @@ fn every_room_is_used_about_equally_often() {
     }
     let total = used.iter().sum::<f32>();
     let fair = total / normal.len() as f32;
+    // Each room is picked uniformly and always fits, so its count is
+    // binomial around `fair` (standard deviation about `sqrt(fair)`, ~5 % at
+    // 20 rooms). A fixed share limit fails by chance as rooms are added: any
+    // new room reshuffles the random picks. Four deviations almost never
+    // fail by chance and still catch a real bias (the generator before
+    // compact maps gave 0.78-1.58).
+    let allowed = 4.0 * fair.sqrt() / fair;
     for (i, sigs) in normal.iter().enumerate() {
         let share = used[i] / fair;
-        // Measured: 0.91-1.05 with 12 rooms over 1000 maps (the generator
-        // before compact maps: 0.78-1.58).
         assert!(
-            (0.85..=1.15).contains(&share),
-            "room {sigs:?} is used {share:.2}x its fair share ({used:?})"
+            (share - 1.0).abs() <= allowed,
+            "room {sigs:?} is used {share:.2}x its fair share, allowed 1 ± {allowed:.2} ({used:?})"
         );
     }
 }
