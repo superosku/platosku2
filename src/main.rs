@@ -422,7 +422,7 @@ fn start_room(debug_menu: &mut DebugMenu, start: &StartRoom) -> PlayingRoom {
     let mut editor = Editor::new();
     editor.load_room(room);
     editor.select_variant(variant);
-    let (x, y) = room_start_pos(&editor.room.resolve(variant));
+    let (x, y) = room_start_pos(&editor.room.resolve(&Vec::from_iter(variant)));
     editor.player_mut().bb.x = x;
     editor.player_mut().bb.y = y;
 
@@ -431,10 +431,10 @@ fn start_room(debug_menu: &mut DebugMenu, start: &StartRoom) -> PlayingRoom {
     debug_menu.editor_selection = EditorSelection::Tiles {
         selection: TileSelection::Stone,
     };
-    let room = editor.room.resolve(variant);
+    let room = editor.room.clone();
     let play = match start.seed {
-        Some(seed) => RoomPlay::with_seed(room, (x, y), seed),
-        None => RoomPlay::new(room, (x, y)),
+        Some(seed) => RoomPlay::with_seed(room, (x, y), seed).with_selected_variant(variant),
+        None => RoomPlay::new(room, variant, (x, y)),
     };
     PlayingRoom {
         editor: Box::new(editor),

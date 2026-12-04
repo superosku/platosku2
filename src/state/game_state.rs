@@ -227,9 +227,9 @@ impl Editor {
     /// layer.
     pub fn refresh_view(&mut self) {
         self.view = self.layer.map(|layer| match layer {
-            Layer::Variant(i) => self.room.resolve(Some(i)),
+            Layer::Variant(i) => self.room.resolve(&[i]),
             Layer::Door(door) => {
-                let mut room = self.room.resolve(None);
+                let mut room = self.room.resolve(&[]);
                 room.apply_door_layers(|i| i == door);
                 room
             }

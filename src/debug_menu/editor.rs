@@ -289,13 +289,14 @@ impl Editor {
         }
     }
 
-    /// Playing the room (the selected variant, if any) as it is now (unsaved
-    /// edits included), with a new random seed (so the chances, the connected
-    /// doors and the door the player starts at are rolled again every time).
+    /// Playing the room as it is now (unsaved edits included), with a new
+    /// random seed (so the chances, the variants, the connected doors and
+    /// the door the player starts at are rolled again every time; the
+    /// selected variant is always on).
     /// The test player's position is where they start if no door is on.
     fn room_play(&self) -> RoomPlay {
         let bb = self.player().bb;
-        RoomPlay::new(self.room.resolve(self.variant()), (bb.x, bb.y))
+        RoomPlay::new(self.room.clone(), self.variant(), (bb.x, bb.y))
     }
 
     /// Opens the room at `index` of the level list.
@@ -356,7 +357,7 @@ impl Editor {
                         };
                         if ui
                             .selectable_label(is_current, name)
-                            .on_hover_text("(+N): the room's variants")
+                            .on_hover_text("(+N): the room's variants, each on half the time")
                             .clicked()
                         {
                             open = Some(index);
@@ -491,7 +492,8 @@ impl Editor {
                 if ui
                     .selectable_label(current == Some(index), format!("V{}", index + 1))
                     .on_hover_text(format!(
-                        "Variant {}: changes painted over the base",
+                        "Variant {}: changes painted over the base, there half the time \
+                         (on its own roll; Play always turns the selected one on)",
                         index + 1
                     ))
                     .clicked()
@@ -508,7 +510,7 @@ impl Editor {
         ui.horizontal(|ui| {
             if ui
                 .button("New variant")
-                .on_hover_text("A variant paints changes over the base room")
+                .on_hover_text("A variant paints changes over the base room, half the time")
                 .clicked()
             {
                 self.room.variants.push(RoomVariant::default());

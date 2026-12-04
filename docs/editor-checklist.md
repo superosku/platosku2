@@ -34,8 +34,10 @@ refactors" in `CLAUDE.md`).
   keeps its size throughout.
 - **Flip:** the checkbox shows "↔" in the room's row (after it is saved), undo turns it back,
   and Play on a flippable room is mirrored about every other start (`Flipped` in the log).
-- **Variants:** New / Duplicate / Delete, the selector switches the view, Erase only in a
+- **Variants:** New / Duplicate / Delete, the selector switches the view (one variant over the base), Erase only in a
   variant or door layer; the Doors tool does nothing in one.
+- **Variants in Play:** with V1 selected, Play always has V1 on and prints `Variants on: ...`;
+  R rolls the other variants again; with Base selected each variant comes and goes.
 - **Door layers:** right-clicking a door shows the base faded and "Door ↑" in the selector,
   painting and objects go into the layer, right-clicking the same door again (or selecting
   Base) goes back, another door switches to its layer; a door with a layer has a yellow dot;

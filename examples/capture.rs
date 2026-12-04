@@ -230,11 +230,11 @@ fn editor_rooms(path: &str) -> Result<Vec<(String, Room)>, String> {
 fn capture_editor(args: &Args, renderer: &mut Renderer, target: TextureId) -> Result<(), String> {
     for (name, room) in editor_rooms(&args.script_path)? {
         let versions: Vec<usize> = match args.variant {
-            Some(v) if v >= room.version_count() => {
+            Some(v) if v > room.variants.len() => {
                 return Err(format!("{name} has no variant {v}"));
             }
             Some(v) => vec![v],
-            None => (0..room.version_count()).collect(),
+            None => (0..=room.variants.len()).collect(),
         };
         for version in versions {
             let mut editor = Editor::new();

@@ -1,6 +1,7 @@
 //! Room variants and door layers: changes painted on top of a room's base
-//! layout. A variant is an alternative version of the room's inside (see
-//! [`Room::resolve`]); a door layer is added when its door is connected (see
+//! layout. A variant is a change to the room's inside that is there half the
+//! time, independently of the other variants (see [`Room::resolve`]); a door
+//! layer is added when its door is connected (see
 //! [`Room::apply_door_layers`]). Neither changes the room's outside: its size,
 //! shape and doors stay the same, so the map generator can rely on them.
 
@@ -167,26 +168,33 @@ pub fn merge_tile(
 }
 
 impl Room {
-    /// The number of versions of the room: the base and its variants.
-    pub fn version_count(&self) -> usize {
-        1 + self.variants.len()
+    /// Every combination of the room's variants, each as the indices of the
+    /// variants that are on: the base (none on) first.
+    pub fn variant_combinations(&self) -> Vec<Vec<usize>> {
+        let n = self.variants.len();
+        (0..1usize << n)
+            .map(|bits| (0..n).filter(|i| bits & (1 << i) != 0).collect())
+            .collect()
     }
 
-    /// One version of the room as a room without variants: `None` is the
-    /// base, `Some(i)` is `variants[i]` painted over it (the base if there is
-    /// no such variant). The rules:
-    /// - Tiles: where the variant has nothing painted, the base tile shows. A
-    ///   painted base tile replaces the base tile *and* its overlay (with the
+    /// The room with the variants in `on` (indices in `variants`; others are
+    /// ignored) painted over the base, in the variants' order, as a room
+    /// without variants. The rules:
+    /// - Tiles: where no variant has painted, the base tile shows. A painted
+    ///   base tile replaces the base tile *and* its overlay (with the
     ///   variant's overlay there, or none). A painted overlay alone replaces
-    ///   just the overlay. `Empty` clears a tile.
+    ///   just the overlay. `Empty` clears a tile. Where variants overlap, the
+    ///   later one wins.
     /// - The room keeps its position, size and doors (with their layers);
     ///   cells painted outside the room are ignored.
-    /// - Objects: the base's, then the variant's.
-    pub fn resolve(&self, variant: Option<usize>) -> Room {
+    /// - Objects: the base's, then each variant's.
+    pub fn resolve(&self, on: &[usize]) -> Room {
         let mut resolved = self.clone();
         resolved.variants.clear();
-        if let Some(variant) = variant.and_then(|i| self.variants.get(i)) {
-            resolved.paint(variant);
+        for (i, variant) in self.variants.iter().enumerate() {
+            if on.contains(&i) {
+                resolved.paint(variant);
+            }
         }
         resolved
     }
@@ -226,19 +234,22 @@ impl Room {
         }
     }
 
-    /// A uniformly random version of the room (the base or a variant),
-    /// resolved, and a flippable room flipped half the time. The flip is its
-    /// own roll, not more versions, so it doesn't make a room more likely. A
-    /// room without variants or the flip uses no random numbers, so maps
-    /// from such rooms are the same as before variants and flips existed.
+    /// Which variants are on: each half the time, rolled on its own, so
+    /// every combination is equally likely.
+    pub fn roll_variants(&self, rng: &mut crate::state::update_ctx::GameRng) -> Vec<usize> {
+        use rand::Rng;
+        (0..self.variants.len())
+            .filter(|_| rng.random_bool(0.5))
+            .collect()
+    }
+
+    /// A random version of the room (see [`Room::roll_variants`]), resolved,
+    /// and a flippable room flipped half the time. A room without variants
+    /// or the flip uses no random numbers, so maps from such rooms are the
+    /// same as before variants and flips existed.
     pub fn choose_version(&self, rng: &mut crate::state::update_ctx::GameRng) -> Room {
         use rand::Rng;
-        let version = if self.variants.is_empty() {
-            None
-        } else {
-            rng.random_range(0..self.version_count()).checked_sub(1)
-        };
-        let room = self.resolve(version);
+        let room = self.resolve(&self.roll_variants(rng));
         if self.flippable && rng.random_bool(0.5) {
             room.flipped()
         } else {
@@ -272,7 +283,7 @@ mod tests {
     }
 
     fn resolved(room: &Room) -> Room {
-        room.resolve(Some(0))
+        room.resolve(&[0])
     }
 
     fn variant(room: &mut Room) -> &mut RoomVariant {
@@ -475,26 +486,73 @@ mod tests {
         assert_eq!(r.object_templates[1].get_bb().x, 3.0);
     }
 
-    #[test]
-    fn versions_are_chosen_uniformly_and_without_variants_no_random_numbers_are_used() {
+    /// The base room with two variants: wood at (11, 21) and a crate in the
+    /// first, wood at (13, 21) in the second.
+    fn room_with_two_variants() -> Room {
         let mut room = base_room();
         variant(&mut room).set(11, 21, Some(BaseTile::Wood), None);
+        variant(&mut room)
+            .object_templates
+            .push(ObjectTemplate::new(12.0, 21.0, ObjectTemplateType::Crate));
         room.variants.push(RoomVariant::default());
-        room.variants[1].set(11, 21, Some(BaseTile::Stone), None);
+        room.variants[1].set(13, 21, Some(BaseTile::Wood), None);
+        room
+    }
 
+    #[test]
+    fn variants_are_painted_together() {
+        let room = room_with_two_variants();
+        let wood = |r: &Room| [11, 13].map(|x| r.get_at(x, 21).0 == BaseTile::Wood);
+        assert_eq!(wood(&room.resolve(&[])), [false, false]);
+        assert_eq!(wood(&room.resolve(&[0])), [true, false]);
+        assert_eq!(wood(&room.resolve(&[1])), [false, true]);
+        let both = room.resolve(&[0, 1]);
+        assert_eq!(wood(&both), [true, true]);
+        assert!(both.has_enemy(ObjectTemplateType::Crate));
+        assert!(both.variants.is_empty());
+        assert_eq!(
+            wood(&room.resolve(&[1, 0, 5])),
+            [true, true],
+            "order and unknown indices don't matter"
+        );
+    }
+
+    #[test]
+    fn where_variants_overlap_the_later_one_wins() {
+        let mut room = room_with_two_variants();
+        room.variants[1].set(11, 21, Some(BaseTile::Stone), None);
+        assert_eq!(room.resolve(&[0, 1]).get_at(11, 21).0, BaseTile::Stone);
+        assert_eq!(room.resolve(&[1, 0]).get_at(11, 21).0, BaseTile::Stone);
+    }
+
+    #[test]
+    fn variant_combinations_are_every_subset() {
+        let mut room = room_with_two_variants();
+        assert_eq!(
+            room.variant_combinations(),
+            vec![vec![], vec![0], vec![1], vec![0, 1]]
+        );
+        room.variants.clear();
+        assert_eq!(room.variant_combinations(), vec![Vec::<usize>::new()]);
+    }
+
+    #[test]
+    fn every_combination_of_variants_is_equally_likely() {
+        let room = room_with_two_variants();
         let mut rng = GameRng::seed_from_u64(1);
-        let mut counts = [0; 3];
-        for _ in 0..3000 {
-            match room.choose_version(&mut rng).get_at(11, 21).0 {
-                BaseTile::Empty => counts[0] += 1,
-                BaseTile::Wood => counts[1] += 1,
-                _ => counts[2] += 1,
-            }
+        let mut counts = [0; 4];
+        for _ in 0..4000 {
+            let r = room.choose_version(&mut rng);
+            let on = [11, 13].map(|x| r.get_at(x, 21).0 == BaseTile::Wood);
+            counts[usize::from(on[0]) + 2 * usize::from(on[1])] += 1;
         }
         for count in counts {
             assert!((900..=1100).contains(&count), "{counts:?}");
         }
+    }
 
+    #[test]
+    fn without_variants_no_random_numbers_are_used() {
         let plain = Room::from_ascii(0, 0, &["###", "#.>", "###"]);
         let mut rng = GameRng::seed_from_u64(5);
         let _ = plain.choose_version(&mut rng);
@@ -526,7 +584,7 @@ mod tests {
         let json = serde_json::to_string_pretty(&room).unwrap();
         let loaded: Room = serde_json::from_str(&json).unwrap();
         assert_eq!(serde_json::to_string_pretty(&loaded).unwrap(), json);
-        let (a, b) = (resolved(&room), loaded.resolve(Some(0)));
+        let (a, b) = (resolved(&room), loaded.resolve(&[0]));
         assert_eq!(
             serde_json::to_string(&a).unwrap(),
             serde_json::to_string(&b).unwrap()

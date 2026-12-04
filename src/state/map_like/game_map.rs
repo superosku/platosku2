@@ -346,8 +346,8 @@ impl GameMap {
     /// nothing behind it. The map can end up smaller if rooms don't fit (at
     /// most 1000 attempts).
     /// Disabled rooms ([`Room::disabled`], set in the editor) are never used.
-    /// Each time a room is picked, one of its versions (the base or a
-    /// variant) is picked uniformly; rooms are classified (start, exit or
+    /// Each time a room is picked, each of its variants is on half the time
+    /// (see [`Room::choose_version`]); rooms are classified (start, exit or
     /// normal) by their base, and every version must keep that (content test).
     /// After each room added, connector rooms make loops where they fit (see
     /// [`GameMap::add_connectors`]); they don't count towards `room_count`.
@@ -458,7 +458,6 @@ impl GameMap {
             return false;
         }
         let index = rng.random_range(0..candidates.len());
-        // The base or one of its variants, uniformly (see `Room::choose_version`)
         let new_room = candidates[index].choose_version(rng);
         let placements = self.placements_for(&new_room, avoid_first);
         let Some(best) = placements
@@ -1161,37 +1160,37 @@ mod tests {
     }
 
     #[test]
-    fn room_versions_are_chosen_uniformly() {
+    fn each_variant_is_on_half_the_time() {
         use crate::state::map_like::RoomVariant;
         let mut normal = Room::from_ascii(0, 0, &["#####", "<...>", "#####"]);
-        // Variant 1: wood in the middle, variant 2: a ladder there
-        for (base, overlay) in [
-            (Some(BaseTile::Wood), None),
-            (None, Some(OverlayTile::Ladder)),
+        // Variant 1: wood at x 1, variant 2: a ladder at x 3
+        for (x, base, overlay) in [
+            (1, Some(BaseTile::Wood), None),
+            (3, None, Some(OverlayTile::Ladder)),
         ] {
             let mut variant = RoomVariant::default();
-            variant.set(2, 1, base, overlay);
+            variant.set(x, 1, base, overlay);
             normal.variants.push(variant);
         }
         let candidates = [Room::from_ascii(0, 0, &["####", "#S.>", "####"]), normal];
-        let mut counts = [0; 3];
+        let mut counts = [0; 4];
         for seed in 0..300 {
             let map = GameMap::new_random(&candidates, &mut GameRng::seed_from_u64(seed), 4);
             for room in &map.rooms[1..] {
+                if room.connector {
+                    continue;
+                }
                 assert!(room.variants.is_empty(), "rooms on the map are resolved");
                 let (x, y) = room.get_pos();
-                let version = match room.get_at(x + 2, y + 1) {
-                    (BaseTile::Wood, _) => 1,
-                    (_, OverlayTile::Ladder) => 2,
-                    _ => 0,
-                };
-                counts[version] += 1;
+                let wood = room.get_at(x + 1, y + 1).0 == BaseTile::Wood;
+                let ladder = room.get_at(x + 3, y + 1).1 == OverlayTile::Ladder;
+                counts[usize::from(wood) + 2 * usize::from(ladder)] += 1;
             }
         }
         let total: i32 = counts.iter().sum();
         for count in counts {
             let share = count as f32 / total as f32;
-            assert!((0.29..0.38).contains(&share), "{counts:?}");
+            assert!((0.2..0.3).contains(&share), "{counts:?}");
         }
     }
 

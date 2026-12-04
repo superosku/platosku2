@@ -175,7 +175,7 @@ mod tests {
 
     #[test]
     fn variants_are_mirrored_too() {
-        let resolved = room().flipped().resolve(Some(0));
+        let resolved = room().flipped().resolve(&[0]);
         assert_eq!(resolved.get_at(13, 21).0, BaseTile::Wood);
         let coin = resolved
             .object_templates

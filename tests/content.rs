@@ -12,8 +12,8 @@ fn all_rooms() -> Vec<(String, Room)> {
     Room::load_rooms_from_folder()
 }
 
-/// Every version of every room (the base and each variant), resolved, named
-/// `r_NNN.json` (base) or `r_NNN.json variant N`, each also with all its
+/// Every version of every room (every combination of its variants), resolved,
+/// named `r_NNN.json` (base) or `r_NNN.json variants 1 3`, each also with all its
 /// door layers applied (`... all doors`), as if every door were connected.
 /// A flippable room adds all of them flipped too (`r_NNN.json flipped ...`).
 fn all_versions() -> Vec<(String, Room)> {
@@ -27,14 +27,16 @@ fn all_versions() -> Vec<(String, Room)> {
             sides
         })
         .flat_map(|(name, room)| {
-            (0..room.version_count())
-                .flat_map(|version| {
-                    let variant = version.checked_sub(1);
-                    let name = match variant {
-                        None => name.clone(),
-                        Some(i) => format!("{name} variant {}", i + 1),
+            room.variant_combinations()
+                .into_iter()
+                .flat_map(|on| {
+                    let name = if on.is_empty() {
+                        name.clone()
+                    } else {
+                        let numbers: Vec<String> = on.iter().map(|i| (i + 1).to_string()).collect();
+                        format!("{name} variants {}", numbers.join(" "))
                     };
-                    let resolved = room.resolve(variant);
+                    let resolved = room.resolve(&on);
                     let mut all_doors = resolved.clone();
                     all_doors.apply_door_layers(|_| true);
                     [
@@ -183,9 +185,9 @@ fn variants_keep_the_start_and_exit_doors_of_their_room() {
             .filter(|(version, _)| version.starts_with(&name))
         {
             let base = if version.starts_with(&format!("{name} flipped")) {
-                room.flipped().resolve(None)
+                room.flipped().resolve(&[])
             } else {
-                room.resolve(None)
+                room.resolve(&[])
             };
             assert_eq!(
                 (resolved.get_start_pos(), resolved.get_exit_pos()),
@@ -404,8 +406,8 @@ fn every_room_is_used_about_equally_often() {
         .iter()
         .filter(|r| !r.disabled && r.get_start_pos().is_none() && r.get_exit_pos().is_none())
         .map(|r| {
-            (0..r.version_count())
-                .map(|v| room_signature(&r.resolve(v.checked_sub(1))))
+            (r.variant_combinations().iter())
+                .map(|on| room_signature(&r.resolve(on)))
                 .collect()
         })
         .collect();
