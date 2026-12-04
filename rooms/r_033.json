@@ -64,29 +64,17 @@
     "Empty",
     "Empty",
     "Empty",
-    "Empty",
-    "Stone",
-    "Stone",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Stone",
-    "Stone",
-    "Stone",
     "Stone",
     "Empty",
     "Empty",
     "Empty",
     "Empty",
     "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Empty",
-    "Stone",
-    "NotPartOfRoom",
     "Stone",
     "Stone",
+    "Stone",
+    "Stone",
+    "Empty",
     "Empty",
     "Empty",
     "Empty",
@@ -97,6 +85,18 @@
     "Empty",
     "Stone",
     "NotPartOfRoom",
+    "Stone",
+    "Stone",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Empty",
+    "Stone",
+    "NotPartOfRoom",
     "NotPartOfRoom",
     "Stone",
     "Stone",
@@ -107,9 +107,33 @@
     "Stone",
     "Stone",
     "Stone",
-    "Stone"
+    "Stone",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "Stone",
+    "NotPartOfRoom",
+    "NotPartOfRoom",
+    "NotPartOfRoom"
   ],
   "overlay": [
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
+    "None",
     "None",
     "None",
     "None",
@@ -221,7 +245,7 @@
   ],
   "x": 0,
   "y": 0,
-  "h": 9,
+  "h": 10,
   "w": 12,
   "doors": [
     {
@@ -266,16 +290,72 @@
   ],
   "object_templates": [
     {
-      "x": 8.270003,
+      "x": 9.998306,
       "y": 7.3749,
       "object_type": "Mimic"
     },
     {
-      "x": 3.7573886,
+      "x": 4.453561,
       "y": 7.6874,
       "object_type": "SmallStone"
     }
   ],
   "disabled": false,
-  "flippable": true
+  "flippable": true,
+  "variants": [
+    {
+      "x": 5,
+      "y": 8,
+      "w": 2,
+      "h": 1,
+      "base": [
+        "Empty",
+        "Empty"
+      ],
+      "overlay": [
+        "Spikes",
+        "Spikes"
+      ]
+    },
+    {
+      "x": 7,
+      "y": 8,
+      "w": 1,
+      "h": 1,
+      "base": [
+        "Empty"
+      ],
+      "overlay": [
+        "Spikes"
+      ]
+    },
+    {
+      "x": 1,
+      "y": 5,
+      "w": 3,
+      "h": 3,
+      "base": [
+        "Stone",
+        null,
+        null,
+        null,
+        "Stone",
+        null,
+        null,
+        null,
+        "Stone"
+      ],
+      "overlay": [
+        "None",
+        null,
+        null,
+        null,
+        "None",
+        null,
+        null,
+        null,
+        "None"
+      ]
+    }
+  ]
 }

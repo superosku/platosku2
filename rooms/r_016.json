@@ -275,9 +275,10 @@
         ],
         "object_templates": [
           {
-            "x": -0.6351321,
-            "y": -0.58321154,
-            "object_type": "SmallStone"
+            "x": -1.1191266,
+            "y": -0.3751,
+            "object_type": "Worm",
+            "chance": 0.7
           }
         ]
       }
@@ -298,7 +299,7 @@
           null,
           null,
           "Empty",
-          "Empty",
+          "Wood",
           "Empty",
           "Empty",
           "Wood",
@@ -320,7 +321,7 @@
           null,
           null,
           "LadderPlatform",
-          "Platform",
+          "None",
           "Platform",
           "Platform",
           "None",
@@ -337,9 +338,10 @@
         ],
         "object_templates": [
           {
-            "x": -0.6351321,
-            "y": -0.58321154,
-            "object_type": "SmallStone"
+            "x": -1.1003776,
+            "y": -0.3751,
+            "object_type": "Worm",
+            "chance": 0.63
           }
         ]
       }
@@ -352,67 +354,78 @@
         "x": -5,
         "y": -1,
         "w": 5,
-        "h": 4,
+        "h": 5,
         "base": [
-          "Empty",
-          null,
-          null,
           null,
           null,
           "Empty",
+          null,
+          null,
+          "Wood",
           "Empty",
           "Empty",
           "Empty",
           "Wood",
+          null,
+          null,
+          "Empty",
+          null,
+          null,
+          null,
+          null,
           "Empty",
           null,
           null,
           null,
           null,
           "Empty",
-          null,
-          null,
           null,
           null
         ],
         "overlay": [
+          null,
+          null,
           "Ladder",
           null,
           null,
-          null,
-          null,
+          "None",
+          "Platform",
           "LadderPlatform",
           "Platform",
-          "Platform",
-          "Platform",
           "None",
+          null,
+          null,
+          "Ladder",
+          null,
+          null,
+          null,
+          null,
           "Ladder",
           null,
           null,
           null,
           null,
           "Ladder",
-          null,
-          null,
           null,
           null
         ],
         "object_templates": [
           {
-            "x": -0.6351321,
-            "y": -0.58321154,
-            "object_type": "SmallStone"
+            "x": -0.96759224,
+            "y": -0.3751,
+            "object_type": "Worm",
+            "chance": 0.76
+          },
+          {
+            "x": -4.6207304,
+            "y": -0.5001,
+            "object_type": "LargeStone"
           }
         ]
       }
     },
     {
       "x": 3,
-      "y": 6,
-      "dir": "Down"
-    },
-    {
-      "x": 4,
       "y": 6,
       "dir": "Down"
     }
@@ -424,14 +437,19 @@
       "object_type": "Slime"
     },
     {
-      "x": 0.9767928,
+      "x": -2.6885297,
       "y": 3.3749,
       "object_type": "Slime"
     },
     {
-      "x": -0.67909503,
+      "x": -1.7592313,
       "y": 3.3749,
       "object_type": "Slime"
+    },
+    {
+      "x": -5.5122814,
+      "y": 1.6874,
+      "object_type": "SmallStone"
     }
   ],
   "disabled": false,
@@ -462,6 +480,28 @@
         null,
         "None",
         "None",
+        "None",
+        "None",
+        "None"
+      ]
+    },
+    {
+      "x": 0,
+      "y": -1,
+      "w": 3,
+      "h": 2,
+      "base": [
+        "Stone",
+        null,
+        null,
+        "Stone",
+        "Stone",
+        "Stone"
+      ],
+      "overlay": [
+        "None",
+        null,
+        null,
         "None",
         "None",
         "None"

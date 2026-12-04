@@ -259,16 +259,6 @@
       "object_type": "Slime"
     },
     {
-      "x": 3.8651352,
-      "y": 5.441502,
-      "object_type": "SmallStone"
-    },
-    {
-      "x": 6.5515604,
-      "y": 6.238572,
-      "object_type": "SmallStone"
-    },
-    {
       "x": 3.159276,
       "y": 2.0001,
       "object_type": "Spitter"
@@ -284,9 +274,14 @@
       "object_type": "Slime"
     },
     {
-      "x": 2.3309462,
-      "y": 6.3749,
-      "object_type": "Crate"
+      "x": 3.0209703,
+      "y": 6.6874,
+      "object_type": "SmallStone"
+    },
+    {
+      "x": 5.128559,
+      "y": 6.6874,
+      "object_type": "SmallStone"
     }
   ],
   "disabled": false,

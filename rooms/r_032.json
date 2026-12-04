@@ -237,5 +237,35 @@
     }
   ],
   "disabled": false,
-  "flippable": true
+  "flippable": true,
+  "variants": [
+    {
+      "x": 0,
+      "y": 1,
+      "w": 3,
+      "h": 1,
+      "base": [
+        "Stone",
+        "Stone",
+        "Stone"
+      ],
+      "overlay": [
+        "None",
+        "None",
+        "None"
+      ]
+    },
+    {
+      "x": -2,
+      "y": 4,
+      "w": 1,
+      "h": 1,
+      "base": [
+        "Stone"
+      ],
+      "overlay": [
+        "None"
+      ]
+    }
+  ]
 }
