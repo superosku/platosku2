@@ -64,7 +64,7 @@ All in `src/state/enemies/`. Positions in tiles, speeds in tiles per tick (60 ti
   hit and doesn't hurt. 1 contact damage otherwise.
 
 **Worm** (`worm.rs`, 1 health, 14x6 px box)
-- Walks at 0.01 and turns only at **walls**: it walks off ledges.
+- Walks at 0.01 and turns at walls and ledges (`docs/mechanics.md`).
 - Any hit kills it. 1 contact damage.
 
 ## What every enemy already gets (don't rebuild)
