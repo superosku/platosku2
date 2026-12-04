@@ -139,6 +139,10 @@ are what was measured when a feature was written; re-measure before relying on t
 
 ## Enemies
 
+- **Worm** (`enemies/worm.rs`, ASCII `w`): crawls slowly back and forth and turns at walls and
+  at ledges (`ledge_ahead`; solid floor and one-way platforms both hold it), so it stays on the
+  floor or platform it was placed on: falling off made it end up somewhere the room's designer
+  didn't put it. It only turns while standing, so a worm knocked off still falls. Any hit kills it.
 - **Ceiling bat** (`enemies/ceiling_bat.rs`, ASCII `c`): first flies straight up to the ceiling,
   which becomes its home, and hangs there asleep; it can't wake for `FIRST_REST_TICKS`. Enemies
   only update in the player's room, so that counts from the player first coming in: one who
@@ -234,8 +238,8 @@ down).
 `Player::can_fall_onto_spikes`, so climbing down a ladder into spikes is safe, jumping or falling
 off one isn't) and kills it with `Player::kill` (through immunity; the usual death and game
 over). Each updated enemy is checked the same way (its bb before and after its update or
-knockback) and dies with `Enemy::kill`; walking enemies (worm) on spikes live, jumping slimes,
-diving bats and anything knocked or crawling into a pit die. Burrowers never move with a
+knockback) and dies with `Enemy::kill`; walking enemies (worm) on spikes live and turn at a
+spike pit like at any ledge; jumping slimes, diving bats and anything knocked into a pit die. Burrowers never move with a
 velocity (they teleport), so spikes can't kill them; they don't surface on spike tiles.
 
 ## Rooms (`state/map_like/`)

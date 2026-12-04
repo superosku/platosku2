@@ -389,12 +389,14 @@ fn a_worm_crawling_through_spikes_lives() {
     assert!(worm.x < 6.5, "it got past the spikes: {worm:?}");
 }
 
-/// A worm crawling into a spike pit falls onto the spikes and dies.
-fn a_worm_crawling_into_a_spike_pit_dies() {
+/// A worm turns at the edge of a spike pit like at any ledge, so it lives.
+fn a_worm_turns_at_a_spike_pit() {
     let rows = room_rows(&["#...........w......#"], "#######AA###########");
     let mut sim = sim_in(&rows, 17.0, ON_FLOOR_Y);
-    sim.run_until(600, |g| g.enemies.is_empty())
-        .expect("the worm falls into the pit and dies");
+    sim.run(700);
+    assert_eq!(sim.game.enemies.len(), 1, "the worm lives");
+    let worm = *sim.game.enemies[0].bb();
+    assert!(worm.x >= 9.0, "it stayed right of the pit: {worm:?}");
 }
 
 /// Items fall into a spike pit and rest on its bottom.
@@ -437,7 +439,7 @@ pub fn tests() -> crate::TestList {
         a_slime_does_not_hop_into_spikes,
         a_bat_flying_into_spikes_dies,
         a_worm_crawling_through_spikes_lives,
-        a_worm_crawling_into_a_spike_pit_dies,
+        a_worm_turns_at_a_spike_pit,
         items_rest_in_a_spike_pit,
     ]
 }

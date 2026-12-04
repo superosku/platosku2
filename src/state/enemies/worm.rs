@@ -1,13 +1,14 @@
-use crate::physics::integrate_kinematic;
+use crate::physics::{check_and_snap_platforms, integrate_kinematic};
 use crate::state::animation_handler::{AnimationConfig, AnimationConfigResult, AnimationHandler};
 use crate::state::common::{BoundingBox, Dir, Health};
 use crate::state::draw::{DrawList, Sprite};
 use crate::state::enemies::Enemy;
-use crate::state::enemies::common::{EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback};
+use crate::state::enemies::common::{
+    EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback, ledge_ahead,
+};
 use crate::state::map_like::GameMap;
 use crate::state::update_ctx::UpdateCtx;
 
-// Worm moves back and fort
 #[derive(PartialEq)]
 enum WormAnimationState {
     Moving,
@@ -26,8 +27,11 @@ pub struct Worm {
     feedback: HitFeedback,
     animation_handler: AnimationHandler<WormAnimationState>,
     dir: Dir,
+    on_ground: bool,
     is_dead: bool,
 }
+
+const SPEED: f32 = 0.01;
 
 impl Worm {
     pub fn new(x: f32, y: f32) -> Self {
@@ -43,6 +47,7 @@ impl Worm {
             feedback: HitFeedback::default(),
             animation_handler: AnimationHandler::new(WormAnimationState::Moving),
             dir: Dir::Left,
+            on_ground: false,
             is_dead: false,
         }
     }
@@ -75,17 +80,16 @@ impl Enemy for Worm {
         _player: &BoundingBox,
         _ctx: &mut UpdateCtx,
     ) -> Vec<EnemyUpdateResult> {
-        match self.dir {
-            Dir::Left => {
-                self.bb.vx = -0.01;
-            }
-            Dir::Right => {
-                self.bb.vx = 0.01;
-            }
+        // Only on the ground: a worm knocked off or dropped still falls.
+        if self.on_ground && ledge_ahead(map, &self.bb, self.dir.goes_right(), SPEED) {
+            self.dir = self.dir.opposite();
         }
+        self.bb.vx = if self.dir.goes_right() { SPEED } else { -SPEED };
 
         let res = integrate_kinematic(map, &self.bb, true);
-        self.bb = res.new_bb;
+        let mut new_bb = res.new_bb;
+        self.on_ground = res.on_bottom | check_and_snap_platforms(&self.bb, &mut new_bb, map);
+        self.bb = new_bb;
 
         if res.on_right {
             self.dir = Dir::Left
