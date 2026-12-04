@@ -1,5 +1,6 @@
 //! Enemy behaviour: the ceiling bat.
 
+use crate::common::{mirror_x, room_facing};
 use platosku2::sim::{Key, Sim};
 use platosku2::state::common::BoundingBox;
 use platosku2::state::enemies::ceiling_bat::{FIRST_REST_TICKS, SHIVER_TICKS, WAKE_RANGE_X};
@@ -161,18 +162,68 @@ fn ceiling_bat_misses_a_player_who_keeps_walking() {
     }
 }
 
-fn ceiling_bat_flies_back_to_its_spot() {
-    for side in [-1.0, 1.0] {
-        let mut sim = sim_with_player_center_at(BAT_CX + side);
-        sim.run_until(200, |g| !bat_at_home(g)).expect("no swoop");
-        // Then the player walks away, so it doesn't wake again.
-        let key = if side < 0.0 { Key::Left } else { Key::Right };
-        sim.press(key).run(60).release_all();
-        sim.run_until(400, bat_at_home)
-            .expect("the bat never got back");
-        sim.run(200);
-        assert!(at_home(&sim), "side {side}: {:?}", bat(&sim));
-    }
+/// The bat's box.
+const BAT_W: f32 = 14.0 / 16.0;
+const ROOM_W: f32 = 20.0;
+
+/// In `rows` facing `dir`, the player wakes the bat a tile to the `dir` side
+/// of it, then walks back out of reach, so the swoop (to the `dir` side)
+/// misses. Returns where the bat hangs afterwards, mirrored back to facing
+/// right.
+fn where_bat_hangs_after_a_swoop(rows: &[&str], dir: Key) -> (f32, f32) {
+    let px = mirror_x(BAT_CX + 1.0 - PLAYER_W / 2.0, PLAYER_W, ROOM_W, dir);
+    let mut sim = Sim::from_builder(
+        Game::builder()
+            .single_room(room_facing(rows, dir))
+            .player_pos(px, START_Y),
+    );
+    sim.run(FIRST_WAKE_TICK + 5);
+    let back = if dir == Key::Right {
+        Key::Left
+    } else {
+        Key::Right
+    };
+    sim.press(back).run(40).release_all();
+    sim.run(300);
+    let hung = bat(&sim);
+    sim.run_observing(100, |g| {
+        let b = g.enemies[0].bb();
+        assert_eq!((b.x, b.y), (hung.x, hung.y), "{dir:?}: still moving");
+    });
+    (mirror_x(hung.x, BAT_W, ROOM_W, dir), hung.y)
+}
+
+fn assert_mirrored(left: (f32, f32), right: (f32, f32)) {
+    let close = (left.0 - right.0).abs() < 1e-4 && left.1 == right.1;
+    assert!(close, "left {left:?} and right {right:?} differ");
+}
+
+fn ceiling_bat_hangs_where_its_swoop_ends() {
+    let right = where_bat_hangs_after_a_swoop(ROOM, Key::Right);
+    assert_mirrored(where_bat_hangs_after_a_swoop(ROOM, Key::Left), right);
+    // The arc ends at home height, a few tiles over, under the same ceiling.
+    assert_eq!(right.1, HOME.1);
+    assert!(right.0 > HOME.0 + 2.0, "{right:?}");
+}
+
+fn ceiling_bat_does_not_hang_from_a_lower_ceiling() {
+    // The ceiling is a tile lower from x 13 on, where the arc would end. The
+    // arc bumps into it, and the bat flies back towards home, grabbing the
+    // first ceiling at home height.
+    let rows = &[
+        "####################",
+        "#.........c..#######",
+        "#..................#",
+        "#..................#",
+        "#..................#",
+        "#..................#",
+        "#..................#",
+        "####################",
+    ];
+    let right = where_bat_hangs_after_a_swoop(rows, Key::Right);
+    assert_mirrored(where_bat_hangs_after_a_swoop(rows, Key::Left), right);
+    assert_eq!(right.1, HOME.1);
+    assert!(right.0 >= HOME.0 && right.0 + BAT_W <= 13.0, "{right:?}");
 }
 
 fn ceiling_bat_dies_after_two_swing_hits() {
@@ -357,7 +408,8 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         ceiling_bat_does_not_see_through_walls,
         ceiling_bat_swoop_hurts_a_player_who_stands_still,
         ceiling_bat_misses_a_player_who_keeps_walking,
-        ceiling_bat_flies_back_to_its_spot,
+        ceiling_bat_hangs_where_its_swoop_ends,
+        ceiling_bat_does_not_hang_from_a_lower_ceiling,
         ceiling_bat_dies_after_two_swing_hits,
         ceiling_bat_attacks_at_once_when_something_is_thrown_at_it,
         ceiling_bat_rising_back_up_is_stomped_not_touched,

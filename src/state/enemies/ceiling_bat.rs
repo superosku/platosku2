@@ -6,13 +6,14 @@ use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{
     EnemyHitResult, EnemyHitType, EnemyUpdateResult, HitFeedback, line_of_sight,
 };
-use crate::state::map_like::GameMap;
+use crate::state::map_like::{GameMap, MapLike};
 use crate::state::update_ctx::UpdateCtx;
 
 // A bat that hangs from the ceiling, asleep. When the player passes below it
 // (and it can see them), it shivers for a moment (the tell), then swoops down
-// in an arc at where the player was when it started shivering, and flies back
-// up to its spot.
+// in an arc at where the player was when it started shivering, and hangs from
+// the first ceiling at its home height that it reaches (often right where the
+// arc ends, so it moves around the room).
 
 #[derive(PartialEq)]
 enum CeilingBatAnimationState {
@@ -49,6 +50,8 @@ const SWOOP_MAX_VX: f32 = 0.08;
 const SWOOP_MIN_DX: f32 = 1.5;
 /// The swoop goes at least this deep (tiles).
 const SWOOP_MIN_DEPTH: f32 = 1.0;
+/// How far above the bat a ceiling may be for it to grab on (tiles).
+const CEILING_REACH: f32 = 2.0 / 16.0;
 /// Flying back to the ceiling (tiles per tick).
 pub const RETURN_SPEED: f32 = 0.04;
 /// After this many ticks of trying to fly home, give up and hang from the
@@ -85,7 +88,7 @@ enum CeilingBatState {
         half_ticks: u32,
         tick: u32,
     },
-    /// Flying back home.
+    /// Flying back home, or to the first ceiling at home height on the way.
     Returning { ticks: u32 },
 }
 
@@ -94,7 +97,8 @@ pub struct CeilingBat {
     feedback: HitFeedback,
     health: Health,
     state: CeilingBatState,
-    /// Where it hangs (the top left of `bb`); set when it first finds the ceiling.
+    /// Where it hangs (the top left of `bb`): where it first found the
+    /// ceiling, then wherever it last hung. Its height stays the same.
     home: Pos,
     facing_right: bool,
     immunity_ticks: u32,
@@ -173,6 +177,34 @@ impl CeilingBat {
 
     fn start_returning(&mut self) {
         self.state = CeilingBatState::Returning { ticks: 0 };
+    }
+
+    /// Hangs where it is if a ceiling at exactly home height is just above,
+    /// making this spot home. Only that height, so it never settles under a
+    /// low overhang where the player couldn't get past it.
+    fn hang_if_under_ceiling_at_home_height(&mut self, map: &GameMap) -> bool {
+        let b = self.bb;
+        if !map.overlaps_solid(b.x, b.y - CEILING_REACH, b.w, CEILING_REACH) {
+            return false;
+        }
+        let reach_up = BoundingBox {
+            vx: 0.0,
+            vy: -CEILING_REACH,
+            ..b
+        };
+        let at_ceiling = integrate_kinematic(map, &reach_up, false).new_bb;
+        if (at_ceiling.y - self.home.y).abs() > 0.01 {
+            return false;
+        }
+        // The sweep stops a hair short of the ceiling.
+        self.bb = BoundingBox {
+            y: self.home.y,
+            vy: 0.0,
+            ..at_ceiling
+        };
+        self.home = Pos::new(self.bb.x, self.bb.y);
+        self.state = CeilingBatState::Hanging { rest: REST_TICKS };
+        true
     }
 }
 
@@ -254,11 +286,12 @@ impl Enemy for CeilingBat {
                 self.bb.vy = target_y - self.bb.y;
                 let res = integrate_kinematic(map, &self.bb, false);
                 self.bb = res.new_bb;
-                if res.on_left
+                if (res.on_left
                     || res.on_right
                     || res.on_top
                     || res.on_bottom
-                    || *tick >= 2 * *half_ticks
+                    || *tick >= 2 * *half_ticks)
+                    && !self.hang_if_under_ceiling_at_home_height(map)
                 {
                     self.start_returning();
                 }
@@ -283,6 +316,7 @@ impl Enemy for CeilingBat {
                     }
                     let res = integrate_kinematic(map, &self.bb, false);
                     self.bb = res.new_bb;
+                    self.hang_if_under_ceiling_at_home_height(map);
                 }
             }
         }
@@ -321,7 +355,7 @@ impl Enemy for CeilingBat {
         match hit_type {
             // Something thrown at it: it attacks right away.
             EnemyHitType::Projectile => self.state = CeilingBatState::Provoked,
-            // Woken up (or stopped mid-swoop): back to its spot.
+            // Woken up (or stopped mid-swoop): back up to the ceiling.
             EnemyHitType::Swing | EnemyHitType::Stomp => self.start_returning(),
         }
         EnemyHitResult::GotHit
