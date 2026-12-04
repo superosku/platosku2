@@ -137,7 +137,10 @@ are what was measured when a feature was written; re-measure before relying on t
 ## Enemies
 
 - **Ceiling bat** (`enemies/ceiling_bat.rs`, ASCII `c`): first flies straight up to the ceiling,
-  which becomes its home, and hangs there asleep. When the player's center is below it, within
+  which becomes its home, and hangs there asleep; it can't wake for `FIRST_REST_TICKS`. Enemies
+  only update in the player's room, so that counts from the player first coming in: one who
+  climbs up through a floor door right below a bat lands (the push out of the door takes a
+  while) and still has time to walk out from under it. When the player's center is below it, within
   `WAKE_RANGE_X` sideways and `WAKE_RANGE_Y` down, with a clear line of sight (no solid tiles in
   between), it shivers for `SHIVER_TICKS` (the tell: eyes open and a 1 px jitter), then swoops in
   a parabola: lowest at the player's position when it **started shivering** (at least
