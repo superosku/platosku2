@@ -6,6 +6,7 @@ pub mod dummy;
 pub mod mimic;
 pub mod registry;
 pub mod slime;
+pub mod snake;
 pub mod spitter;
 pub mod worm;
 
@@ -17,5 +18,6 @@ pub use common::Enemy;
 pub use dummy::Dummy;
 pub use mimic::Mimic;
 pub use slime::Slime;
+pub use snake::Snake;
 pub use spitter::Spitter;
 pub use worm::Worm;

@@ -42,6 +42,7 @@ On branches, waiting for play-testing (each with a test room on its branch):
 | Rock thrower (new) | `enemy-rework-wip` | first version, not play-tested |
 | Nest (new) | `enemy-rework-wip` | first version, not play-tested; needs the worm commit |
 | Bat (rework) | `enemy-bat` (on top of `main`) and `enemy-rework-wip` | first version, not play-tested |
+| Snake (new; maybe a boss later) | `enemy-snake` (on top of `main`) | first version, not play-tested |
 
 `enemy-rework-wip` has one commit per enemy and its own notes on finishing one enemy
 (`docs/handoff/enemy-rework-wip.md` on that branch). Its mimic and wall spitter commits are

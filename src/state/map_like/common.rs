@@ -171,6 +171,7 @@ pub enum ObjectTemplateType {
     Dummy = 100,
     Spitter = 13,
     Mimic = 12,
+    Snake = 14,
 }
 
 impl ObjectTemplateType {
