@@ -10,6 +10,7 @@ use crate::minimap::{Minimap, MinimapInput};
 use crate::sound_handler::{Sound, SoundPlayer};
 use crate::state::BoundingBox;
 use crate::state::Dir;
+use crate::state::common::Pos;
 use crate::state::draw::DrawList;
 use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{
@@ -668,6 +669,23 @@ fn is_in_room(map: &GameMap, bb: &BoundingBox, room: Option<usize>) -> bool {
     room.is_some() && map.get_room_at(c.x, c.y).map(|(i, _)| i) == room
 }
 
+/// The index of the enemy's part (`Enemy::parts`) nearest to `from` among
+/// those `hits`: something reaching several parts at once hits only one.
+fn nearest_part(
+    enemy: &dyn Enemy,
+    from: &Pos,
+    hits: impl Fn(&BoundingBox) -> bool,
+) -> Option<usize> {
+    let dist = |p: &BoundingBox| {
+        let c = p.center();
+        (c.x - from.x) * (c.x - from.x) + (c.y - from.y) * (c.y - from.y)
+    };
+    let parts = enemy.parts();
+    (0..parts.len())
+        .filter(|&i| hits(&parts[i]))
+        .min_by(|&a, &b| dist(&parts[a]).total_cmp(&dist(&parts[b])))
+}
+
 /// An enemy overlapping the player: a stomp, a bounce off its armor, or
 /// contact damage.
 fn player_touches_enemy(player: &mut Player, enemy: &mut dyn Enemy, ctx: &mut UpdateCtx) {
@@ -678,7 +696,7 @@ fn player_touches_enemy(player: &mut Player, enemy: &mut dyn Enemy, ctx: &mut Up
         player.apply_stomping(enemy.bb().y);
         ctx.sound.play(Sound::Clink);
     } else if player.check_if_could_stomp(enemy.bb()) {
-        match enemy.maybe_got_hit_with_sound(EnemyHitType::Stomp, ctx) {
+        match enemy.maybe_got_hit_with_sound(0, EnemyHitType::Stomp, ctx) {
             EnemyHitResult::DidNotHit => {
                 should_hit_player = true;
             }
@@ -693,7 +711,10 @@ fn player_touches_enemy(player: &mut Player, enemy: &mut dyn Enemy, ctx: &mut Up
     }
     // Contact damage needs a real overlap, not just touching edges.
     if should_hit_player
-        && enemy.damage_box().overlaps(&player.hurtbox())
+        && enemy
+            .damage_boxes()
+            .iter()
+            .any(|b| b.overlaps(&player.hurtbox()))
         && let Some(contact_damage) = enemy.maybe_damage_player()
         && player.can_be_hit()
     {
@@ -709,10 +730,13 @@ fn swing_at_enemy(player: &mut Player, enemy: &mut dyn Enemy, ctx: &mut UpdateCt
     let Some(swing_info) = player.get_swing_info() else {
         return;
     };
-    if !enemy.bb().overlaps_line(&swing_info.pivot, &swing_info.end) {
+    let player_center = player.bb.get_center();
+    let Some(part) = nearest_part(enemy, &player_center, |p| {
+        p.overlaps_line(&swing_info.pivot, &swing_info.end)
+    }) else {
         return;
-    }
-    let player_x = player.bb.get_center().x;
+    };
+    let player_x = player_center.x;
     if enemy.blocks_hit(&EnemyHitType::Swing, player_x) {
         // Clinks off armor: once per swing (the swing would overlap for
         // several ticks).
@@ -721,7 +745,8 @@ fn swing_at_enemy(player: &mut Player, enemy: &mut dyn Enemy, ctx: &mut UpdateCt
             ctx.sound.play(Sound::Clink);
         }
     } else if enemy.feedback().hit_by_swing != Some(player.swing_count)
-        && let EnemyHitResult::GotHit = enemy.maybe_got_hit_with_sound(EnemyHitType::Swing, ctx)
+        && let EnemyHitResult::GotHit =
+            enemy.maybe_got_hit_with_sound(part, EnemyHitType::Swing, ctx)
     {
         enemy.feedback_mut().hit_by_swing = Some(player.swing_count);
         // Knocked away from the player; the swing also hits behind, so it's
@@ -738,9 +763,14 @@ fn swing_at_enemy(player: &mut Player, enemy: &mut dyn Enemy, ctx: &mut UpdateCt
 /// A flying item hitting the enemies it overlaps; armor bounces it back.
 fn item_hits_enemies(item: &mut Item, enemies: &mut [Box<dyn Enemy>], ctx: &mut UpdateCtx) {
     for enemy in enemies {
-        if enemy.should_remove() || !enemy.bb().overlaps(item.bb()) {
+        if enemy.should_remove() {
             continue;
         }
+        let Some(part) = nearest_part(enemy.as_ref(), &item.bb().center(), |p| {
+            p.overlaps(item.bb())
+        }) else {
+            continue;
+        };
         if enemy.blocks_hit(&EnemyHitType::Projectile, item.bb().center().x) {
             // Armor: the item bounces off it (once: then it moves away).
             let towards = enemy.bb().center().x - item.bb().center().x;
@@ -750,7 +780,7 @@ fn item_hits_enemies(item: &mut Item, enemies: &mut [Box<dyn Enemy>], ctx: &mut 
                 ctx.sound.play(Sound::Clink);
             }
         } else if let EnemyHitResult::GotHit =
-            enemy.maybe_got_hit_with_sound(EnemyHitType::Projectile, ctx)
+            enemy.maybe_got_hit_with_sound(part, EnemyHitType::Projectile, ctx)
         {
             let dir = if item.bb().vx < 0.0 { -1.0 } else { 1.0 };
             react_to_hit(enemy.as_mut(), Some(dir));
@@ -1122,7 +1152,7 @@ impl Game {
                 continue;
             }
 
-            if enemy.bb().overlaps(&self.player.bb) {
+            if enemy.parts().iter().any(|p| p.overlaps(&self.player.bb)) {
                 player_touches_enemy(&mut self.player, enemy.as_mut(), &mut ctx);
             }
             swing_at_enemy(&mut self.player, enemy.as_mut(), &mut ctx);
