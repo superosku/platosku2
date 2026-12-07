@@ -53,6 +53,11 @@ pub const HELD_ITEM_BOTTOM_PX: f32 = 8.0;
 /// time when where it is held overlaps a wall: one pixel.
 const DROP_STEP: f32 = 1.0 / TILE_SIZE;
 
+/// How far (tiles) the player's feet may be above or below a ledge's top and
+/// still step off a ladder onto it sideways. A ladder that goes one tile
+/// above the floor stops the climb with the feet 3-4 px above it.
+const LADDER_STEP_OFF: f32 = 6.0 / TILE_SIZE;
+
 pub struct SwingState {
     pub pivot: Pos,
     pub end: Pos,
@@ -77,6 +82,9 @@ pub struct Player {
     pub swing_count: u32,
     on_ground: bool,
     safe_edge_frames: u32,
+    /// Set when the player leaves a ladder by jumping or stepping off, so the
+    /// Up or Down still held doesn't grab the ladder again at once.
+    ladder_grab_blocked: bool,
     state: PlayerState,
     max_speed: f32,
     max_jump_frames: u32,
@@ -137,6 +145,7 @@ impl Player {
             ticks_since_hurt: None,
             on_ground: false,
             safe_edge_frames: 0,
+            ladder_grab_blocked: false,
             state: PlayerState::Normal,
             max_speed: 0.06,
             max_jump_frames: 0,
@@ -161,6 +170,7 @@ impl Player {
         self.on_ground = false;
         self.safe_edge_frames = 0;
         self.max_jump_frames = 0;
+        self.ladder_grab_blocked = false;
         if !matches!(self.state, PlayerState::Dead) {
             self.state = PlayerState::Normal;
         }
@@ -391,6 +401,42 @@ impl Player {
         }
     }
 
+    /// Where (the player's x, y) the player on a ladder can step off it
+    /// towards `dir`: onto a platform on the ladder near the feet, or onto
+    /// ground beside it (with room to stand), moved sideways to stand on its
+    /// edge by a pixel.
+    fn ladder_step_off_pos(&self, dir: Dir, map: &dyn MapLike) -> Option<(f32, f32)> {
+        let feet = self.bb.y + self.bb.h;
+        let ground_ty = feet.round() as i32;
+        if (feet - ground_ty as f32).abs() > LADDER_STEP_OFF {
+            return None;
+        }
+        let ladder_tx = (self.bb.x + self.bb.w * 0.5).floor() as i32;
+        let x = if map.is_platform_at(ladder_tx, ground_ty) {
+            self.bb.x
+        } else {
+            let side_tx = match dir {
+                Dir::Left => ladder_tx - 1,
+                Dir::Right => ladder_tx + 1,
+            };
+            let ground_beside =
+                map.is_solid_at_tile(side_tx, ground_ty) || map.is_platform_at(side_tx, ground_ty);
+            if !ground_beside || map.is_solid_at_tile(side_tx, ground_ty - 1) {
+                return None;
+            }
+            let px = 1.0 / TILE_SIZE;
+            match dir {
+                Dir::Left => self.bb.x.min(ladder_tx as f32 - px),
+                Dir::Right => self.bb.x.max(side_tx as f32 + px - self.bb.w),
+            }
+        };
+        let y = ground_ty as f32 - self.bb.h - EPS;
+        if map.overlaps_solid(x, y, self.bb.w, self.bb.h) {
+            return None;
+        }
+        Some((x, y))
+    }
+
     fn handle_normal(
         &mut self,
         input: &InputState,
@@ -513,7 +559,17 @@ impl Player {
             (new_bb.y + new_bb.h * 0.5).floor() as i32,
         );
 
-        if could_ladder && (input.up || input.down) && !(input.down && res.on_bottom) {
+        // A jump off a ladder may grab it again once falling, which lets a
+        // straight jump with Up held catch the ladder on the way down.
+        if !could_ladder || !(input.up || input.down) || (!res.on_bottom && res.new_bb.vy > 0.0) {
+            self.ladder_grab_blocked = false;
+        }
+
+        if could_ladder
+            && !self.ladder_grab_blocked
+            && (input.up || input.down)
+            && !(input.down && res.on_bottom)
+        {
             self.state = PlayerState::OnLadder;
             let middle_tx = (new_bb.x + new_bb.w * 0.5).floor() as i32;
             self.bb.x = (middle_tx as f32 + 0.5) - self.bb.w * 0.5;
@@ -629,11 +685,30 @@ impl Player {
             PlayerState::OnLadder => {
                 self.animation_handler
                     .set_state(PlayerAnimationState::Laddering);
-                if input.jump_pressed && !input.up {
+                if input.jump_pressed {
                     ctx.sound.play(Sound::Jump);
                     self.state = PlayerState::Normal;
+                    self.ladder_grab_blocked = true;
                     self.bb.vy = -0.125;
                     self.bb.y += 0.05;
+                    return update_results;
+                }
+
+                let sideways = match (input.left, input.right) {
+                    (true, false) => Some(Dir::Left),
+                    (false, true) => Some(Dir::Right),
+                    _ => None,
+                };
+                if let Some(dir) = sideways
+                    && let Some((x, y)) = self.ladder_step_off_pos(dir, map)
+                {
+                    self.state = PlayerState::Normal;
+                    self.ladder_grab_blocked = true;
+                    self.dir = dir;
+                    self.bb.x = x;
+                    self.bb.y = y;
+                    self.bb.vy = 0.0;
+                    self.on_ground = true;
                     return update_results;
                 }
 

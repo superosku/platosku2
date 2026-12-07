@@ -6,8 +6,6 @@ fixed.
 ## Movement
 - **Ladder and ledge jumps always rise ~1 tile**; holding jump doesn't make them higher (only
   ground jumps get the extra rise frames). Intended.
-- **Pressing jump while holding up on a ladder is ignored** (the jump-off needs up released). Not
-  pinned by a test.
 - **Ladder climbing ignores collisions**, so the head can end up to one climb step (under a
   pixel) inside the ceiling. Harmless; the test allows it.
 
