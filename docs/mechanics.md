@@ -220,6 +220,27 @@ are what was measured when a feature was written; re-measure before relying on t
   shield against it (the shield is in front of the player, the seed comes from above). It was a
   wall spitter first (seeds straight ahead); that didn't work. The sprite is the old wall
   plant turned a quarter turn (`Sprite::turned`) so it points down.
+- **Snake** (`enemies/snake.rs`, ASCII `n`, `LENGTH` balls of `BALL_HEALTH` each; being
+  play-tested, kept as simple as possible on purpose): a row of one-tile balls gliding through the
+  air like the old phone game's snake, no gravity. It starts coiled up on its tile and uncoils as
+  it moves, **always going up first** (so the level designer knows where it goes; also in
+  flipped rooms). The head goes straight from tile center to tile center (`TICKS_PER_TILE`;
+  positions are worked out from whole ticks, never added up, so they land exactly on the centers)
+  and chooses only at a center: straight on if it can, else a random free side, else back the way
+  it came, **through its own body** (it passes through itself). It doesn't leave its room: tiles
+  of another room and door tiles count as walls (an open door is an empty tile that leads out).
+  The balls follow the head's path (its trail of tile centers), so the body turns where the head
+  turned; small filler balls sit halfway between them. **Each ball takes its own hits**: a swing
+  or thrown item hits only the ball nearest to the player or item (`Enemy::parts`,
+  `maybe_got_hit_at`), only that ball flashes, and a damaged ball shows its own health bar. A
+  **stomp does nothing**: the player passes into it and gets hurt like on any touch (1 damage). A
+  broken ball bursts at the snake's next update (after the hitstop); a broken head makes the next
+  ball the head, and a broken ball in the middle splits the snake: the back part becomes a new
+  snake (`SpawnEnemy`, not limited per room) that keeps going the way its first ball was moving.
+  Not knocked back; spikes don't hurt it (it never falls). It is seen from above: a spine bump
+  in the middle of each ball and filler, so each turns the way its part of the body moves. Drawn
+  in two passes, every outline first and then the fills from the tail to the head, so the fills
+  cover the outlines where balls meet and the body reads as one.
 - **A carried item blocks enemy shots** (the burrower's spit and other enemy projectiles,
   `Player::held_item_box`, checked in `Game::update` before the item moves): a clink, the shot is
   gone, and a carried crate breaks open (`Item::handle_being_swung`), its coins flying the way the
@@ -227,8 +248,10 @@ are what was measured when a feature was written; re-measure before relying on t
 - Enemy interfaces used by these (in `enemies/common.rs`): `debug_state` (tests),
   `blocks_hit` (blocked thrown items bounce back, `BLOCKED_ITEM_BOUNCE`), `hit_player` (its touch
   just hurt the player), `take_item_form`, `carried_form`, `notice_items` / `take_item` /
-  `take_dropped_items`, `keeps_doors_closed`, and the results `ThrowItem`, `PickUpItem`, `SpawnEnemy`. Shared helpers:
-  `line_of_sight`, `ledge_ahead`, `safe_landing`, `hop_lands_safely`, `floor_continues`.
+  `take_dropped_items`, `keeps_doors_closed`, `parts` / `damage_boxes` / `maybe_got_hit_at` /
+  `flashes_whole_body` / `health_bars` (enemies made of parts), and the results `ThrowItem`,
+  `PickUpItem`, `SpawnEnemy`. Shared helpers: `line_of_sight`, `ledge_ahead`, `safe_landing`,
+  `hop_lands_safely`, `floor_continues`.
 - The other enemies and their ideas for the rework: `docs/handoff/enemy-rework.md`.
 
 ## Spikes (`state/spikes.rs`)

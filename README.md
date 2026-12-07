@@ -34,6 +34,7 @@ This is my platformer game (prototype) written in rust.
    * [x] Burrower (comes up near the player, shoots green projectiles)
    * [x] Ceiling bat (hangs asleep, shivers, then swoops at a player below it)
    * [x] Mimic (a crate that twitches now and then; wakes up close, hops and bites, spills coins)
+   * [x] Snake (balls gliding through the room on the tile grid; each ball takes its own hits, a broken middle ball splits it)
    * [x] Ceiling spitter (hangs from the ceiling, swells, then spits a seed down towards the player, aimed within 20 degrees of straight down)
  * Map
    * [x] Map editor

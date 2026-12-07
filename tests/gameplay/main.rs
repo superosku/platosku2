@@ -30,6 +30,7 @@ mod mimic;
 mod particles;
 mod player;
 mod slime;
+mod snake;
 mod spikes;
 mod spitter;
 mod worm;
@@ -68,6 +69,7 @@ fn all_tests() -> Vec<(String, fn())> {
         ("spitter", spitter::tests()),
         ("mimic", mimic::tests()),
         ("worm", worm::tests()),
+        ("snake", snake::tests()),
     ];
     modules
         .into_iter()

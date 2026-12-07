@@ -99,7 +99,10 @@ fn nothing_is_placed_inside_a_wall() {
     for (name, room) in all_versions() {
         for template in &room.object_templates {
             let bb = template.get_bb();
-            if room.overlaps_solid(bb.x, bb.y, bb.w, bb.h) {
+            // A hair smaller: a one-tile box (the snake) placed exactly on its
+            // tile only touches the walls around it.
+            let inner = bb.inset(0.001);
+            if room.overlaps_solid(inner.x, inner.y, inner.w, inner.h) {
                 inside.push(format!(
                     "{name}: {:?} (its box: x {:.3} to {:.3}, y {:.3} to {:.3})",
                     template.object_type(),
