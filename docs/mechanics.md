@@ -241,6 +241,11 @@ are what was measured when a feature was written; re-measure before relying on t
   in the middle of each ball and filler, so each turns the way its part of the body moves. Drawn
   in two passes, every outline first and then the fills from the tail to the head, so the fills
   cover the outlines where balls meet and the body reads as one.
+  - **Sway and dust** (draw and particles only): a wave runs from the head down the body, each
+    part swaying up to 1 px across its way. It scrapes short-lived crumbs off the cave's back wall
+    from under its balls, each ball in turn; they drift sideways and fall (sideways too, or under a
+    snake going up or down they would never show), drawn behind the enemies so they come out from
+    under the body, in greys lighter than the background's own near-black ones so they show.
 - **A carried item blocks enemy shots** (the burrower's spit and other enemy projectiles,
   `Player::held_item_box`, checked in `Game::update` before the item moves): a clink, the shot is
   gone, and a carried crate breaks open (`Item::handle_being_swung`), its coins flying the way the

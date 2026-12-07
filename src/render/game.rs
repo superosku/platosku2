@@ -64,6 +64,7 @@ impl DrawableGameState for Game {
         for item in &self.items {
             item.draw(out);
         }
+        self.particles.draw(out, true);
         for enemy in &self.enemies {
             let start = out.len();
             enemy.draw(out);
@@ -71,7 +72,7 @@ impl DrawableGameState for Game {
                 out.flash_since(start, 1.0);
             }
         }
-        self.particles.draw(out);
+        self.particles.draw(out, false);
     }
 
     fn draw_world_top(&self, out: &mut DrawList) {

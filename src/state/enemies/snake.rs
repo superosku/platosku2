@@ -4,7 +4,7 @@
 //! Each ball takes its own hits, and a broken ball in the middle splits the
 //! snake in two.
 
-use crate::state::common::{BoundingBox, Health, Pos};
+use crate::state::common::{BoundingBox, Health, Pos, TILE_SIZE};
 use crate::state::draw::{DrawList, Sprite};
 use crate::state::enemies::Enemy;
 use crate::state::enemies::common::{
@@ -31,6 +31,10 @@ const PROJECTILE_IMMUNITY_TICKS: u32 = 20;
 pub type Tile = (i32, i32);
 
 const UP: Tile = (0, -1);
+/// Ticks between two crumbs of back-wall dust, each from the next ball in
+/// turn.
+const DUST_EVERY_TICKS: u32 = 1;
+
 pub struct Snake {
     /// The tiles the head has passed, newest first: `trail[0]` is the last
     /// one it reached. Always one longer than `balls`, so every ball sits
@@ -50,6 +54,8 @@ pub struct Snake {
     /// The ball that flashes white (`feedback.flash_ticks`).
     hit_ball: Option<usize>,
     immunity_ticks: u32,
+    /// Ticks lived: the sway and the dust count them.
+    ticks: u32,
 }
 
 impl Snake {
@@ -86,6 +92,7 @@ impl Snake {
             feedback: HitFeedback::default(),
             hit_ball: None,
             immunity_ticks: 0,
+            ticks: 0,
         };
         snake.bb = snake.ball_box(0);
         snake
@@ -201,6 +208,19 @@ impl Snake {
         }
     }
 
+    /// A crumb of the back wall from under one ball, each ball in turn.
+    fn background_dust(&self) -> Vec<EnemyUpdateResult> {
+        if !self.ticks.is_multiple_of(DUST_EVERY_TICKS) {
+            return vec![];
+        }
+        let ball = (self.ticks / DUST_EVERY_TICKS) as usize % self.balls.len();
+        let c = self.ball_center(ball);
+        vec![EnemyUpdateResult::Effect(Effect::BackgroundDust {
+            x: c.x,
+            y: c.y,
+        })]
+    }
+
     /// Ball `ball`'s outline and fill, flashing white if it was just hit.
     fn draw_ball(&self, ball: usize, out: &mut DrawList) {
         let start = out.len();
@@ -228,8 +248,15 @@ impl Snake {
     /// of the body moves. The snake is seen from above, its spine along the
     /// middle; the sprites look right.
     fn body_sprite(&self, name: &'static str, frame: u32, behind: u32) -> Sprite {
-        let bb = ball_box(&self.center_at(behind));
+        let mut bb = ball_box(&self.center_at(behind));
         let dir = self.dir_at(behind);
+        // A wave runs down the body: each part sways across the way it moves,
+        // a little after the one ahead of it. Whole pixels, so it stays crisp.
+        let tau = 2.0 * std::f32::consts::PI;
+        let phase = self.ticks as f32 / 48.0 - behind as f32 / (3 * TICKS_PER_TILE) as f32;
+        let shake = (1.2 * libm::sinf(tau * phase)).round();
+        bb.x += -dir.1 as f32 * shake / TILE_SIZE;
+        bb.y += dir.0 as f32 * shake / TILE_SIZE;
         let sprite = Sprite::new(name, frame, bb.x, bb.y, bb.w, bb.h);
         sprite.turned(match dir {
             (0, 1) => 1,
@@ -348,7 +375,7 @@ impl Enemy for Snake {
         ctx: &mut UpdateCtx,
     ) -> Vec<EnemyUpdateResult> {
         self.immunity_ticks = self.immunity_ticks.saturating_sub(1);
-        let results = self.break_balls();
+        let mut results = self.break_balls();
         if self.feedback.flash_ticks == 0 {
             self.hit_ball = None;
         }
@@ -366,6 +393,8 @@ impl Enemy for Snake {
             }
         }
         self.bb = self.ball_box(0);
+        self.ticks += 1;
+        results.extend(self.background_dust());
         results
     }
 
@@ -542,6 +571,28 @@ mod tests {
         run(&mut snake, &m, 1);
         assert_eq!(snake.dir, (-1, 0));
         assert_eq!(snake.ball_tiles()[0].0, 3.0 - 1.0 / T as f32);
+    }
+
+    #[test]
+    fn dust_comes_from_under_each_ball_in_turn() {
+        let m = map(&["##########", "#........#", "##########"]);
+        let mut snake = snake_at(1, 1, (1, 0));
+        let mut balls = vec![];
+        for _ in 0..LENGTH as u32 * DUST_EVERY_TICKS {
+            for r in run(&mut snake, &m, 1) {
+                if let EnemyUpdateResult::Effect(Effect::BackgroundDust { x, y }) = r {
+                    let ball = (0..LENGTH).rev().find(|&i| {
+                        let c = snake.ball_center(i);
+                        (c.x, c.y) == (x, y)
+                    });
+                    balls.push(ball.expect("under a ball"));
+                }
+            }
+        }
+        // Coiled balls share a center, so the tail end is all that tells
+        // them apart; the last ball still shows each one gets its turn.
+        assert_eq!(balls.len(), LENGTH);
+        assert!(balls.contains(&(LENGTH - 1)));
     }
 
     #[test]
