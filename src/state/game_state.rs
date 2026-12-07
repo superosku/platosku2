@@ -70,6 +70,8 @@ pub struct Editor {
     view: Option<Room>,
     /// Undo and redo (Cmd+Z, Cmd+Shift+Z) of the open room's edits.
     history: EditHistory,
+    /// How many tiles ahead the snake path preview looks (0: off).
+    pub snake_path_steps: usize,
 }
 
 /// What the editor paints into besides the base room.
@@ -106,6 +108,7 @@ impl Editor {
             ticks: 0,
             layer: None,
             view: None,
+            snake_path_steps: 500,
         }
     }
 
