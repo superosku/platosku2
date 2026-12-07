@@ -9,6 +9,7 @@ pub mod item;
 pub mod map_like;
 pub mod particles;
 pub mod player;
+pub mod snake_layout;
 pub mod spikes;
 pub mod sprite_pixels;
 pub mod update_ctx;
