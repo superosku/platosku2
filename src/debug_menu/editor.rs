@@ -83,6 +83,10 @@ fn snap_to_ceiling(map: &(impl MapLike + ?Sized), bb: &BoundingBox) -> f32 {
     y as f32 + EPS
 }
 
+/// Flips the snake optimizer tries per press: about a second in a debug
+/// build.
+const OPTIMIZE_TRIES: u32 = 500;
+
 impl GameStateDebugMenu for Editor {
     fn mouse_drawing(&mut self, coords: MouseCoords, debug_menu: &DebugMenu) {
         let (x, y) = coords.as_i();
@@ -420,6 +424,16 @@ impl Editor {
             .on_hover_text("The map generator mirrors the room left-right half the time");
         ui.add(egui::Slider::new(&mut self.snake_path_steps, 0..=3000).text("Snake path"))
             .on_hover_text("How many tiles ahead the line along a placed snake's path looks");
+        if ui
+            .button("Optimize for snakes")
+            .on_hover_text(
+                "Turns background into wood and wood into background in this layer, so the \
+                 snakes go over the room more evenly. Press again to go on; Cmd+Z undoes.",
+            )
+            .clicked()
+        {
+            self.optimize_for_snakes(rand::Rng::random(&mut rand::rng()), OPTIMIZE_TRIES);
+        }
         ui.horizontal(|ui| {
             if !stage.current_room_file.is_empty() {
                 if ui.button("Save").clicked() {

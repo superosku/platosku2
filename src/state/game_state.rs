@@ -1,6 +1,9 @@
 use super::edit_history::{EditHistory, Snapshot};
 use super::map_like::room_parts::RoomParts;
-use super::map_like::{GameMap, MapLike, ObjectTemplate, Room, RoomVariant};
+use super::map_like::{
+    BaseTile, GameMap, MapLike, ObjectTemplate, ObjectTemplateType, OverlayTile, Room, RoomVariant,
+};
+use super::snake_layout::{Grid, optimize};
 
 /// A room of the map with its parts.
 pub type RoomView<'a> = (&'a Room, &'a RoomParts);
@@ -228,6 +231,97 @@ impl Editor {
         // Also closes the object menu, whose object may be gone
         self.select_layer(snapshot.layer);
         true
+    }
+
+    /// Turns background tiles into wood and wood into background, in the
+    /// selected layer (or the base), so the snakes placed there go over the
+    /// room more evenly (`snake_layout`). Tiles with an overlay, under a
+    /// placed object or next to a door stay as they are. Each call goes on
+    /// from the last.
+    pub fn optimize_for_snakes(&mut self, seed: u64, tries: u32) {
+        let objects: Vec<ObjectTemplate> = self
+            .room
+            .object_templates
+            .iter()
+            .chain(
+                self.current_layer()
+                    .iter()
+                    .flat_map(|l| &l.object_templates),
+            )
+            .cloned()
+            .collect();
+        let snakes: Vec<(f32, f32)> = objects
+            .iter()
+            .filter(|t| t.object_type() == ObjectTemplateType::Snake)
+            .map(|t| {
+                let bb = t.get_bb();
+                (bb.x, bb.y)
+            })
+            .collect();
+        let boxes: Vec<BoundingBox> = objects.iter().map(|t| t.get_bb()).collect();
+        let map = self.map();
+        let (x, y, w, h) = map.get_bounds();
+        let mut grid = Grid::new(x, y, w, h, |(tx, ty)| map.is_solid_at_tile(tx, ty));
+        let under_an_object = |(tx, ty): (i32, i32)| {
+            let tile = BoundingBox {
+                x: tx as f32,
+                y: ty as f32,
+                w: 1.0,
+                h: 1.0,
+                vx: 0.0,
+                vy: 0.0,
+            };
+            boxes.iter().any(|bb| bb.inset(0.01).overlaps(&tile))
+        };
+        // A wall right inside a door would block the doorway.
+        let doors: Vec<(i32, i32)> = self
+            .room
+            .get_doors()
+            .iter()
+            .map(|d| self.room.rel_to_abs((d.x, d.y)))
+            .collect();
+        let next_to_a_door = |(tx, ty): (i32, i32)| {
+            doors
+                .iter()
+                .any(|&(dx, dy)| (tx - dx).abs() + (ty - dy).abs() <= 1)
+        };
+        let changeable: Vec<(i32, i32)> = (y..y + h as i32)
+            .flat_map(|ty| (x..x + w as i32).map(move |tx| (tx, ty)))
+            .filter(|&(tx, ty)| {
+                let (base, overlay) = map.get_at(tx, ty);
+                overlay == OverlayTile::None
+                    && matches!(base, BaseTile::Empty | BaseTile::Wood)
+                    && !under_an_object((tx, ty))
+                    && !next_to_a_door((tx, ty))
+            })
+            .collect();
+        let steps = match self.snake_path_steps {
+            0 => 500,
+            steps => steps,
+        };
+        let mut rng = GameRng::seed_from_u64(seed);
+        let changed = optimize(&mut grid, &snakes, &changeable, steps, tries, &mut rng);
+        for ((tx, ty), solid) in changed {
+            let tile = if solid {
+                BaseTile::Wood
+            } else {
+                BaseTile::Empty
+            };
+            if self.layer.is_none() {
+                self.room.set_base(tx, ty, tile);
+                continue;
+            }
+            // A layer only keeps what differs from the base.
+            let base_tile = self.room.get_at(tx, ty).0;
+            self.edit_layer(|layer| {
+                let overlay = layer.get(tx, ty).1;
+                if tile == base_tile && overlay.is_none() {
+                    layer.set(tx, ty, None, None);
+                } else {
+                    layer.set(tx, ty, Some(tile), overlay);
+                }
+            });
+        }
     }
 
     /// Rebuilds the view of the selected layer (call after edits): a
@@ -1727,5 +1821,78 @@ mod tests {
         }
         assert_eq!(streak.collect(), 0);
         assert_eq!(streak.collect(), 1);
+    }
+
+    const SNAKE_ROOM: [&str; 7] = [
+        "############",
+        "#....H.....#",
+        "#....H..x..#",
+        "#WWW.H.....#",
+        "#..........#",
+        "#.....n....#",
+        "############",
+    ];
+
+    #[test]
+    fn the_snake_optimizer_turns_only_background_and_wood_and_undoes_in_one_step() {
+        use crate::state::BaseTile::{Empty, Wood};
+        let mut editor = editor_with(&SNAKE_ROOM);
+        let before = editor.room.clone();
+        editor.optimize_for_snakes(1, 300);
+        let mut changed = 0;
+        for (y, row) in SNAKE_ROOM.iter().enumerate() {
+            for (x, c) in row.chars().enumerate() {
+                let (x, y) = (x as i32, y as i32);
+                let (was, now) = (before.get_at(x, y).0, base_at(&editor, x, y));
+                if was == now {
+                    continue;
+                }
+                changed += 1;
+                assert!(matches!(c, '.' | 'W'), "{c} at {x}, {y} became {now:?}");
+                assert!(matches!(now, Empty | Wood));
+            }
+        }
+        assert!(changed > 0);
+        editor.checkpoint();
+        assert!(editor.undo());
+        assert!(editor.room.same_content(&before));
+    }
+
+    #[test]
+    fn the_snake_optimizer_leaves_the_tile_inside_a_door_open() {
+        use crate::state::BaseTile::Empty;
+        let rows = ["######", "#....#", "#....#", "<....>", "#.n..#", "######"];
+        for seed in 0..5 {
+            let mut editor = editor_with(&rows);
+            editor.optimize_for_snakes(seed, 100);
+            assert_eq!(base_at(&editor, 1, 3), Empty, "seed {seed}");
+            assert_eq!(base_at(&editor, 4, 3), Empty, "seed {seed}");
+        }
+    }
+
+    #[test]
+    fn the_snake_optimizer_changes_only_the_selected_layer() {
+        let mut editor = editor_with(&SNAKE_ROOM);
+        editor.room.variants.push(RoomVariant::default());
+        editor.select_variant(Some(0));
+        let before = editor.room.clone();
+        editor.optimize_for_snakes(1, 300);
+        let variant = &editor.room.variants[0];
+        assert!(!variant.is_empty());
+        for (x, y) in variant.painted_cells() {
+            let (base, overlay) = variant.get(x, y);
+            assert_eq!(overlay, None);
+            assert_ne!(
+                base,
+                Some(before.get_at(x, y).0),
+                "{x}, {y} paints the base's tile"
+            );
+        }
+        editor.room.variants.clear();
+        assert!(editor.room.same_content(&{
+            let mut b = before;
+            b.variants.clear();
+            b
+        }));
     }
 }

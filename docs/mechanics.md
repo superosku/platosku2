@@ -461,6 +461,16 @@ boss room; a connector can still join it into a loop, see Connectors).
   designing a room. The editor plays it in a number of seeded games from its tile, in the version
   on screen, each as many tiles long as the **Snake path** slider says (0 turns it off); the line
   is wider between the tiles it goes between more often. Doors count as walls, as in a game.
+- **Optimize for snakes** (`Editor::optimize_for_snakes`, `state/snake_layout.rs`): turns
+  background tiles into wood and wood into background so that the placed snakes (all of them
+  together) go over the room's tiles as evenly as they can, scored over the same seeded games as
+  the preview. Only plain background and wood change, never stone, a tile with an overlay, one
+  under a placed object or one next to a door (a wall there would block the doorway), so the
+  designer decides what may change by painting background or wood (and can turn the wood into
+  stone afterwards). It changes only the layer on screen. A tile walled off counts as never
+  visited, so filling the room in doesn't pay. It is a hill climb: each press tries a fixed number
+  of random flips, keeps those that don't make it less even, and goes on from the last result;
+  Cmd+Z undoes a press.
 - **Snap bottom / Snap top** (`snap_to_floor`, `snap_to_ceiling`): a placed enemy or item moves
   straight down (up) from the click until its bottom (top) rests on the first floor (ceiling).
   Every tile column the box covers counts, with `floor` so negative coordinates work. A floor is
