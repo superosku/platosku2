@@ -24,6 +24,9 @@ pub enum Effect {
     LandingDust { x: f32, y: f32, speed: f32 },
     /// A bit of dirt thrown up by a digging burrower.
     Dirt { x: f32, y: f32 },
+    /// A crumb of the cave's back wall scraped off by something moving
+    /// over it at `(x, y)`.
+    BackgroundDust { x: f32, y: f32 },
     /// Something breaking into its pixels (an enemy dying, a crate breaking):
     /// the sprites and rectangles it drew, and its velocity, which every
     /// pixel keeps.
@@ -57,6 +60,9 @@ const fn rgb(r: u8, g: u8, b: u8) -> [f32; 4] {
 /// sprites' darkest shades and adds a lighter one, so it shows up against the
 /// dark background.
 const DUST: &[[f32; 4]] = &[rgb(155, 173, 183), rgb(115, 110, 104)];
+/// The background's greys, lighter: its own are nearly black and wouldn't
+/// show against it.
+const BACKGROUND: &[[f32; 4]] = &[rgb(44, 46, 50), rgb(58, 61, 66), rgb(74, 78, 85)];
 const DIRT: &[[f32; 4]] = &[rgb(115, 110, 104), rgb(146, 122, 88), rgb(164, 129, 48)];
 
 /// Extra speed of a shattering thing's outermost pixels (tiles per tick): the
@@ -85,6 +91,8 @@ pub struct Particle {
     /// Ticks until it disappears (all at once, no fading: pixel art).
     pub ticks_left: u32,
     pub color: [f32; 4],
+    /// Drawn behind the enemies instead of in front.
+    pub behind: bool,
 }
 
 impl Particle {
@@ -153,6 +161,21 @@ impl Particles {
                 let vy = self.rng.random_range(-0.08..-0.04);
                 self.spawn(x, y - 0.5 / TILE_SIZE, vx, vy, 0.007, 20..30, DIRT);
             }
+            &Effect::BackgroundDust { x, y } => {
+                // Crumbles off and falls, behind the body that scraped it. It
+                // goes sideways too, or under a snake going up or down it
+                // would fall along the body and never show.
+                for _ in 0..2 {
+                    let x = x + self.rng.random_range(-0.3..0.3);
+                    let side = if self.rng.random_bool(0.5) { 1.0 } else { -1.0 };
+                    let vx = side * self.rng.random_range(0.02..0.04);
+                    let vy = self.rng.random_range(-0.02..0.0);
+                    self.spawn(x, y, vx, vy, 0.006, 14..22, BACKGROUND);
+                    if let Some(p) = self.list.last_mut() {
+                        p.behind = true;
+                    }
+                }
+            }
             Effect::Shatter { pieces, vx, vy } => self.shatter(pieces, *vx, *vy, map),
         }
     }
@@ -193,6 +216,7 @@ impl Particles {
                 gravity: 0.007,
                 ticks_left: lifetime,
                 color: p.color,
+                behind: false,
             });
         }
     }
@@ -218,13 +242,15 @@ impl Particles {
             gravity,
             ticks_left: lifetime,
             color,
+            behind: false,
         });
     }
 
-    /// One art pixel per particle, snapped to the pixel grid so it stays crisp.
-    pub fn draw(&self, out: &mut DrawList) {
+    /// One art pixel per particle, snapped to the pixel grid so it stays
+    /// crisp: those drawn `behind` the enemies or the rest.
+    pub fn draw(&self, out: &mut DrawList, behind: bool) {
         let px = 1.0 / TILE_SIZE;
-        for p in &self.list {
+        for p in self.list.iter().filter(|p| p.behind == behind) {
             let x = (p.x * TILE_SIZE).floor() / TILE_SIZE;
             let y = (p.y * TILE_SIZE).floor() / TILE_SIZE;
             out.rect(x, y, px, px, p.color);
