@@ -35,6 +35,16 @@ are what was measured when a feature was written; re-measure before relying on t
   (`safe_edge_frames`), variable jump hold (`max_jump_frames`), ledge hang, ladders and
   drop-through platforms (down+jump). A swing lasts `SWING_TICKS` and sweeps half a circle from
   behind the player, over the head, to forward.
+- **Leaving a ladder:** jump (with or without Up or Down held), climb down onto the ground, or
+  press left or right with the feet near ground: a platform on the ladder, or ground beside it
+  with room to stand. "Near" is a few pixels above or below, enough for the usual ladder top
+  (one tile above the ledge stops the climb with the feet just above it), so holding towards a
+  ledge while climbing steps onto it as the feet pass. Stepping onto ground beside the ladder
+  moves the player sideways onto its edge at once, since the ladder column has nothing to
+  stand on. Mid-ladder, left and right do nothing, so nobody falls off by accident. After a jump
+  or a step off, the Up or Down still held doesn't grab the ladder again until the player falls
+  (or lets go of the key): otherwise a jump with Up held would land back on the ladder the next
+  tick. A straight jump with Up held catches the ladder on the way down.
 - **Damage boxes (forgiving):** contact damage needs `Enemy::damage_box()` (the bb minus
   `ENEMY_DAMAGE_INSET` per side) to overlap `Player::hurtbox()` (minus `PLAYER_HURTBOX_INSET`),
   so a few pixels of real overlap; projectiles also use the hurtbox. Stomps, the swing and item

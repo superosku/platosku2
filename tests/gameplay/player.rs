@@ -227,16 +227,19 @@ const TALL_LADDER: &[&str] = &[
     "######################",
 ];
 
-/// Climbs the tall ladder for a while and returns the sim, on the ladder.
-fn on_tall_ladder() -> Sim {
-    let mut sim = sim_in(TALL_LADDER);
-    sim.run(30).press(Key::Right);
+/// Climbs the tall ladder (in `TALL_LADDER` facing `dir`) for a while and
+/// returns the sim, on the ladder.
+fn on_tall_ladder(dir: Key) -> Sim {
+    let rows = rows_facing(TALL_LADDER, dir);
+    let mut sim = sim_in(&rows.iter().map(String::as_str).collect::<Vec<_>>());
+    let ladder_center = mirror_x(3.5, 0.0, 22.0, dir);
+    sim.run(30).press(dir);
     sim.run_until(60, |g| {
         let center = g.player.bb.x + g.player.bb.w * 0.5;
-        (3.2..3.8).contains(&center)
+        (center - ladder_center).abs() < 0.3
     })
     .expect("never reached the ladder");
-    sim.release(Key::Right)
+    sim.release(dir)
         .run(5)
         .press(Key::Up)
         .run(50)
@@ -245,12 +248,13 @@ fn on_tall_ladder() -> Sim {
     sim
 }
 
-/// Jumps off the ladder (holding `direction` if given) and returns
-/// (height risen, horizontal distance when back at the starting height).
-fn ladder_jump(direction: Option<Key>) -> (f32, f32) {
-    let mut sim = on_tall_ladder();
+/// Jumps off the ladder in `TALL_LADDER` facing `dir`, holding `keys`, and
+/// returns (height risen, horizontal distance towards `dir` when back at the
+/// starting height).
+fn ladder_jump(dir: Key, keys: &[Key]) -> (f32, f32) {
+    let mut sim = on_tall_ladder(dir);
     let (x0, y0) = (sim.player().bb.x, sim.player().bb.y);
-    if let Some(key) = direction {
+    for &key in keys {
         sim.press(key);
     }
     let mut min_y = y0;
@@ -260,7 +264,10 @@ fn ladder_jump(direction: Option<Key>) -> (f32, f32) {
         let y = g.player.bb.y;
         min_y = min_y.min(y);
         if reach.is_none() && prev_y < y0 && y >= y0 {
-            reach = Some(g.player.bb.x - x0);
+            reach = Some(match dir {
+                Key::Left => x0 - g.player.bb.x,
+                _ => g.player.bb.x - x0,
+            });
         }
         prev_y = y;
     });
@@ -271,7 +278,7 @@ fn ladder_jump(direction: Option<Key>) -> (f32, f32) {
 }
 
 fn jumping_off_a_ladder_height_and_reach() {
-    let (rise, reach) = ladder_jump(None);
+    let (rise, reach) = ladder_jump(Key::Right, &[]);
     assert!(
         (0.95..1.05).contains(&rise),
         "ladder jump rose {rise} tiles"
@@ -281,7 +288,7 @@ fn jumping_off_a_ladder_height_and_reach() {
         "a straight jump comes down where it started, moved {reach}"
     );
 
-    let (rise, reach) = ladder_jump(Some(Key::Right));
+    let (rise, reach) = ladder_jump(Key::Right, &[Key::Right]);
     assert!(
         (0.95..1.05).contains(&rise),
         "ladder jump rose {rise} tiles"
@@ -290,6 +297,233 @@ fn jumping_off_a_ladder_height_and_reach() {
         (1.9..2.2).contains(&reach),
         "ladder jump reached {reach} tiles to the right"
     );
+}
+
+/// A ladder that goes one tile above the ledge beside it, as in the rooms.
+const LADDER_BY_LEDGE: &[&str] = &[
+    "#########",
+    "#.......#",
+    "#.......#",
+    "#.H.....#",
+    "#.H######",
+    "#.H.....#",
+    "#SH.....#",
+    "#########",
+];
+
+/// The ledge in `LADDER_BY_LEDGE` towards `dir`, with the player on its
+/// ladder (centered in the ladder column), Up released.
+fn on_ladder_by_ledge(dir: Key, climb_ticks: u32) -> Sim {
+    let rows = rows_facing(LADDER_BY_LEDGE, dir);
+    let mut sim = sim_in(&rows.iter().map(String::as_str).collect::<Vec<_>>());
+    let ladder_center = mirror_x(2.5, 0.0, 9.0, dir);
+    sim.run(30).press(dir);
+    sim.run_until(60, |g| {
+        let center = g.player.bb.x + g.player.bb.w * 0.5;
+        (center - ladder_center).abs() < 0.3
+    })
+    .expect("never reached the ladder");
+    sim.release(dir)
+        .run(5)
+        .press(Key::Up)
+        .run(climb_ticks)
+        .release(Key::Up);
+    assert!(matches!(sim.player().state(), PlayerState::OnLadder));
+    sim
+}
+
+fn opposite(dir: Key) -> Key {
+    match dir {
+        Key::Left => Key::Right,
+        _ => Key::Left,
+    }
+}
+
+/// Steps off the top of the ladder towards the ledge, holding `keys` too,
+/// and returns the player's x after walking for a while.
+fn step_off_onto_ledge(dir: Key, keys: &[Key]) -> f32 {
+    let mut sim = on_ladder_by_ledge(dir, 200);
+    for &key in keys {
+        sim.press(key);
+    }
+    sim.press(dir).run(1);
+    assert!(matches!(sim.player().state(), PlayerState::Normal));
+    assert!(sim.player().is_on_ground());
+    assert!(
+        (feet(&sim) - 4.0).abs() < 0.01,
+        "on the ledge, feet {}",
+        feet(&sim)
+    );
+    sim.run(40);
+    assert!(matches!(sim.player().state(), PlayerState::Normal));
+    assert!(
+        (feet(&sim) - 4.0).abs() < 0.01,
+        "still on the ledge, feet {}",
+        feet(&sim)
+    );
+    let x = mirror_x(sim.player().bb.x, sim.player().bb.w, 9.0, dir);
+    assert!(x > 3.0, "walked onto the ledge, x {x}");
+    x
+}
+
+fn stepping_off_a_ladder_onto_a_ledge() {
+    let right = step_off_onto_ledge(Key::Right, &[]);
+    let left = step_off_onto_ledge(Key::Left, &[]);
+    assert!(
+        (right - left).abs() < 0.001,
+        "right {right}, left {left} (mirrored)"
+    );
+}
+
+fn stepping_off_a_ladder_holding_up_does_not_grab_it_again() {
+    let right = step_off_onto_ledge(Key::Right, &[Key::Up]);
+    let left = step_off_onto_ledge(Key::Left, &[Key::Up]);
+    assert!(
+        (right - left).abs() < 0.001,
+        "right {right}, left {left} (mirrored)"
+    );
+}
+
+/// Climbs from the bottom of the ladder holding Up and `dir` (towards the
+/// ledge) and returns how far (tiles) the feet were below the ledge's top on
+/// the last tick on the ladder.
+fn climb_towards_ledge(dir: Key) -> f32 {
+    let mut sim = on_ladder_by_ledge(dir, 40);
+    assert!(feet(&sim) - 4.0 > 0.5, "starts well below the ledge");
+    let mut last_feet_on_ladder = 0.0;
+    sim.press(Key::Up).press(dir).run_observing(120, |g| {
+        if matches!(g.player.state(), PlayerState::OnLadder) {
+            last_feet_on_ladder = g.player.bb.y + g.player.bb.h;
+        }
+    });
+    assert!(matches!(sim.player().state(), PlayerState::Normal));
+    assert!(
+        (feet(&sim) - 4.0).abs() < 0.01,
+        "on the ledge, feet {}",
+        feet(&sim)
+    );
+    last_feet_on_ladder - 4.0
+}
+
+fn climbing_towards_a_ledge_steps_onto_it_as_the_feet_pass() {
+    let right = climb_towards_ledge(Key::Right);
+    let left = climb_towards_ledge(Key::Left);
+    assert!(
+        (right - left).abs() < 0.001,
+        "right {right}, left {left} (mirrored)"
+    );
+    // Steps off within 6 px below the ledge's top, not lower.
+    assert!(
+        right > 5.0 / 16.0 && right <= 6.0 / 16.0,
+        "stepped up {} px",
+        right * 16.0
+    );
+}
+
+fn stopping_right_after_stepping_off_stands_on_the_ledge_edge() {
+    let mut xs = vec![];
+    for dir in [Key::Right, Key::Left] {
+        let mut sim = on_ladder_by_ledge(dir, 200);
+        sim.tap(dir).run(60);
+        assert!(matches!(sim.player().state(), PlayerState::Normal));
+        assert!(sim.player().is_on_ground());
+        assert!((feet(&sim) - 4.0).abs() < 0.01, "feet {}", feet(&sim));
+        xs.push(mirror_x(sim.player().bb.x, sim.player().bb.w, 9.0, dir));
+    }
+    assert!((xs[0] - xs[1]).abs() < 0.001, "{xs:?} (mirrored)");
+}
+
+/// A ladder through a one-way platform, with nothing to stand on beside it.
+const LADDER_THROUGH_PLATFORM: &[&str] = &[
+    "#######", "#.....#", "#..H..#", "#..+..#", "#..H..#", "#.SH..#", "#######",
+];
+
+fn stepping_off_a_ladder_onto_its_platform() {
+    for dir in [Key::Right, Key::Left] {
+        let mut sim = sim_in(LADDER_THROUGH_PLATFORM);
+        sim.run(30).press(Key::Right);
+        sim.run_until(60, |g| {
+            let center = g.player.bb.x + g.player.bb.w * 0.5;
+            (3.2..3.8).contains(&center)
+        })
+        .expect("never reached the ladder");
+        sim.release(Key::Right)
+            .run(5)
+            .press(Key::Up)
+            .run(200)
+            .release(Key::Up);
+        assert!(matches!(sim.player().state(), PlayerState::OnLadder));
+        let x = sim.player().bb.x;
+        sim.tap(dir);
+        assert!(matches!(sim.player().state(), PlayerState::Normal));
+        assert_eq!(
+            sim.player().bb.x,
+            x,
+            "{dir:?}: no step sideways onto the platform"
+        );
+        sim.run(60);
+        assert!(sim.player().is_on_ground());
+        assert!(
+            (feet(&sim) - 3.0).abs() < 0.01,
+            "{dir:?}: on the platform, feet {}",
+            feet(&sim)
+        );
+    }
+}
+
+fn pressing_away_from_the_ledge_stays_on_the_ladder() {
+    for dir in [Key::Right, Key::Left] {
+        let mut sim = on_ladder_by_ledge(dir, 200);
+        let x = sim.player().bb.x;
+        sim.press(opposite(dir)).run(30);
+        assert!(matches!(sim.player().state(), PlayerState::OnLadder));
+        assert_eq!(sim.player().bb.x, x);
+    }
+}
+
+fn pressing_sideways_mid_ladder_stays_on_the_ladder() {
+    for dir in [Key::Right, Key::Left] {
+        let mut sim = on_tall_ladder(Key::Right);
+        let (x, y) = (sim.player().bb.x, sim.player().bb.y);
+        sim.press(dir).run(30);
+        assert!(matches!(sim.player().state(), PlayerState::OnLadder));
+        assert_eq!((sim.player().bb.x, sim.player().bb.y), (x, y));
+    }
+}
+
+fn jumping_off_a_ladder_holding_up_and_sideways() {
+    let plain = ladder_jump(Key::Right, &[Key::Right]);
+    for dir in [Key::Right, Key::Left] {
+        let up = ladder_jump(dir, &[Key::Up, dir]);
+        assert!(
+            (up.0 - plain.0).abs() < 0.001 && (up.1 - plain.1).abs() < 0.001,
+            "{dir:?} with Up {up:?}, without {plain:?}"
+        );
+    }
+}
+
+fn jumping_straight_up_off_a_ladder_holding_up_grabs_it_again_falling() {
+    for dir in [Key::Right, Key::Left] {
+        let mut sim = on_tall_ladder(dir);
+        let y0 = sim.player().bb.y;
+        sim.press(Key::Up).clear_sounds().tap(Key::Jump);
+        assert!(matches!(sim.player().state(), PlayerState::Normal));
+        assert!(sim.sounds().contains(&Sound::Jump));
+        let mut min_y = y0;
+        let mut regrab_vy = None;
+        sim.run_observing(60, |g| {
+            min_y = min_y.min(g.player.bb.y);
+            if regrab_vy.is_none() && matches!(g.player.state(), PlayerState::OnLadder) {
+                regrab_vy = Some(min_y);
+            }
+        });
+        let top = regrab_vy.expect("never grabbed the ladder again");
+        assert!(
+            (0.95..1.05).contains(&(y0 - top)),
+            "{dir:?}: rose {} tiles before grabbing the ladder",
+            y0 - top
+        );
+    }
 }
 
 const PLATFORM: &[&str] = &[
@@ -549,6 +783,15 @@ pub fn tests() -> Vec<(&'static str, fn())> {
         climbing_a_ladder_up_and_down,
         jumping_off_a_ladder,
         jumping_off_a_ladder_height_and_reach,
+        jumping_off_a_ladder_holding_up_and_sideways,
+        jumping_straight_up_off_a_ladder_holding_up_grabs_it_again_falling,
+        stepping_off_a_ladder_onto_a_ledge,
+        stepping_off_a_ladder_holding_up_does_not_grab_it_again,
+        stopping_right_after_stepping_off_stands_on_the_ledge_edge,
+        stepping_off_a_ladder_onto_its_platform,
+        climbing_towards_a_ledge_steps_onto_it_as_the_feet_pass,
+        pressing_away_from_the_ledge_stays_on_the_ladder,
+        pressing_sideways_mid_ladder_stays_on_the_ladder,
         standing_on_a_one_way_platform,
         jumping_up_through_a_platform_from_below,
         down_and_jump_drops_through_a_platform,
