@@ -67,7 +67,7 @@ impl DrawableGameState for Game {
         for enemy in &self.enemies {
             let start = out.len();
             enemy.draw(out);
-            if enemy.feedback().flash_ticks > 0 {
+            if enemy.feedback().flash_ticks > 0 && enemy.flashes_whole_body() {
                 out.flash_since(start, 1.0);
             }
         }
@@ -76,9 +76,8 @@ impl DrawableGameState for Game {
 
     fn draw_world_top(&self, out: &mut DrawList) {
         for enemy in &self.enemies {
-            let health = enemy.get_health().ratio();
-            if health < 1.0 && enemy.should_render_health_bar() && !enemy.should_remove() {
-                out.health_bar_above(enemy.bb(), health);
+            for (bb, ratio) in enemy.health_bars() {
+                out.health_bar_above(&bb, ratio);
             }
         }
     }

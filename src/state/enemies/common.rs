@@ -211,6 +211,26 @@ pub trait Enemy {
     fn damage_box(&self) -> BoundingBox {
         self.bb().inset(ENEMY_DAMAGE_INSET)
     }
+
+    /// The boxes swings and thrown items hit, for an enemy made of several
+    /// parts that each take their own hits (`maybe_got_hit_at` says which).
+    /// `bb` is still the enemy's position (its room, the stomp).
+    fn parts(&self) -> Vec<BoundingBox> {
+        vec![*self.bb()]
+    }
+    /// The boxes that hurt the player on contact.
+    fn damage_boxes(&self) -> Vec<BoundingBox> {
+        vec![self.damage_box()]
+    }
+    /// A hit on part `part` (an index into `parts`).
+    fn maybe_got_hit_at(&mut self, _part: usize, hit_type: EnemyHitType) -> EnemyHitResult {
+        self.maybe_got_hit(hit_type)
+    }
+    /// Whether the whole enemy flashes white when hit. One made of parts may
+    /// flash only the part that was hit.
+    fn flashes_whole_body(&self) -> bool {
+        true
+    }
     /// `player` is the player's bounding box, for enemies that react to the player.
     fn update(
         &mut self,
@@ -286,12 +306,22 @@ pub trait Enemy {
     fn should_render_health_bar(&self) -> bool {
         true
     }
+    /// Health bars to draw: each a box to draw it above and how full it is.
+    fn health_bars(&self) -> Vec<(BoundingBox, f32)> {
+        let health = self.get_health().ratio();
+        if health < 1.0 && self.should_render_health_bar() && !self.should_remove() {
+            vec![(*self.bb(), health)]
+        } else {
+            vec![]
+        }
+    }
     fn maybe_got_hit_with_sound(
         &mut self,
+        part: usize,
         hit_type: EnemyHitType,
         ctx: &mut UpdateCtx,
     ) -> EnemyHitResult {
-        match self.maybe_got_hit(hit_type) {
+        match self.maybe_got_hit_at(part, hit_type) {
             EnemyHitResult::DidNotHit => EnemyHitResult::DidNotHit,
             EnemyHitResult::GotHit => {
                 ctx.sound.play(Sound::EnemyHit);
