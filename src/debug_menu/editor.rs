@@ -418,6 +418,8 @@ impl Editor {
         self.variant_controls(ui);
         ui.checkbox(&mut self.room.flippable, "Flip")
             .on_hover_text("The map generator mirrors the room left-right half the time");
+        ui.add(egui::Slider::new(&mut self.snake_path_steps, 0..=3000).text("Snake path"))
+            .on_hover_text("How many tiles ahead the line along a placed snake's path looks");
         ui.horizontal(|ui| {
             if !stage.current_room_file.is_empty() {
                 if ui.button("Save").clicked() {

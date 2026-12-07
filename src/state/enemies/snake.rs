@@ -13,7 +13,8 @@ use crate::state::enemies::common::{
 use crate::state::map_like::{GameMap, MapLike};
 use crate::state::particles::Effect;
 use crate::state::update_ctx::{GameRng, UpdateCtx};
-use rand::Rng;
+use rand::{Rng, SeedableRng};
+use std::collections::BTreeMap;
 
 /// Balls in a new snake, the head included.
 pub const LENGTH: usize = 7;
@@ -328,6 +329,52 @@ fn next_dir(at: Tile, dir: Tile, free: impl Fn(Tile) -> bool, rng: &mut GameRng)
     }
 }
 
+/// For the editor's path preview: how many times a snake placed at
+/// `(x, y)` in `map` goes between each pair of neighbouring tiles, over
+/// `runs` games (seeds 0, 1, ...) of `steps` tiles each. A pair is keyed
+/// with its smaller tile first.
+pub fn path_counts(
+    map: &dyn MapLike,
+    x: f32,
+    y: f32,
+    runs: u64,
+    steps: usize,
+) -> BTreeMap<(Tile, Tile), u32> {
+    let mut counts = BTreeMap::new();
+    let free = |t: Tile| !map.is_solid_at_tile(t.0, t.1);
+    for seed in 0..runs {
+        walk(&free, x, y, seed, steps, |at, next| {
+            *counts.entry((at.min(next), at.max(next))).or_insert(0) += 1;
+        });
+    }
+    counts
+}
+
+/// The way a snake placed at `(x, y)` goes in a game with `seed`, for the
+/// editor: `on_step(from, to)` for each of up to `steps` tiles, through the
+/// tiles that are `free`.
+pub fn walk(
+    free: &impl Fn(Tile) -> bool,
+    x: f32,
+    y: f32,
+    seed: u64,
+    steps: usize,
+    mut on_step: impl FnMut(Tile, Tile),
+) {
+    let mut rng = GameRng::seed_from_u64(seed);
+    let snake = Snake::new(x, y);
+    let (mut at, mut dir) = (snake.trail[0], snake.dir);
+    for _ in 0..steps {
+        let Some(d) = next_dir(at, dir, free, &mut rng) else {
+            return;
+        };
+        dir = d;
+        let next = (at.0 + d.0, at.1 + d.1);
+        on_step(at, next);
+        at = next;
+    }
+}
+
 fn room_at(map: &GameMap, tile: Tile) -> Option<usize> {
     map.get_room_at_i(tile.0, tile.1).map(|(i, _)| i)
 }
@@ -480,7 +527,6 @@ mod tests {
     use super::*;
     use crate::sound_handler::NullSound;
     use crate::state::map_like::Room;
-    use rand::SeedableRng;
 
     fn map(rows: &[&str]) -> GameMap {
         GameMap::from_single_room(Room::from_ascii(0, 0, rows))
@@ -684,6 +730,17 @@ mod tests {
         assert_eq!(snake.balls.len(), LENGTH - 1);
         let step = 1.0 / T as f32;
         assert_eq!(snake.ball_tiles()[0], (before[1].0 + step, 1.0));
+    }
+
+    #[test]
+    fn the_path_preview_counts_the_steps_it_takes() {
+        // In a corridor it can only go back and forth: every step between
+        // the tiles, about equally often.
+        let room = Room::from_ascii(0, 0, &["######", "#....#", "######"]);
+        let counts = path_counts(&room, 1.0, 1.0, 2, 30);
+        let keys: Vec<_> = counts.keys().copied().collect();
+        assert_eq!(keys, [((1, 1), (2, 1)), ((2, 1), (3, 1)), ((3, 1), (4, 1))]);
+        assert_eq!(counts.values().sum::<u32>(), 60);
     }
 
     #[test]

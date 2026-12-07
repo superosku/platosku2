@@ -4,8 +4,9 @@ use super::Renderer;
 use crate::camera::Camera;
 use crate::state::GameState;
 use crate::state::draw::{DrawList, Sprite};
+use crate::state::enemies::snake::path_counts;
 use crate::state::game_state::{Editor, Game, Layer};
-use crate::state::map_like::DoorDir;
+use crate::state::map_like::{DoorDir, MapLike, ObjectTemplateType};
 
 /// What the HUD shows, besides the player's health bar and the minimap.
 #[derive(Default)]
@@ -143,6 +144,24 @@ const EDITOR_BASE_DIM: [f32; 4] = [0.0, 0.0, 0.0, 0.45];
 /// The dot on editor doors that have a layer (added when connected).
 const EDITOR_DOOR_LAYER_DOT: [f32; 4] = [1.0, 0.8, 0.2, 1.0];
 
+/// Games the editor plays to show where a snake goes.
+const SNAKE_PATH_RUNS: u64 = 20;
+const SNAKE_PATH_COLOR: [f32; 4] = [0.95, 0.75, 0.3, 1.0];
+
+/// Where a snake placed at `(x, y)` goes: a line between tile centers, wider
+/// (1 to 4 px) where it goes more often.
+/// `steps`: tiles each game goes.
+fn draw_snake_path(out: &mut DrawList, map: &dyn MapLike, x: f32, y: f32, steps: usize) {
+    let counts = path_counts(map, x, y, SNAKE_PATH_RUNS, steps);
+    let max = counts.values().copied().max().unwrap_or(1) as f32;
+    for (&(a, b), &count) in &counts {
+        let w = (1.0 + 3.0 * count as f32 / max) / 16.0;
+        let (x0, y0) = (a.0 as f32 + 0.5 - w / 2.0, a.1 as f32 + 0.5 - w / 2.0);
+        let (dx, dy) = ((b.0 - a.0) as f32, (b.1 - a.1) as f32);
+        out.rect(x0, y0, w + dx, w + dy, SNAKE_PATH_COLOR);
+    }
+}
+
 /// The editor's arrow sprite for a room-to-room door.
 fn editor_door_sprite(dir: DoorDir, x: i32, y: i32) -> Sprite {
     let frame = match dir {
@@ -191,6 +210,17 @@ impl DrawableGameState for Editor {
                 let (x, y) = (x as f32 + 0.375, y as f32 + 0.375);
                 out.rect(x, y, 0.25, 0.25, EDITOR_DOOR_LAYER_DOT);
             }
+        }
+
+        let snake_templates = self
+            .room
+            .object_templates
+            .iter()
+            .chain(variant.iter().flat_map(|v| &v.object_templates))
+            .filter(|t| t.object_type() == ObjectTemplateType::Snake);
+        for template in snake_templates {
+            let bb = template.get_bb();
+            draw_snake_path(out, self.map(), bb.x, bb.y, self.snake_path_steps);
         }
 
         // Placed enemies and items: see-through if they may not appear, white

@@ -456,6 +456,11 @@ boss room; a connector can still join it into a loop, see Connectors).
   an icon picks the tool; the Enemies row's Remove removes items too), the level list, then the
   open room's Save / Del / New room / Play. The editor's own test player only moves around the
   room (no enemies, items or damage); Play runs the room as a real game.
+- **Snake path preview** (`draw_snake_path` in `render/game.rs`, `snake::path_counts`): a placed
+  snake gets a line along where it goes, because its turns at walls are hard to picture while
+  designing a room. The editor plays it in a number of seeded games from its tile, in the version
+  on screen, each as many tiles long as the **Snake path** slider says (0 turns it off); the line
+  is wider between the tiles it goes between more often. Doors count as walls, as in a game.
 - **Snap bottom / Snap top** (`snap_to_floor`, `snap_to_ceiling`): a placed enemy or item moves
   straight down (up) from the click until its bottom (top) rests on the first floor (ceiling).
   Every tile column the box covers counts, with `floor` so negative coordinates work. A floor is
