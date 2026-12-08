@@ -2,6 +2,7 @@ use miniquad::*;
 
 use egui_miniquad as egui_mq;
 use platosku2::camera::Camera;
+use platosku2::debug_menu::frame_stats::FrameStats;
 use platosku2::debug_menu::play::{USAGE, find_room, parse_args, room_start_pos};
 use platosku2::debug_menu::{
     DebugMenu, EditorSelection, GameStateDebugMenu, RoomPlay, StartRoom, TileSelection,
@@ -37,12 +38,8 @@ struct Stage {
     camera: Camera,
 
     last_time: f64,
-    last_time_ups: f64,
-    updates: u32,
-    frames: u32,
     accumulator: f64,
-    time_spent_drawing: f64,
-    time_spent_updating: f64,
+    frame_stats: FrameStats,
 
     mouse_pressed: bool,
 
@@ -78,12 +75,8 @@ impl Stage {
             fixed_seed,
             renderer,
             last_time: date::now(),
-            updates: 0,
-            frames: 0,
             accumulator: 0.0,
-            last_time_ups: date::now(),
-            time_spent_drawing: 0.0,
-            time_spent_updating: 0.0,
+            frame_stats: FrameStats::new(),
             mouse_pressed: false,
             debug_menu,
             input: InputState::default(),
@@ -112,6 +105,8 @@ impl Stage {
 impl EventHandler for Stage {
     fn update(&mut self) {
         let update_start = date::now();
+        self.frame_stats.start_frame(update_start);
+        let mut ticks = 0;
         let mut frame_time = update_start - self.last_time;
         self.last_time = update_start;
 
@@ -137,32 +132,15 @@ impl EventHandler for Stage {
             self.sound_handler.end_tick();
             self.state
                 .update_camera(&mut self.camera, !self.debug_menu.zoom_show_full); // HERE is the actual game call
-            self.updates += 1;
+            ticks += 1;
             self.accumulator -= dt;
 
             self.input.swing_pressed = false;
             self.input.jump_pressed = false;
         }
 
-        let elapsed = update_start - self.last_time_ups;
-        let update_total = date::now() - update_start;
-        self.time_spent_updating += update_total;
-
-        if elapsed >= 1.0 {
-            let fps = self.frames as f64 / elapsed;
-            let ups = self.updates as f64 / elapsed;
-            let ratio_of_time_updating = self.time_spent_updating / elapsed;
-            let ratio_of_time_drawing = self.time_spent_drawing / elapsed;
-            self.time_spent_updating = 0.0;
-            self.time_spent_drawing = 0.0;
-            println!(
-                "FPS: {:.2}, UPS: {:.2}, updat: {:.4} draw: {:.4}",
-                fps, ups, ratio_of_time_updating, ratio_of_time_drawing
-            );
-            self.frames = 0;
-            self.updates = 0;
-            self.last_time_ups = update_start;
-        }
+        self.frame_stats
+            .add_update(date::now() - update_start, ticks);
     }
 
     fn draw(&mut self) {
@@ -175,9 +153,8 @@ impl EventHandler for Stage {
             self.debug_menu.show_dark,
             self.input.show_map || self.debug_menu.show_big_map,
         );
-        self.frames += 1;
-        let draw_total = date::now() - draw_start;
-        self.time_spent_drawing += draw_total;
+        let egui_start = date::now();
+        self.frame_stats.add_draw(egui_start - draw_start);
 
         // GUI
         let mut edit_clicked = false;
@@ -191,6 +168,7 @@ impl EventHandler for Stage {
                     .pivot(egui::Align2::LEFT_BOTTOM)
                     .default_pos(egui::pos2(screen.left() + 10.0, screen.bottom() - 10.0))
                     .show(egui_ctx, |ui| {
+                        ui.checkbox(&mut self.frame_stats.visible, "Frame times (F3)");
                         if self.playing.is_some() {
                             ui.label(format!(
                                 "Playing {}",
@@ -240,6 +218,7 @@ impl EventHandler for Stage {
                 if self.debug_menu.show_enemy_states {
                     draw_enemy_states(egui_ctx, &self.camera, &self.state.enemy_states());
                 }
+                self.frame_stats.show(egui_ctx);
             });
 
         if let Some(mut play) = self.debug_menu.play_request.take() {
@@ -264,7 +243,11 @@ impl EventHandler for Stage {
             self.state.edit_checkpoint();
         }
 
+        let egui_draw_start = date::now();
+        self.frame_stats.add_egui_ui(egui_draw_start - egui_start);
         self.egui_mq.draw(&mut *self.renderer.ctx);
+        self.frame_stats
+            .add_egui_draw(date::now() - egui_draw_start);
 
         self.renderer.ctx.commit_frame();
     }
@@ -314,6 +297,7 @@ impl EventHandler for Stage {
                 self.input.jump_held = true
             }
             KeyCode::Down => self.input.down = true,
+            KeyCode::F3 if !repeat => self.frame_stats.visible = !self.frame_stats.visible,
             KeyCode::R if !repeat && !self.egui_mq.egui_ctx().wants_keyboard_input() => {
                 self.restart_room()
             }

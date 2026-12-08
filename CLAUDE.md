@@ -14,7 +14,7 @@ cargo clippy --all-targets -- -D warnings   # CI fails on ANY clippy warning
 
 CI (`.github/workflows/`) runs check, fmt, clippy (with `-D warnings`) and test on Ubuntu. Before you finish a change, run fmt, clippy and test the same way CI does.
 
-The game prints `Game seed: N` at startup and FPS and UPS every second. That output is normal. Use `Game::new_with_seed(N)` to reproduce a run (the game over screen shows the seed too).
+The game prints `Game seed: N` at startup; that output is normal. Frame times (update, draw, egui, the rest of the frame against the 16.7 ms budget) are in the **Frame times** overlay: F3 or the Debug window's checkbox (`debug_menu/frame_stats.rs`). Use `Game::new_with_seed(N)` to reproduce a run (the game over screen shows the seed too).
 
 Put temporary files (logs, screenshots, scripts) in `target/claude/`, which is gitignored.
 
@@ -45,7 +45,7 @@ Keeping the docs useful:
 - `Stage` implements miniquad's `EventHandler`. It owns `state: Box<dyn FullGameState>` (`Game` or `Editor`), `InputState`, `Renderer`, `Camera`, `SoundHandler` and `DebugMenu`.
 - **Fixed timestep:** `update()` accumulates real time and runs `state.update(...)` plus `state.update_camera(...)` at exactly 1/60 s per tick. Frame time is capped at 0.1 s. Rendering is uncapped and separate (`draw()`).
 - `InputState` is a plain struct with booleans. Key events set `left/right/up/down/*_held`. The edge-triggered `jump_pressed` and `swing_pressed` are set on key-down and **cleared after each tick**.
-- Keys: arrows move, **Z** jumps, **X** swings, throws or picks up (with Down: drop, throw down or pick up), **M** shows the big map, **Up** in front of the exit door goes to the next floor.
+- Keys: arrows move, **Z** jumps, **X** swings, throws or picks up (with Down: drop, throw down or pick up), **M** shows the big map, **Up** in front of the exit door goes to the next floor, **F3** toggles the frame-time overlay.
 - The egui "Debug" window switches between Game and Editor (`Game::new()` regenerates the map). The editor's **Play** runs the open room as a real game (`debug_menu/play.rs`, `Stage::playing`; R restarts, Edit goes back).
 
 ### State (`src/state/`)
