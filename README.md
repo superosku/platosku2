@@ -71,6 +71,8 @@ This is my platformer game (prototype) written in rust.
    * [x] Loops: generated connector rooms join free doors around holes in the map (first version, not yet playable)
    * [ ] Playable connectors (ladders, platforms), loot in them
  * Optimizations
+   * [x] Frame-time overlay (F3): update, draw and debug UI times per frame against the 16.7 ms budget, long frames, ticks per frame
+   * [ ] The editor's debug UI takes about a whole frame (mostly egui-miniquad's GL waits, see `docs/known-issues.md`)
    * [x] Sprites and rectangles are batched (one draw call per texture change)
    * [x] The tile mesh is cached and rebuilt only when the map changes or the camera moves away
    * [ ] Less looping over things multiple times

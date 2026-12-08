@@ -53,5 +53,10 @@ fixed.
   integer upscale) is a README TODO.
 - **`tile_revision` is a process-wide counter**, not game state. It only invalidates the
   renderer's tile cache; game logic must never read it.
+- **egui's draw is mostly waiting on macOS:** egui-miniquad reuses one vertex buffer for every
+  batch (one per clip rect and per image), so the GL driver blocks until the GPU has drawn the
+  previous batch, about 0.2-0.3 ms each. The debug UI's real work is far smaller. In the editor
+  this adds up to about a whole frame (shown in the frame-time overlay, F3). Only the debug UI is
+  affected.
 - **The editor's egui panels can't be captured** (`capture --editor` draws only the world view),
   so the tool rows, level list and menus are checked by hand (`docs/editor-checklist.md`).
