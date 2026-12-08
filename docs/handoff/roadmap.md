@@ -81,7 +81,6 @@ own PR, apart from feature work:
 
 ## Smaller open items the user has mentioned
 
-- A "walking into the door" animation for the exit.
 - A live player marker on the minimap.
 - Pixel-perfect rendering (integer upscale of a low-res target), a README TODO.
 - Throws start from a different spot than the held item (a few pixels' jump); open choice.

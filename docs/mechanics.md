@@ -11,8 +11,15 @@ are what was measured when a feature was written; re-measure before relying on t
 
 - **Floors:** a run is a series of floors in one `Game` (`Game::floor`, from 1, endless for now).
   Holding **Up** while standing in front of the exit door (`OverlayTile::ExitDoor`, on the
-  ground, `PlayerState::Normal`) calls `Game::next_floor()` at the start of the tick: a new map,
-  enemies and items. Each floor after the first gets **its own generator** (the seed, with the
+  ground, `PlayerState::Normal`) starts the **floor transition** (`FloorTransition`): the player
+  turns their back to the camera and steps to the door's middle (`DOOR_WALK_TICKS`), then the
+  whole screen, HUD included, fades to black with the next floor's number (`FLOOR_FADE_TICKS`).
+  Input is ignored while walking in, and the rest of the world keeps running, but nothing can
+  hurt the player (`Player::can_be_hit`): once you have committed to the door, a hit that knocks
+  you out of it would feel unfair. On the black screen `Game::next_floor()` makes a new map,
+  enemies and items, and the camera **jumps** to the new start room (`Camera::jump_to`) instead
+  of sliding there across the map. The screen then fades back in, and the player can move at
+  once. Each floor after the first gets **its own generator** (the seed, with the
   floor number as the ChaCha stream), so a seed always gives the same floors. With the game's
   `GameRng`, floor 2 would depend on how floor 1 was played, because enemies and items draw from
   that generator. Floor 1 still comes from the game's `GameRng`; it is made before any play. The player keeps

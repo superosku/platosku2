@@ -53,6 +53,14 @@ impl Camera {
         self.zoom += (target_zoom - self.zoom) * 0.10;
     }
 
+    /// Moves straight to the target, with no easing (e.g. on a new floor,
+    /// behind a black screen).
+    pub fn jump_to(&mut self, x: f32, y: f32, zoom: f32) {
+        self.x = x;
+        self.y = y;
+        self.set_zoom(zoom);
+    }
+
     pub fn set_zoom(&mut self, zoom: f32) {
         self.zoom = zoom.clamp(self.min_zoom, self.max_zoom);
     }
