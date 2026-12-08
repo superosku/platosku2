@@ -425,7 +425,30 @@ pub struct Game {
     pub seed: u64,
     /// Cosmetic particles, with their own random generator.
     pub particles: Particles,
+    /// Going through the exit door to the next floor, if under way.
+    floor_transition: Option<FloorTransition>,
+    /// The floor changed: the camera jumps to the new room instead of
+    /// sliding there across the map.
+    camera_jump: bool,
 }
+
+/// Going to the next floor: the player walks into the exit door
+/// (`DOOR_WALK_TICKS`), the screen fades to black (`FLOOR_FADE_TICKS`), the
+/// floor changes, and the screen fades back in. The player can move again
+/// as soon as the fade-in starts.
+#[derive(Clone, Copy, Debug)]
+enum FloorTransition {
+    /// Ticks since the player started walking into the door.
+    Entering { ticks: u32 },
+    /// Ticks since the new floor started.
+    FadingIn { ticks: u32 },
+}
+
+/// How long the player walks into the exit door before the screen starts
+/// to fade out.
+pub const DOOR_WALK_TICKS: u32 = 15;
+/// How long the screen takes to fade to black, and back in, between floors.
+pub const FLOOR_FADE_TICKS: u32 = 30;
 
 const ROOM_TRANSITION_FRAMES: i32 = 30;
 
@@ -630,6 +653,8 @@ impl Game {
             particles: Particles::new(builder.seed ^ PARTICLE_SEED_SALT),
             ticks: 0,
             seed: builder.seed,
+            floor_transition: None,
+            camera_jump: false,
         }
     }
 
@@ -667,6 +692,7 @@ impl Game {
         self.visited_rooms.clear();
         self.minimap = Minimap::new();
         self.particles.clear();
+        self.camera_jump = true;
     }
 
     /// Marks every room as visited, so the minimap shows the whole map (a
@@ -676,6 +702,27 @@ impl Game {
             self.visited_rooms.extend(0..self.map.rooms.len());
             self.minimap = Minimap::new();
         }
+    }
+
+    /// How dark the screen is while changing floors (0 to 1), and the floor
+    /// being entered (the HUD shows it on the black screen), or `None`.
+    pub fn floor_fade(&self) -> Option<(f32, u32)> {
+        let fade = |ticks: u32| (ticks as f32 / FLOOR_FADE_TICKS as f32).min(1.0);
+        match self.floor_transition? {
+            FloorTransition::Entering { ticks } => {
+                let darkness = fade(ticks.saturating_sub(DOOR_WALK_TICKS));
+                Some((darkness, self.floor + 1))
+            }
+            FloorTransition::FadingIn { ticks } => Some((1.0 - fade(ticks), self.floor)),
+        }
+    }
+
+    /// Whether the player is walking into the exit door.
+    pub fn is_entering_exit(&self) -> bool {
+        matches!(
+            self.floor_transition,
+            Some(FloorTransition::Entering { .. })
+        )
     }
 
     /// Whether the player stands on the ground in front of the exit door.
@@ -1336,25 +1383,47 @@ impl GameState for Game {
         if let Some(t) = &mut self.player.ticks_since_hurt {
             *t = t.saturating_add(1);
         }
-        // Up in front of the exit door: on to the next floor.
-        if input.up && self.player_is_at_exit() {
-            self.next_floor();
-            return;
+        // Up in front of the exit door: walk in, on to the next floor.
+        if self.floor_transition.is_none() && input.up && self.player_is_at_exit() {
+            self.floor_transition = Some(FloorTransition::Entering { ticks: 0 });
+        }
+        match &mut self.floor_transition {
+            Some(FloorTransition::Entering { ticks }) => {
+                *ticks += 1;
+                if *ticks >= DOOR_WALK_TICKS + FLOOR_FADE_TICKS {
+                    self.next_floor();
+                    self.update_current_room();
+                    self.floor_transition = Some(FloorTransition::FadingIn { ticks: 0 });
+                    return;
+                }
+            }
+            Some(FloorTransition::FadingIn { ticks }) => {
+                *ticks += 1;
+                if *ticks >= FLOOR_FADE_TICKS {
+                    self.floor_transition = None;
+                }
+            }
+            None => {}
         }
 
-        // For the spike rule: where the player was and how fast it fell.
-        let player_before = self.player.bb;
-        let player_can_fall_onto_spikes = self.player.can_fall_onto_spikes();
         let door_bbs = self.closed_door_boxes();
+        if self.is_entering_exit() {
+            let (exit_x, _) = self.map.exit_pos().expect("entering an exit door");
+            self.player.walk_into_door(exit_x as f32 + 0.5);
+        } else {
+            // For the spike rule: where the player was and how fast it fell.
+            let player_before = self.player.bb;
+            let player_can_fall_onto_spikes = self.player.can_fall_onto_spikes();
 
-        self.update_player(input, &door_bbs, sound);
+            self.update_player(input, &door_bbs, sound);
 
-        // Landing on spikes kills, even through immunity.
-        if player_can_fall_onto_spikes
-            && lands_on_spikes(&self.map, &player_before, &self.player.bb)
-        {
-            sound.play(Sound::PlayerHit);
-            self.player.kill();
+            // Landing on spikes kills, even through immunity.
+            if player_can_fall_onto_spikes
+                && lands_on_spikes(&self.map, &player_before, &self.player.bb)
+            {
+                sound.play(Sound::PlayerHit);
+                self.player.kill();
+            }
         }
 
         self.knock_items_into_each_other();
@@ -1366,6 +1435,7 @@ impl GameState for Game {
     }
     fn update_camera(&mut self, camera: &mut Camera, zoom_show_all: bool) {
         camera.shake = self.camera_shake();
+        let jump = std::mem::take(&mut self.camera_jump);
         if zoom_show_all {
             let (x, y, w, h) = self.map.get_bounds();
 
@@ -1388,7 +1458,11 @@ impl GameState for Game {
                     .zoom_to_fit_horizontal_tiles(room.w)
                     .min(camera.zoom_to_fit_vertical_tiles(room.h));
 
-                camera.slowly_follow(camera_x, camera_y, camera_zoom);
+                if jump {
+                    camera.jump_to(camera_x, camera_y, camera_zoom);
+                } else {
+                    camera.slowly_follow(camera_x, camera_y, camera_zoom);
+                }
             }
         }
     }

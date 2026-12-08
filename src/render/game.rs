@@ -20,6 +20,9 @@ pub struct Hud {
     pub ticks_since_hurt: Option<u32>,
     /// The run's seed, shown on the game over screen.
     pub seed: Option<u64>,
+    /// Changing floors: how dark the screen is (0 to 1) and the floor being
+    /// entered.
+    pub floor_fade: Option<(f32, u32)>,
 }
 
 pub struct CoinCounter {
@@ -54,6 +57,7 @@ impl DrawableGameState for Game {
             ticks_since_game_over: self.ticks_since_game_over(),
             ticks_since_hurt: self.player.ticks_since_hurt,
             seed: Some(self.seed),
+            floor_fade: self.floor_fade(),
         }
     }
 

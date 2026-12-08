@@ -58,6 +58,10 @@ const DROP_STEP: f32 = 1.0 / TILE_SIZE;
 /// above the floor stops the climb with the feet 3-4 px above it.
 const LADDER_STEP_OFF: f32 = 6.0 / TILE_SIZE;
 
+/// How fast (tiles/tick) the player steps to the door's middle when walking
+/// into it: about a walking pace (`max_speed` is 0.06).
+const DOOR_WALK_SPEED: f32 = 0.05;
+
 pub struct SwingState {
     pub pivot: Pos,
     pub end: Pos,
@@ -85,6 +89,9 @@ pub struct Player {
     /// Set when the player leaves a ladder by jumping or stepping off, so the
     /// Up or Down still held doesn't grab the ladder again at once.
     ladder_grab_blocked: bool,
+    /// Walking into the exit door, back to the camera (see
+    /// `Player::walk_into_door`). Enemies can't hurt the player meanwhile.
+    entering_door: bool,
     state: PlayerState,
     max_speed: f32,
     max_jump_frames: u32,
@@ -103,6 +110,7 @@ enum PlayerAnimationState {
     Hanging,
     Dying,
     Crouching,
+    WalkingAway,
 }
 
 impl AnimationConfig for PlayerAnimationState {
@@ -116,6 +124,7 @@ impl AnimationConfig for PlayerAnimationState {
             PlayerAnimationState::Hanging => AnimationConfigResult::new(16, 16, 5),
             PlayerAnimationState::Dying => AnimationConfigResult::new_no_loop(17, 20, 10),
             PlayerAnimationState::Crouching => AnimationConfigResult::new(22, 22, 10),
+            PlayerAnimationState::WalkingAway => AnimationConfigResult::new(23, 26, 5),
         }
     }
 }
@@ -146,6 +155,7 @@ impl Player {
             on_ground: false,
             safe_edge_frames: 0,
             ladder_grab_blocked: false,
+            entering_door: false,
             state: PlayerState::Normal,
             max_speed: 0.06,
             max_jump_frames: 0,
@@ -171,9 +181,32 @@ impl Player {
         self.safe_edge_frames = 0;
         self.max_jump_frames = 0;
         self.ladder_grab_blocked = false;
+        self.entering_door = false;
+        self.animation_handler
+            .set_state(PlayerAnimationState::Standing);
         if !matches!(self.state, PlayerState::Dead) {
             self.state = PlayerState::Normal;
         }
+    }
+
+    /// One tick of walking into a door whose middle is at `door_center_x`:
+    /// the player turns their back to the camera and steps towards the
+    /// middle, then keeps stepping on the spot. Input isn't read.
+    pub fn walk_into_door(&mut self, door_center_x: f32) {
+        self.entering_door = true;
+        self.hitstop_ticks = 0;
+        self.bb.vx = 0.0;
+        self.bb.vy = 0.0;
+        let step = door_center_x - self.bb.get_center().x;
+        self.bb.x += step.clamp(-DOOR_WALK_SPEED, DOOR_WALK_SPEED);
+        self.immunity_frames = self.immunity_frames.saturating_sub(1);
+        self.animation_handler
+            .set_state(PlayerAnimationState::WalkingAway);
+        self.animation_handler.increment_frame();
+    }
+
+    pub fn is_entering_door(&self) -> bool {
+        self.entering_door
     }
 
     /// The part of the player that enemies and projectiles can hurt.
@@ -270,17 +303,26 @@ impl Player {
             1.0
         };
 
+        // Walking away from the camera, the carried item is held in front of
+        // the player, hidden behind them except for what sticks out above.
+        let item_behind = self.entering_door;
+        if item_behind && let Some(item) = &self.item {
+            let x = self.bb.get_center().x - item.bb().w * 0.5;
+            let (_, y) = self.held_item_pos(item);
+            item.draw_at(out, x, y);
+        }
+
         out.sprite(
             Sprite::around(
                 "character",
                 self.animation_handler.get_atlas_index(),
                 &self.bb,
             )
-            .flipped(self.dir == Dir::Left)
+            .flipped(self.dir == Dir::Left && !self.entering_door)
             .with_alpha(alpha),
         );
 
-        if let Some(item) = &self.item {
+        if !item_behind && let Some(item) = &self.item {
             let (x, y) = self.held_item_pos(item);
             item.draw_at(out, x, y);
         }
@@ -308,9 +350,10 @@ impl Player {
         }
     }
 
-    /// Not while immune after a hit, nor while frozen by a hit of our own.
+    /// Not while immune after a hit, frozen by a hit of our own, or walking
+    /// into the exit door.
     pub fn can_be_hit(&self) -> bool {
-        self.immunity_frames == 0 && self.hitstop_ticks == 0
+        self.immunity_frames == 0 && self.hitstop_ticks == 0 && !self.entering_door
     }
 
     pub fn got_hit(&mut self, damage: u32) {

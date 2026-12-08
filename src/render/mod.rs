@@ -457,6 +457,9 @@ impl Renderer {
             self.draw_hud_text(&text, HUD_MARGIN, hud_row_y(2), 3.0, WHITE);
         }
         state.update_and_draw_minimap(self, camera, draw_big_map);
+        if let Some((darkness, floor)) = hud.floor_fade {
+            self.draw_floor_fade(darkness, floor, camera);
+        }
         // Over everything else on the HUD.
         if let Some(ticks) = hud.ticks_since_game_over {
             self.draw_game_over(&hud, ticks, camera);
@@ -542,6 +545,16 @@ impl Renderer {
         self.draw_hud_sprite(icon, 0, HUD_MARGIN, y + scale, scale, WHITE);
         let text = value.to_string();
         self.draw_hud_text(&text, HUD_MARGIN + 6.0 * scale, y, scale, WHITE);
+    }
+
+    /// The black screen between floors, over everything, with the number of
+    /// the floor being entered.
+    fn draw_floor_fade(&mut self, darkness: f32, floor: u32, camera: &Camera) {
+        let (w, h) = (camera.screen_w, camera.screen_h);
+        self.draw_hud_rect(0.0, 0.0, w, h, [0.0, 0.0, 0.0, darkness]);
+        let text = format!("FLOOR {floor}");
+        let y = (h * 0.5 - FONT_FRAME_H * 5.0 * 0.5).round();
+        self.draw_hud_text_centered(&text, w * 0.5, y, 5.0, [1.0, 1.0, 1.0, darkness]);
     }
 
     /// The game over screen: the run's floor, coins and seed, and how to restart.
